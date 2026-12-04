@@ -25,6 +25,20 @@ const mountEncrypted = (addresses) => {
   document.body.innerHTML = `<script data-decrypt-key="${keyText}"></script>${anchors.join("\n")}`;
 };
 
+/** Mount an encrypted link whose ciphertext lives in data-decrypt-link. */
+const mountPlaceholder = (address, style) => {
+  const keyText = generateKeyText();
+  const keyBytes = decodeBase64(keyText);
+  document.body.innerHTML = `<script data-decrypt-key="${keyText}"></script><a href="#${encrypt(`mailto:${address}`, keyBytes)}" data-decrypt-link="${encrypt(address, keyBytes)}" style="${style}"><span class="sr-only">Contact address</span>\u00a0</a>`;
+  return document.querySelector("a");
+};
+
+const expectDecrypted = (link, address) => {
+  expect(link.getAttribute("href")).toBe(`mailto:${address}`);
+  expect(link.textContent).toBe(address);
+  expect(link.hasAttribute("data-decrypt-link")).toBe(false);
+};
+
 describe("decrypt-text", () => {
   test("round-trips a build-time encrypted mailto link back to plaintext", async () => {
     mountEncrypted(["hello@example.com"]);
@@ -32,9 +46,31 @@ describe("decrypt-text", () => {
 
     await fireReady();
 
-    expect(link.getAttribute("href")).toBe("mailto:hello@example.com");
-    expect(link.textContent).toBe("hello@example.com");
-    expect(link.hasAttribute("data-decrypt-link")).toBe(false);
+    expectDecrypted(link, "hello@example.com");
+  });
+
+  test("decrypts ciphertext stored in data-decrypt-link and clears --decrypt-width", async () => {
+    const link = mountPlaceholder(
+      "hello@example.com",
+      "--decrypt-width: 13.5ch",
+    );
+
+    await fireReady();
+
+    expectDecrypted(link, "hello@example.com");
+    expect(link.hasAttribute("style")).toBe(false);
+  });
+
+  test("preserves unrelated inline styles when removing --decrypt-width", async () => {
+    const link = mountPlaceholder(
+      "hello@example.com",
+      "color: red; --decrypt-width: 13.5ch",
+    );
+
+    await fireReady();
+
+    expect(link.style.getPropertyValue("--decrypt-width")).toBe("");
+    expect(link.style.color).toBe("red");
   });
 
   test("decrypts every marked link on the page with the same key", async () => {

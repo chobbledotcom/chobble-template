@@ -59,13 +59,19 @@ onReady(async () => {
 
   const key = await importKey(keyText);
 
-  for (const link of links) {
+  const decryptLink = async (link) => {
+    const encryptedHtml =
+      link.getAttribute("data-decrypt-link") || link.textContent;
     const [href, html] = await Promise.all([
       decrypt(link.getAttribute("href").replace(/^#/, ""), key),
-      decrypt(link.textContent, key),
+      decrypt(encryptedHtml, key),
     ]);
     link.setAttribute("href", href);
     link.innerHTML = html;
     link.removeAttribute("data-decrypt-link");
-  }
+    link.style.removeProperty("--decrypt-width");
+    if (link.style.length === 0) link.removeAttribute("style");
+  };
+
+  await Promise.all([...links].map(decryptLink));
 });
