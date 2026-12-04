@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { wrapHtml } from "#test/test-utils.js";
-import { encryptEmails, hasMailtoLinks } from "#transforms/encrypt-emails.js";
+import {
+  encryptEmails,
+  estimateWidthCh,
+  hasMailtoLinks,
+} from "#transforms/encrypt-emails.js";
 import { loadDOM } from "#utils/lazy-dom.js";
 
 const transformHtml = async (html) => {
@@ -91,6 +95,30 @@ describe("encrypt-emails", () => {
       expect(result).not.toContain("<span>");
       expect(result).not.toContain("Email");
       expect(result).not.toContain("test@example.com");
+    });
+
+    test("stores encrypted innerHTML in data-decrypt-link and sets --decrypt-width", async () => {
+      const html = wrapHtml(
+        '<a href="mailto:test@example.com">test@example.com</a>',
+      );
+      const dom = await loadDOM(html);
+      encryptEmails(dom.window.document);
+      const link = dom.window.document.querySelector("a");
+
+      const payload = link.getAttribute("data-decrypt-link");
+      expect(payload).toMatch(/^[0-9a-zA-Z_-]+$/);
+      expect(link.textContent).not.toContain(payload);
+      expect(link.textContent).toContain("Contact address");
+      expect(link.style.getPropertyValue("--decrypt-width")).toMatch(
+        /^\d+(\.\d+)?ch$/,
+      );
+    });
+  });
+
+  describe("estimateWidthCh", () => {
+    test("estimates narrower width for narrow glyphs than wide glyphs", () => {
+      expect(estimateWidthCh("iiiii")).toBeLessThan(estimateWidthCh("mmmmm"));
+      expect(estimateWidthCh("test@example.com")).toBeGreaterThan(0);
     });
   });
 });

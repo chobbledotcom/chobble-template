@@ -165,6 +165,17 @@
     }
   }
 
+  // Reserve the decrypted email's approximate width while encrypted so
+  // client-side decryption does not shift surrounding layout (CLS).
+  a[data-decrypt-link]:not(.btn) {
+    --decrypt-width: auto;
+
+    display: inline-block;
+    width: var(--decrypt-width);
+    max-width: 100%;
+    text-decoration: none;
+  }
+
   code {
     padding: 0.2em 0.4em;
     border-radius: $radius-sm;
