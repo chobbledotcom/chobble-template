@@ -368,13 +368,15 @@
       > ul {
         position: absolute;
         z-index: 1;
-        top: 1.7rem;
+        top: 100%;
         left: -2px;
 
         display: none;
-        flex-direction: column;
+        flex-flow: column nowrap;
         gap: $sub-gap;
+        justify-content: flex-start;
 
+        box-sizing: border-box;
         width: auto;
         height: auto;
         padding: $sub-gap;
@@ -385,35 +387,31 @@
 
         background: var(--color-bg);
 
-        &::before {
-          content: "";
-
-          position: absolute;
-          top: calc(-1 * #{$sub-gap});
-          right: 0;
-          left: 0;
-
-          height: $sub-gap;
+        // Leaf dropdowns (no nested flyout submenus to clip) scroll within
+        // the viewport so long lists never extend off the bottom of the screen.
+        &:not(:has(ul)) {
+          scrollbar-width: thin;
+          overflow: hidden auto;
+          overscroll-behavior-y: contain;
+          max-height: calc(100dvh - 8rem);
         }
 
         // Second-level dropdown
         li {
           position: relative;
+          flex-shrink: 0;
+
+          &:has(> ul)::after {
+            content: "";
+            position: absolute;
+            inset: 0 calc(-1 * #{$sub-gap}) 0 auto;
+            width: $sub-gap;
+          }
 
           > ul {
             top: calc(-1 * #{$sub-gap});
             left: 100%;
-
-            flex-direction: column;
-            gap: $sub-gap;
-
             margin-left: $sub-gap;
-
-            &::before {
-              inset: 0 auto 0 calc(-1 * #{$sub-gap});
-              width: $sub-gap;
-              height: auto;
-            }
           }
         }
       }
