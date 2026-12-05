@@ -279,6 +279,24 @@ describe("scss", () => {
     expect(menuRule).toContain("max-height: calc(100dvh - 3rem)");
   });
 
+  test("Horizontal nav leaf dropdowns scroll within the viewport", async () => {
+    const result = await compileDesignSystemBundle();
+    const dropdownRule =
+      result.match(
+        /\.design-system\.horizontal-nav nav\.site-nav:not\(\[data-menu\]\[data-collapse=always\]\) ul li > ul\s*\{[^}]*\}/,
+      )?.[0] ?? "";
+    const scrollRule =
+      result.match(
+        /\.design-system\.horizontal-nav nav\.site-nav:not\(\[data-menu\]\[data-collapse=always\]\) ul li > ul:not\(:has\(ul\)\)\s*\{[^}]*\}/,
+      )?.[0] ?? "";
+
+    expect(dropdownRule).toContain("flex-flow: column nowrap");
+    expect(dropdownRule).toContain("justify-content: flex-start");
+    expect(scrollRule).toContain("overflow: hidden auto");
+    expect(scrollRule).toContain("overscroll-behavior-y: contain");
+    expect(scrollRule).toContain("max-height: calc(100dvh - 8rem)");
+  });
+
   test("Closed menu panel is hidden, not just moved out of view", async () => {
     const result = await compileDesignSystemBundle();
     const panelRule =
