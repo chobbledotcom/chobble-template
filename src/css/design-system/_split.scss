@@ -162,13 +162,11 @@
     &.primary-left .left,
     &.primary-right .right {
       .btn {
-        border-color: var(--split-btn-color);
-        color: var(--split-btn-color);
-
-        &:hover:not(:disabled) {
-          color: var(--split-btn-hover-color);
-          background: var(--split-btn-hover-bg);
-        }
+        @include outline-button-colors(
+          var(--split-btn-color),
+          var(--split-btn-hover-color),
+          var(--split-btn-hover-bg)
+        );
       }
     }
 

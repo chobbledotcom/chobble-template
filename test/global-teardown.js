@@ -1,15 +1,24 @@
 import fs from "node:fs";
 import path from "node:path";
 
+const testSitesRoot = path.join(import.meta.dirname, ".test-sites");
+
 /**
- * Removes the shared test/.test-sites root once the whole run is over.
- *
- * This runs in vitest's main process after every worker has finished, so it
- * cannot race in-flight fixture builds. A per-file afterAll cannot make that
- * guarantee under parallel workers: other files' sites live in the same root
- * and may still be mid-build when one file finishes.
+ * Gives each Vitest run its own subdirectory under test/.test-sites so
+ * parallel suites (unit and integration) never race during teardown.
+ * Returns the teardown callback that removes this run's directory and
+ * prunes the shared root when no sibling run still owns a directory there.
  */
-export const teardown = () => {
-  const testSitesDir = path.join(import.meta.dirname, ".test-sites");
-  fs.rmSync(testSitesDir, { recursive: true, force: true });
+export const setup = () => {
+  fs.mkdirSync(testSitesRoot, { recursive: true });
+  const runDir = fs.mkdtempSync(path.join(testSitesRoot, "run-"));
+  process.env.TEST_SITES_DIR = runDir;
+
+  return async () => {
+    fs.rmSync(runDir, { recursive: true, force: true });
+    await fs.promises.rmdir(testSitesRoot).catch((error) => {
+      const code = /** @type {NodeJS.ErrnoException} */ (error).code;
+      if (code !== "ENOENT" && code !== "ENOTEMPTY") throw error;
+    });
+  };
 };

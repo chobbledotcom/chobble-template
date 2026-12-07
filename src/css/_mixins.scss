@@ -413,6 +413,18 @@
   }
 }
 
+// Outline button color override on colored/dark surfaces: border and text share
+// $fg, inverting on hover to $hover-fg on $hover-bg.
+@mixin outline-button-colors($fg, $hover-fg, $hover-bg: $fg) {
+  border-color: $fg;
+  color: $fg;
+
+  &:hover:not(:disabled) {
+    color: $hover-fg;
+    background: $hover-bg;
+  }
+}
+
 // Card link: solid text, highlight on hover
 @mixin link-card {
   color: var(--color-text);

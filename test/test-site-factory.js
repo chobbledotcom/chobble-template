@@ -130,7 +130,9 @@ const writeDirectoryData = (srcDir) => (collection) => {
 const createTestSite = async (options = {}) => {
   const randomId = () => Math.random().toString(36).slice(2, 10);
   const siteId = randomId();
-  const siteDir = path.join(import.meta.dirname, ".test-sites", siteId);
+  const testSitesRoot =
+    process.env.TEST_SITES_DIR || path.join(import.meta.dirname, ".test-sites");
+  const siteDir = path.join(testSitesRoot, siteId);
   const srcDir = path.join(siteDir, "src");
   const outputDir = path.join(siteDir, "_site");
   const templateSrc = path.join(rootDir, "src");
