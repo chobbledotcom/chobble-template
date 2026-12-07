@@ -4,7 +4,6 @@ import {
   INTRO_CONTENT_FIELD,
   ITEMS_GRID_META,
   objectList,
-  revealToggleField,
   str,
 } from "#utils/block-schema/shared.js";
 
@@ -21,7 +20,6 @@ export const fields = {
     description:
       "Video objects. Each: `{id, name, thumbnail_url}`. `id` is a bare YouTube video ID (e.g. `dQw4w9WgXcQ`) or the full embed URL of another provider (Vimeo, Bunny Stream); never an `<iframe>` snippet. `thumbnail_url` is an image path or URL, and defaults to the provider's own thumbnail for a YouTube ID or a Vimeo URL.",
   },
-  reveal: revealToggleField("each video"),
   expand: {
     ...bool("Expand to Full Width"),
     default: false,

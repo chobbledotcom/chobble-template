@@ -35,7 +35,7 @@ export const fields = {
 
 export const docs = {
   summary:
-    "Full-width video playing silently behind hero-style overlay content (badge, markdown content, buttons).",
+    "Full-width video playing silently behind hero-style overlay content (markdown content, buttons).",
   scss: "src/css/design-system/_video-background.scss",
   notes:
     "YouTube IDs become `youtube-nocookie.com` embeds that autoplay muted, loop, and hide their controls; the thumbnail fades out once the player reports it is playing. Vimeo URLs gain autoplay, loop, and mute. A Bunny Stream embed URL is used as written, so set its `autoplay`, `loop`, and `muted` parameters yourself; its thumbnail fades out when the player starts, through a small script loaded only on pages with a Bunny background. The video is decorative: put anything a visitor must know in the overlay content.",
@@ -45,7 +45,6 @@ export const example = {
   type: "video-background",
   video_id: "dQw4w9WgXcQ",
   thumbnail_url: "city-traffic-night.jpg",
-  badge: "Video background",
   content:
     "# Content over a full-width video\n\nThe thumbnail shows until the video is playing.",
 };

@@ -32,10 +32,6 @@
       background: var(--color-secondary);
     }
 
-    &--gradient {
-      @include brand-gradient;
-    }
-
     &__icon {
       font-size: $font-size-4xl;
     }

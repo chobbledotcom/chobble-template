@@ -1,12 +1,13 @@
 {%- comment -%}
-Call-to-action block with gradient background.
+Call-to-action block in band, split, or inline style.
 
 Parameters (via block object):
-  - block.content: Markdown content with optional heading (required, rendered as markdown)
+  - block.content: Markdown content with optional heading (required)
   - block.button: Optional button object { text, href, variant, size }
-  - block.reveal: If set, adds data-reveal animation
+  - block.style: "band" (default), "split", or "inline"
+  - block.align: Optional "left" or "center" override for band style
 {%- endcomment -%}
 
-<aside class="cta"{% if block.reveal %} data-reveal="{{ block.reveal }}"{% endif %}>
+<aside class="cta cta--{{ block.style }}{% if block.align %} cta--{{ block.align }}{% endif %}">
   {%- include "design-system/block-content-button.html" -%}
 </aside>

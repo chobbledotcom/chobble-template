@@ -38,8 +38,6 @@
   --color-hover-bg: #{$color-hover-bg};
   --color-contrast-text: #{$color-contrast-text};
   --color-contrast-text-muted: #{$color-contrast-text-muted};
-  --color-gradient-start: #{rgba(106, 90, 205, 0.2)};
-  --color-gradient-end: #{rgba(236, 72, 153, 0.2)};
   --color-error: #c00;
   --shadow-sm: #{$shadow-sm};
   --shadow-md: #{$shadow-md};
@@ -236,26 +234,6 @@
   }
 
   // ===========================================================================
-  // SCROLL ANIMATIONS
-  // ===========================================================================
-
-  [data-reveal] {
-    @include scroll-reveal;
-  }
-
-  [data-reveal="left"] {
-    @include scroll-reveal-left;
-  }
-
-  [data-reveal="right"] {
-    @include scroll-reveal-right;
-  }
-
-  [data-reveal="scale"] {
-    @include scroll-reveal-scale;
-  }
-
-  // ===========================================================================
   // CONTAINER
   // ===========================================================================
 
@@ -292,14 +270,6 @@
       @include dark-section-vars;
     }
 
-    &.gradient {
-      background: linear-gradient(
-        135deg,
-        var(--color-gradient-start) 0%,
-        var(--color-gradient-end) 100%
-      );
-    }
-
     // Sections containing split-full have no padding; panels provide their own
     &:has(.split-full) {
       @include section-flush;
@@ -314,31 +284,30 @@
   // ===========================================================================
   // SECTION HEADERS
   // ===========================================================================
-  // Section headers use <hgroup class="section-header"> for semantic markup
-  // Use .gradient class to enable gradient text (default: solid for readability)
+  // Plain typographic section introduction (no card box or gradient text).
 
-  > .section-header {
-    @include card($space-xl, $radius-lg);
+  .section-header {
     @include flex-col($space-sm);
 
-    text-align: center;
+    max-width: $width-narrow;
 
-    // Gradient text style (opt-in via .gradient class)
-    // Default is solid for better readability and contrast
-    &.gradient {
-      h1,
-      h2,
-      h3,
-      h4,
-      h5,
-      h6 {
-        @include brand-gradient;
-
-        background-clip: text;
-
-        -webkit-text-fill-color: transparent;
-      }
+    p {
+      @include body-lg;
+      @include muted-text;
     }
+
+    &.text-center {
+      margin-inline: auto;
+    }
+
+    &.text-left {
+      margin-inline: 0;
+    }
+  }
+
+  &.align-center .section-header:not(.text-left) {
+    margin-inline: auto;
+    text-align: center;
   }
 
   // ===========================================================================
@@ -405,14 +374,6 @@
   }
 
   @include reduced-motion-scroll;
-
-  @include breakpoint.reduced-motion {
-    [data-reveal] {
-      transform: none;
-      opacity: 1;
-      transition: none;
-    }
-  }
 }
 
 // =============================================================================

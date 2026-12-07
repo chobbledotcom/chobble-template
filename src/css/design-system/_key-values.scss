@@ -1,0 +1,30 @@
+// jscpd:ignore-start -- shared @use import block
+@use "../variables" as *;
+@use "../mixins" as *;
+@use "../breakpoints" as breakpoint;
+// jscpd:ignore-end
+
+// =============================================================================
+// KEY-VALUES
+// =============================================================================
+
+.design-system {
+  .key-values {
+    border-top: $border-hairline;
+
+    &__row {
+      @include responsive-grid(minmax(10rem, 15rem) minmax(0, 1fr), "sm", $space-xs $space-lg);
+
+      padding-block: $space-sm;
+      border-bottom: $border-hairline;
+    }
+
+    dt {
+      font-weight: 600;
+    }
+
+    dd {
+      @include muted-text;
+    }
+  }
+}

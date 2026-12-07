@@ -1,6 +1,7 @@
 // jscpd:ignore-start -- shared @use import block
 @use "../variables" as *;
 @use "../mixins" as *;
+@use "../breakpoints" as breakpoint;
 // jscpd:ignore-end
 
 // =============================================================================
@@ -11,7 +12,7 @@
 .design-system {
   ul.features,
   div.features {
-    @include grid-auto($width-card, $space-md);
+    @include grid-auto($width-card, $space-lg);
   }
 
   // Legacy div.features has no list semantics, so only the list gets marker reset
@@ -19,50 +20,63 @@
     list-style: none;
   }
 
-  .feature-card,
-  .add-on-card {
-    @include card;
-    @include flex-col($gap: $space-md);
+  ul.features.features--cols-2 {
+    @include responsive-grid(repeat(2, minmax(0, 1fr)), "sm");
+  }
 
-    ul {
-      @include flex-col($gap: $space-sm);
+  ul.features.features--cols-3 {
+    @include responsive-grid(repeat(3, minmax(0, 1fr)), "md");
+  }
+
+  ul.features.features--list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border-top: $border-hairline;
+
+    .feature {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: $space-xs $space-md;
+
+      padding: $space-md 0;
+      border-top: 0;
+      border-bottom: $border-hairline;
     }
+  }
 
-    li::marker {
-      color: var(--list-marker-color);
+  ul.features.features--cards {
+    gap: $space-md;
+
+    .feature {
+      @include box-border($radius-md);
+      @include card-bg;
+
+      padding: $space-md;
+
+      section.dark & {
+        --color-card-bg: var(--color-dark-bg-alt);
+
+        border-color: rgb(255 255 255 / 12%);
+      }
+
+      section.dark:nth-child(even) & {
+        --color-card-bg: #{$color-dark-bg};
+      }
     }
-  }
-
-  .feature-card ul {
-    list-style: "★ ";
-  }
-
-  .add-on-card ul {
-    list-style: "+ ";
-  }
-
-  section.dark .feature {
-    --color-card-bg: var(--color-dark-bg-alt);
-  }
-
-  > section.dark:nth-child(even) .feature,
-  main > section.dark:nth-child(even) .feature {
-    --color-card-bg: #{$color-dark-bg};
   }
 
   .feature {
-    @include card($space-md, $radius-lg);
-    @include card-hover;
-
-    // Grid layout: icon + heading on row 1, description spans full width on row 2
+    // Open ruled layout by default: hairline top rule, no bordered card box.
     display: grid;
     grid-template-columns: auto 1fr;
     grid-template-rows: auto 1fr;
-    gap: $space-xs $space-md;
+    gap: $space-xs $space-sm;
     align-items: start;
 
-    // When inside a list, ensure full height for grid alignment
     height: 100%;
+    padding: $space-md 0 $space-xs;
+    border-top: $border-hairline;
 
     .icon {
       grid-column: 1;

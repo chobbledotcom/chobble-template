@@ -3,10 +3,10 @@ Section header with rich text intro.
 
 Parameters (via block object):
   - block.intro: Rich text content rendered as markdown
-  - block.align: Text alignment; "center" adds .text-center
+  - block.align: Optional "left" or "center" override
   - block.class: Additional CSS classes
 {%- endcomment -%}
 
-<div class="section-header prose {%- if block.align == 'center' %} text-center{% endif %}{% if block.class %} {{ block.class }}{% endif %}">
+<div class="section-header prose {%- if block.align == 'center' %} text-center{% elsif block.align == 'left' %} text-left{% endif %}{% if block.class %} {{ block.class }}{% endif %}">
   {{ block.intro | renderContent: "md" }}
 </div>

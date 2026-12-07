@@ -42,6 +42,32 @@ const CONFIG_SCHEMA = {
     description:
       "Where the language switcher renders on a site with more than one language.",
   },
+  content_align: {
+    type: "string",
+    choices: ["left", "center"],
+    default: "left",
+    description:
+      "Default alignment for heroes, section headers, and call-to-action bands; individual blocks can override it.",
+  },
+  footer_columns: {
+    type: "object",
+    list: true,
+    default: [],
+    description:
+      "Link columns for a multi-column footer (`[{ heading, links: [{ text, href }] }]`). When empty, renders the compact centered footer.",
+  },
+  footer_tagline: {
+    type: "string",
+    default: null,
+    description:
+      "Short description under the site name in the multi-column footer; falls back to `site.description`.",
+  },
+  footer_legal: {
+    type: "string",
+    default: null,
+    description:
+      "Optional legal or colophon line rendered along the bottom of the multi-column footer.",
+  },
   show_breadcrumbs: {
     type: "boolean",
     default: false,

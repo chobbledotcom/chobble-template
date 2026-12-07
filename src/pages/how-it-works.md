@@ -4,15 +4,14 @@ meta_title: How it works
 meta_description: The pipeline from a YAML frontmatter file to a deployed static page, step by step.
 blocks:
   - type: hero
-    badge: Under the hood
+    layout: compact
     content: |
       # How a page gets built
 
       From a markdown file with YAML frontmatter to a validated, rendered, deployable static page - here's the whole pipeline.
   - type: split-code
-    subtitle: "Step 1 - Write"
     content: |
-      ## Pages are lists of blocks
+      ## 1. Pages are lists of blocks
 
       Every page is a markdown file whose frontmatter declares a `blocks`
       array. Each entry has a `type` plus that block's fields - the full
@@ -22,9 +21,8 @@ blocks:
     figure_language: yaml
     figure_code: "---\nname: Example\npermalink: /example/\nblocks:\n  - type: hero\n    content: |\n      # Hello\n  - type: markdown\n    content: Body text here.\n---"
   - type: split-code
-    subtitle: "Step 2 - Validate"
     content: |
-      ## The build checks every block
+      ## 2. The build checks every block
 
       Unknown block types, unknown top-level keys, and missing required
       values fail the build with an error naming the file and the block.
@@ -37,9 +35,8 @@ blocks:
     figure_language: text
     figure_code: "Unknown block type \"herro\" (block 1 in ./src/pages/example.md).\nValid types: ..."
   - type: split-code
-    subtitle: "Step 3 - Build"
     content: |
-      ## One command, one directory
+      ## 3. One command, one directory
 
       Eleventy renders every page, processes images into responsive
       formats, bundles CSS and JS, builds the search index, and checks
@@ -48,9 +45,8 @@ blocks:
     figure_language: bash
     figure_code: "npm run build\n# -> _site/\n#    index.html, blocks/, guide/, news/ ...\n#    css/, assets/, images/, pagefind/"
   - type: split-code
-    subtitle: "Step 4 - Deploy"
     content: |
-      ## Push to deploy
+      ## 4. Push to deploy
 
       A bundled workflow builds the site on every push and deploys `main`
       to Bunny Sites; other branches only build, as a check. The steps are the ones every Chobble site shares; any other

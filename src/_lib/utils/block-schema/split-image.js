@@ -34,7 +34,6 @@ export const docs = {
 
 export const example = {
   type: "split-image",
-  subtitle: "Split layouts",
   content:
     "## Text beside an image\n\nThe figure sits on the right by default; set `reverse: true` to flip the columns.",
   figure_src: "fireworks.jpg",

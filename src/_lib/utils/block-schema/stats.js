@@ -2,7 +2,6 @@
 import {
   INTRO_CONTENT_FIELD,
   objectList,
-  revealToggleField,
   str,
 } from "#utils/block-schema/shared.js";
 
@@ -20,11 +19,17 @@ export const fields = {
       'Stat objects: `{value, label}` or pipe-delimited strings `"value|label"`.',
   },
   intro_content: INTRO_CONTENT_FIELD,
-  reveal: revealToggleField("each stat"),
+  style: {
+    type: "string",
+    default: "ledger",
+    description:
+      'Presentation style: `"ledger"` (equal-width row with vertical hairline rules, default), `"stacked"` (centered wrap), or `"inline"` (compact horizontal strip).',
+  },
 };
 
 export const docs = {
-  summary: "Key metrics displayed as large numbers with labels.",
+  summary:
+    "Key figures rendered as a ruled ledger, stacked group, or inline strip.",
   scss: "src/css/design-system/_stats.scss",
   htmlRoot: '<dl class="stats">',
 };
@@ -32,8 +37,8 @@ export const docs = {
 export const example = {
   type: "stats",
   items: [
-    { value: "35+", label: "Block types" },
-    { value: "100%", label: "Line coverage" },
+    { value: "40+", label: "Block types" },
+    { value: "2", label: "Static form targets" },
     { value: "0", label: "Servers to run" },
   ],
 };

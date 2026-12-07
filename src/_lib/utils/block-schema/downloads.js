@@ -2,7 +2,6 @@
 import {
   INTRO_CONTENT_FIELD,
   objectList,
-  revealToggleField,
   str,
 } from "#utils/block-schema/shared.js";
 
@@ -25,7 +24,6 @@ export const fields = {
     required: true,
     description: ITEMS_DESCRIPTION,
   },
-  reveal: revealToggleField("each download item"),
 };
 
 export const docs = {

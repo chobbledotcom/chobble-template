@@ -11,7 +11,6 @@ import "#public/ui/autosizes.js";
 import { initGallery } from "#public/ui/gallery.js";
 import { initImagePopup } from "#public/ui/image-popup.js";
 import { initNavDropdown } from "#public/ui/nav-dropdown.js";
-import "#public/ui/scroll-fade.js";
 import { initSearch } from "#public/ui/search.js";
 import "#public/ui/site-menu.js";
 import "#public/ui/slider.js";

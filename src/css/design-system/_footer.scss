@@ -50,5 +50,116 @@
       font-size: 2rem;
       list-style: none;
     }
+
+    &.footer--columns {
+      @mixin footer-gutter($min) {
+        padding-inline: max($min, (100% - #{$width-wide}) / 2);
+      }
+
+      @include responsive-grid(15rem minmax(0, 1fr), "md", $space-lg $space-xl);
+      @include footer-gutter($space-md);
+
+      align-items: start;
+      border-top: $border-dark-hairline;
+      text-align: start;
+
+      @include breakpoint.up("md") {
+        @include footer-gutter($space-lg);
+      }
+
+      > * {
+        min-width: 0;
+      }
+
+      .footer-brand {
+        @include flex-col($space-xs);
+
+        p {
+          max-width: 28ch;
+          margin: 0;
+        }
+      }
+
+      .footer-wordmark {
+        font-family: var(--font-family-heading);
+        font-size: $font-size-lg;
+        font-weight: 700;
+        color: $color-dark-text;
+      }
+
+      .socials {
+        justify-content: flex-start;
+        max-width: none;
+        margin: $space-xs 0 0;
+        font-size: 1.3rem;
+      }
+
+      .footer-nav {
+        @include grid-auto(9rem, $space-md $space-lg);
+
+        position: static;
+        z-index: auto;
+        top: auto;
+        left: auto;
+
+        width: auto;
+        height: auto;
+        padding: 0;
+
+        background: none;
+        box-shadow: none;
+
+        section {
+          padding: 0;
+          background: none;
+        }
+
+        h2 {
+          @include body-sm;
+
+          padding-bottom: $space-xs;
+          border-bottom: $border-dark-hairline;
+          font-weight: 600;
+          color: $color-dark-text;
+        }
+
+        ul {
+          @include flex-col($space-xs);
+
+          margin: $space-sm 0 0;
+          padding: 0;
+          list-style: none;
+        }
+
+        a {
+          text-decoration: none;
+
+          &:hover {
+            text-decoration: underline;
+          }
+        }
+      }
+
+      .language-links,
+      .footer-legal {
+        grid-column: 1 / -1;
+      }
+
+      .language-links {
+        justify-content: flex-start;
+        margin: 0;
+      }
+
+      .footer-legal {
+        @include body-sm;
+
+        padding-top: $space-sm;
+        border-top: $border-dark-hairline;
+
+        p {
+          margin: 0;
+        }
+      }
+    }
   }
 }

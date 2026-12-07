@@ -46,12 +46,12 @@ describe("block markdown analyzer", () => {
     ],
     [
       "hero",
-      '<div class="prose">{{ block.badge | renderContent: "md" }}</div>',
+      '<div class="prose">{{ block.class | renderContent: "md" }}</div>',
       "declares string",
     ],
     [
       "hero",
-      '<div class="prose">{{ block.reveal | renderContent: "md" }}</div>',
+      '<div class="prose">{{ block.align | renderContent: "md" }}</div>',
       "declares string",
     ],
     [
@@ -120,7 +120,7 @@ describe("block markdown analyzer", () => {
       "downloads",
       "{% for item in block.items %}{% assign info = item.file | fileInfo %}{{ info.extension }}{% endfor %}",
     ],
-    ["hero", "{{ block.reveal }}"],
+    ["hero", "{{ block.align }}"],
     ["html", "{{ block.content }}"],
     ["split-html", "{{ block.figure_html }}"],
     [
@@ -160,11 +160,11 @@ describe("block markdown analyzer", () => {
   test("rejects string include parameters rendered as markdown", () => {
     const templates = {
       "design-system/blocks/hero.html":
-        '<div class="prose">{% include "body.html", body: block.badge %}</div>',
+        '<div class="prose">{% include "body.html", body: block.class %}</div>',
       "body.html": '{{ body | renderContent: "md" }}',
     };
     expect(analyzeBlockMarkdown("hero", (path) => templates[path])).toEqual([
-      'hero (body.html:1): block field "badge" is rendered as markdown but declares string',
+      'hero (body.html:1): block field "class" is rendered as markdown but declares string',
     ]);
   });
 

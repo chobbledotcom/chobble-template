@@ -11,15 +11,10 @@ import {
   buttonFields,
   md,
   objectField,
-  str,
 } from "#utils/block-schema/shared.js";
 
 /** Unified fields shared by all split variants. */
 export const SPLIT_BASE_FIELDS = {
-  subtitle: {
-    ...str("Subtitle"),
-    description: "Subtitle with `.text-muted` styling.",
-  },
   content: {
     ...md("Content"),
     description:
@@ -31,17 +26,11 @@ export const SPLIT_BASE_FIELDS = {
     description:
       "Reverses column order (content right, figure left) on desktop.",
   },
-  reveal_content: {
-    ...str("Reveal Content Animation"),
-    /** @param {{ reverse?: boolean }} block */
-    default: ({ reverse }) => (reverse ? "right" : "left"),
+  ratio: {
+    type: "string",
+    default: "1:1",
     description:
-      '`data-reveal` for the text side. Defaults to `"left"`, or `"right"` when `reverse` is true.',
-  },
-  reveal_figure: {
-    ...str("Reveal Figure Animation"),
-    default: "scale",
-    description: "`data-reveal` for the figure side.",
+      'Desktop column proportion: `"1:1"` (equal halves, default), `"2:3"` (narrower text, wider figure), or `"3:2"` (wider text, narrower figure).',
   },
   button: {
     ...objectField("Button", buttonFields({ variant: "secondary" })),

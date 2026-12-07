@@ -350,6 +350,7 @@ blocks:
             {
               type: "cta",
               content: "Book your {{ title }}",
+              style: "band",
               button: {
                 text: "Book",
                 href: "/contact/",

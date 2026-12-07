@@ -27,7 +27,6 @@ export const docs = {
 
 export const example = {
   type: "split-icon-links",
-  subtitle: "Split layouts",
   content: "## Text beside a list of links\n\nEach link gets an icon.",
   figure_items: [
     { icon: "hugeicons:book-02", text: "How it works", url: "/how-it-works/" },

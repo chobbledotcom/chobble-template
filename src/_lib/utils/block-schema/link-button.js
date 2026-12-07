@@ -23,10 +23,6 @@ export const fields = {
     ...str("Size"),
     description: '`"sm"`, `"lg"`, or omit for default.',
   },
-  reveal: {
-    ...str("Reveal Animation"),
-    description: "`data-reveal` value.",
-  },
 };
 
 export const docs = {

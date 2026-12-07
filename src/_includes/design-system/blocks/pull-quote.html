@@ -1,0 +1,27 @@
+{%- comment -%}
+Pull-quote block - standalone attributed quotation.
+
+Parameters (via block object):
+  - block.quote: Quoted markdown content (required)
+  - block.attribution: Optional speaker or organisation name
+  - block.role: Optional role, organisation, or publication detail
+  - block.source_url: Optional URL for the attribution
+{%- endcomment -%}
+
+<figure class="pull-quote">
+  <blockquote class="prose">{{ block.quote | renderContent: "md" }}</blockquote>
+  {%- if block.attribution or block.role -%}
+  <figcaption class="pull-quote__meta">
+    {%- if block.attribution -%}
+      {%- if block.source_url -%}
+        <a href="{{ block.source_url }}" class="pull-quote__author">{{ block.attribution }}</a>
+      {%- else -%}
+        <span class="pull-quote__author">{{ block.attribution }}</span>
+      {%- endif -%}
+    {%- endif -%}
+    {%- if block.role -%}
+      <span class="pull-quote__role">{{ block.role }}</span>
+    {%- endif -%}
+  </figcaption>
+  {%- endif -%}
+</figure>

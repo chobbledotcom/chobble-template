@@ -24,17 +24,33 @@ const getSite = useSharedSite({
     pageWithBlocks("hero", [
       {
         type: "hero",
-        badge: "New",
         content: "# Big Heading\n\nLead paragraph text.",
+        buttons: BUTTONS,
+      },
+    ]),
+    pageWithBlocks("hero-compact", [
+      {
+        type: "hero",
+        layout: "compact",
+        align: "center",
+        content: "# Inner Page\n\nShort summary.",
+      },
+    ]),
+    pageWithBlocks("hero-split", [
+      {
+        type: "hero",
+        layout: "split",
+        image: "party.jpg",
+        image_alt: "Festival crowd",
+        content: "# Split Hero\n\nCopy beside an image.",
         buttons: BUTTONS,
       },
     ]),
     pageWithBlocks("overlay-markdown", [
       imageBackground({ content: "## Overlay Heading" }),
     ]),
-    pageWithBlocks("overlay-badge-buttons", [
+    pageWithBlocks("overlay-buttons", [
       imageBackground({
-        badge: "Featured",
         content: "## Overlay Heading",
         buttons: BUTTONS,
       }),
@@ -57,32 +73,52 @@ const getSite = useSharedSite({
 });
 
 describe("hero block", () => {
-  test("renders badge, prose-wrapped markdown content, then buttons", async () => {
+  test("renders prose-wrapped markdown content then buttons inside hero__inner", async () => {
     const doc = await getSite().getDoc("hero/index.html");
     const header = doc.querySelector("header.hero");
     expect(header).not.toBeNull();
+    expect(header.querySelector(".badge")).toBeNull();
 
-    expect(header.querySelector(".badge").textContent).toBe("New");
-
-    const prose = header.querySelector(".prose");
+    const inner = header.querySelector(".hero__inner");
+    const prose = inner.querySelector(".prose");
     expect(prose.querySelector("h1").textContent).toBe("Big Heading");
     expect(prose.textContent).toContain("Lead paragraph text.");
 
-    expect(childClasses(header)).toEqual(["badge", "prose", "actions"]);
+    expect(childClasses(inner)).toEqual(["prose", "actions"]);
 
-    const buttons = header.querySelectorAll(".actions a.btn");
+    const buttons = inner.querySelectorAll(".actions a.btn");
     expect(buttons.length).toBe(2);
     expect(buttons[0].className).toBe("btn btn--primary");
     expect(buttons[0].getAttribute("href")).toBe("/go/");
     expect(buttons[1].className).toBe("btn btn--ghost btn--lg");
   });
 
+  test("supports compact layout and explicit alignment override", async () => {
+    const doc = await getSite().getDoc("hero-compact/index.html");
+    const header = doc.querySelector("header.hero");
+    expect(header.classList.contains("hero--compact")).toBe(true);
+    expect(header.classList.contains("hero--center")).toBe(true);
+  });
+
+  test("supports split layout with copy and media figure", async () => {
+    const doc = await getSite().getDoc("hero-split/index.html");
+    const header = doc.querySelector("header.hero.hero--split");
+    expect(header).not.toBeNull();
+    expect(header.querySelector(".hero__copy h1").textContent).toBe(
+      "Split Hero",
+    );
+    expect(header.querySelectorAll(".hero__copy .actions a.btn")).toHaveLength(
+      2,
+    );
+    const img = header.querySelector(".hero__media img");
+    expect(img).not.toBeNull();
+    expect(img.getAttribute("alt")).toBe("Festival crowd");
+  });
+
   test("hero buttons ignore page-level text/href/variant data", async () => {
     const doc = await getSite().getDoc("hero-leak/index.html");
     const buttons = doc.querySelectorAll("header.hero .actions a.btn");
     expect(buttons.length).toBe(2);
-    // Each button keeps its own fields despite the page exposing top-level
-    // `text` ("LEAKED"), `href` ("/leaked/"), and `variant` ("danger").
     expect(buttons[0].textContent).toBe("Primary Action");
     expect(buttons[0].getAttribute("href")).toBe("/go/");
     expect(buttons[0].className).toBe("btn btn--primary");
@@ -99,11 +135,10 @@ describe("image-background overlay", () => {
     expect(prose.querySelector("h2").textContent).toBe("Overlay Heading");
   });
 
-  test("renders badge and buttons around the prose content", async () => {
-    const doc = await getSite().getDoc("overlay-badge-buttons/index.html");
+  test("renders prose content and buttons inside figcaption", async () => {
+    const doc = await getSite().getDoc("overlay-buttons/index.html");
     const figcaption = doc.querySelector(".image-background figcaption");
-    expect(figcaption.querySelector(".badge").textContent).toBe("Featured");
-    expect(childClasses(figcaption)).toEqual(["badge", "prose", "actions"]);
+    expect(childClasses(figcaption)).toEqual(["prose", "actions"]);
     expect(figcaption.querySelectorAll(".actions a.btn").length).toBe(2);
   });
 

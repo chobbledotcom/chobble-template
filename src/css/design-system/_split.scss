@@ -19,9 +19,27 @@
     --split-btn-hover-color: #{$hover-color};
   }
 
+  @mixin split-ratio($left, $right) {
+    @include breakpoint.up("md") {
+      grid-template-columns: minmax(0, $left) minmax(0, $right);
+    }
+  }
+
   .split,
   .split-callout {
     @include two-column-split;
+  }
+
+  .split--ratio-2-3,
+  .split--reverse.split--ratio-3-2,
+  .split-callout--reverse.split--ratio-3-2 {
+    @include split-ratio(2fr, 3fr);
+  }
+
+  .split--ratio-3-2,
+  .split--reverse.split--ratio-2-3,
+  .split-callout--reverse.split--ratio-2-3 {
+    @include split-ratio(3fr, 2fr);
   }
 
   .split--reverse,
@@ -41,14 +59,7 @@
     align-items: start;
 
     > figure {
-      overflow: hidden;
-      border: $border-light;
-      border-radius: $radius-xl;
-
-      img {
-        width: 100%;
-        height: auto;
-      }
+      @include framed-media($radius-xl);
 
       figcaption {
         padding: $space-xs $space-sm;
@@ -151,13 +162,11 @@
     &.primary-left .left,
     &.primary-right .right {
       .btn {
-        border-color: var(--split-btn-color);
-        color: var(--split-btn-color);
-
-        &:hover:not(:disabled) {
-          color: var(--split-btn-hover-color);
-          background: var(--split-btn-hover-bg);
-        }
+        @include outline-button-colors(
+          var(--split-btn-color),
+          var(--split-btn-hover-color),
+          var(--split-btn-hover-bg)
+        );
       }
     }
 

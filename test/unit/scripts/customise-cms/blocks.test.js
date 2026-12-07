@@ -110,7 +110,7 @@ describe("generateBlocksField generic field conversion", () => {
       field.blocks[0].fields.map((f) => [f.name, f]),
     );
 
-    expect(byName.subtitle.type).toBe("string");
+    expect(byName.figure_alt.type).toBe("string");
     expect(byName.reverse.type).toBe("boolean");
     expect(byName.figure_src.type).toBe("image");
   });

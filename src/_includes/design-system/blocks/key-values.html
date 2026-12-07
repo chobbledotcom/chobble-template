@@ -1,0 +1,17 @@
+{%- comment -%}
+Key-values block - ruled two-column definition list.
+
+Parameters (via block object):
+  - block.intro_content: Optional markdown intro rendered above the list
+  - block.items: Array of { key, value } objects (value supports markdown)
+{%- endcomment -%}
+
+{%- include "design-system/block-intro.html" -%}
+<dl class="key-values">
+  {%- for item in block.items -%}
+  <div class="key-values__row">
+    <dt>{{ item.key }}</dt>
+    <dd class="prose">{{ item.value | renderContent: "md" }}</dd>
+  </div>
+  {%- endfor -%}
+</dl>

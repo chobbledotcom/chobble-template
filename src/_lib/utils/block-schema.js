@@ -47,11 +47,13 @@ import * as include from "#utils/block-schema/include.js";
 import * as items from "#utils/block-schema/items.js";
 import * as itemsArray from "#utils/block-schema/items-array.js";
 import * as itemsTextList from "#utils/block-schema/items-text-list.js";
+import * as keyValues from "#utils/block-schema/key-values.js";
 import * as linkButton from "#utils/block-schema/link-button.js";
 import * as linkColumns from "#utils/block-schema/link-columns.js";
 import * as markdown from "#utils/block-schema/markdown.js";
 import * as marqueeImages from "#utils/block-schema/marquee-images.js";
 import * as newsMeta from "#utils/block-schema/news-meta.js";
+import * as pullQuote from "#utils/block-schema/pull-quote.js";
 import * as quoteForm from "#utils/block-schema/quote-form.js";
 import * as reviews from "#utils/block-schema/reviews.js";
 import * as sectionHeader from "#utils/block-schema/section-header.js";
@@ -77,6 +79,8 @@ import * as videoCards from "#utils/block-schema/video-cards.js";
 const BLOCK_MODULES = [
   sectionHeader,
   features,
+  keyValues,
+  pullQuote,
   imageCards,
   stats,
   codeBlock,

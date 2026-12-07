@@ -1,12 +1,27 @@
 {%- comment -%}
-Hero section with optional badge, markdown content, and action buttons.
-Renders via the shared hero-content partial; see hero-content.html for the
-badge/content/buttons parameters. Hero-specific:
+Hero section with markdown content, optional action buttons, and layout
+variants (default, compact, split with image).
 
-  - block.class: Additional CSS classes (e.g., "gradient")
-  - block.reveal: If set, adds data-reveal animation
+Parameters (via block object):
+  - block.content: Markdown content rendered in .prose
+  - block.buttons: Optional array of button objects
+  - block.layout: "default", "compact", or "split"
+  - block.align: Optional "left" or "center" override
+  - block.image / block.image_alt: Optional image for layout: "split"
+  - block.class: Additional CSS classes
 {%- endcomment -%}
 
-<header class="hero{% if block.class %} {{ block.class }}{% endif %}"{% if block.reveal %} data-reveal="{{ block.reveal }}"{% endif %}>
-  {%- include "design-system/hero-content.html", block: block -%}
+<header class="hero{% if block.layout != 'default' %} hero--{{ block.layout }}{% endif %}{% if block.align %} hero--{{ block.align }}{% endif %}{% if block.class %} {{ block.class }}{% endif %}">
+  <div class="hero__inner">
+    {%- if block.layout == "split" and block.image -%}
+      <div class="hero__copy">
+        {%- include "design-system/hero-content.html", block: block -%}
+      </div>
+      <figure class="hero__media">
+        {% image block.image, block.image_alt %}
+      </figure>
+    {%- else -%}
+      {%- include "design-system/hero-content.html", block: block -%}
+    {%- endif -%}
+  </div>
 </header>

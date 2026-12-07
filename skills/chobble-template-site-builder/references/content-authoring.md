@@ -28,15 +28,17 @@ Prefer the smallest coherent set:
 
 | Need | Default block |
 |---|---|
-| Page lead with one H1 and actions | `hero` |
+| Page lead with one H1 and actions | `hero` (`layout: "compact"` on inner pages, `"split"` for copy beside media) |
 | Section introduction | `section-header` |
 | Long-form prose | `markdown` |
-| Features or benefits | `features` |
+| Features or structured highlights | `features` (`style: "ruled"`, `"list"`, or `"cards"`; set `columns` to divide cleanly) |
+| Specifications, hours, terms, or pricing details | `key-values` |
+| Standalone attributed quotation | `pull-quote` |
 | Image-led cards | `image-cards` |
-| Key figures | `stats` |
+| Key figures | `stats` (`style: "ledger"`, `"stacked"`, or `"inline"`) |
 | Advisory, note, or warning | `callout` |
-| Strong closing action | `cta` or `link-button` |
-| Text beside an image | `split-image` |
+| Closing action | `cta` (`style: "band"`, `"split"`, or `"inline"`) or `link-button` |
+| Text beside an image | `split-image` (use `ratio: "2:3"` or `"3:2"` when asymmetric weight fits better) |
 | In-page navigation for long content | `table-of-contents` |
 | Image collection | `gallery` |
 | Download list with file metadata | `downloads` |
@@ -206,11 +208,33 @@ Do not use snippets to hide one-off content or create indirection without reuse.
 
 ## Content And Design Quality
 
-- Use the organization's language, not generic marketing filler.
+- Use the organization's language, not generic marketing filler (*elevate,
+  supercharge, unleash, seamless, intuitive, empower*) or rhetorical warm-up
+  questions (*"Ready to get started?"*).
+- Do not leak internal build details, prompt briefs, schema terms, or test
+  metrics into visitor-facing copy.
 - Keep claims concrete and verifiable; preserve supplied wording where legal or
   policy meaning matters.
-- Design around the content hierarchy. Avoid repetitive card grids, excessive
-  gradients, unnecessary animation, and decorative icons on every heading.
+- Vary page rhythm to match the content rather than repeating a centered hero,
+  boxed 3-card grid, 50/50 split, and heavy banner CTA on every page:
+  - use `hero` `layout: "compact"` on inner pages and `layout: "split"` when a
+    real photograph or screenshot belongs beside the opening headline
+  - use `key-values` for specifications, pricing details, hours, or schedules
+    and `pull-quote` for standalone testimonials
+  - use `cta` `style: "inline"` or `"split"` when a quiet transition serves the
+    page better than a dark band
+  - use `split-*` `ratio: "2:3"` or `"3:2"` when one column carries more visual
+    weight than the other
+- Keep grids tidy: choose `columns: "2"` or `"3"` so the item count divides
+  cleanly by the row length without leaving awkward orphans, or switch to
+  `features` `style: "list"` or `key-values` when the natural count does not
+  divide neatly. Do not invent filler items solely to fill a grid row.
+- Omit `icon` on `features` items when icons would repeat across rows or add
+  noise instead of meaning. Never prefix headings, buttons, or list items with
+  decorative emojis.
+- Ground custom themes in high-contrast neutrals and one deliberate brand
+  accent rather than default purple aurora gradients or cliché cream-paper and
+  terracotta styling.
 - Check long names, narrow screens, empty collections, and pages with little
   content.
 - Preserve existing redirects when moving routes. Add `redirect_from` whenever

@@ -13,8 +13,7 @@ Parameters (via block object):
                          Defaults to the provider's own thumbnail for a
                          YouTube ID or a Vimeo URL.
   - block.class: Extra classes for the container
-  - block.reveal: Sets a data-reveal animation on the container
-  - block.badge / block.content / block.buttons: Hero-style content laid
+  - block.content / block.buttons: Hero-style content laid
     over the video, rendered by design-system/media-background-overlay.html
 {%- endcomment -%}
 
@@ -22,7 +21,7 @@ Parameters (via block object):
 {%- assign _is_youtube = block.video_id | isYouTubeId -%}
 {%- assign _is_bunny = block.video_id | isBunnyVideo -%}
 
-<div class="video-background{% if block.class %} {{ block.class }}{% endif %}"{% if block.reveal %} data-reveal="{{ block.reveal }}"{% endif %}{% if _is_youtube %} data-youtube-video{% endif %}{% if _is_bunny %} data-bunny-video{% endif %}>
+<div class="video-background{% if block.class %} {{ block.class }}{% endif %}"{% if _is_youtube %} data-youtube-video{% endif %}{% if _is_bunny %} data-bunny-video{% endif %}>
   {%- if _thumbnail != "" -%}
   <div class="video-background__thumbnail">
     {% image _thumbnail, "", "2560,1920,1280,960,640", "", "100vw", "16/9", "", false, true %}

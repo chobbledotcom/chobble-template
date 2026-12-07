@@ -34,7 +34,6 @@ export const docs = {
 
 export const example = {
   type: "split-code",
-  subtitle: "Split layouts",
   content:
     "## Text beside a code block\n\nUse this to walk through configuration or commands next to the explanation.",
   figure_filename: "site.json",
