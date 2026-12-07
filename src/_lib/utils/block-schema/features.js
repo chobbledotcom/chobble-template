@@ -4,7 +4,6 @@ import {
   INTRO_CONTENT_FIELD,
   md,
   objectList,
-  revealToggleField,
   str,
 } from "#utils/block-schema/shared.js";
 
@@ -21,10 +20,21 @@ export const fields = {
     }),
     required: true,
     description:
-      'Feature objects. Each: `{icon, icon_label, name, description, style}`. Icon can be an Iconify ID (`"prefix:name"`), image path (`"/images/foo.svg"`), or raw HTML/emoji.',
+      "Feature objects. Each: `{icon, icon_label, name, description, style}`. Icons are optional — omit them when every item would repeat a similar symbol.",
   },
   intro_content: INTRO_CONTENT_FIELD,
-  reveal: revealToggleField("each feature"),
+  style: {
+    type: "string",
+    default: "ruled",
+    description:
+      'Presentation style: `"ruled"` (open typographic columns with top hairline dividers, default), `"list"` (compact single-column ruled rows), or `"cards"` (hairline-bordered boxes).',
+  },
+  columns: {
+    type: "string",
+    default: "auto",
+    description:
+      'Desktop column count for `"ruled"` and `"cards"` styles: `"auto"` (responsive auto-fit, default), `"2"`, or `"3"`. Match the column count to the item count so rows divide cleanly.',
+  },
   center: {
     ...bool("Centered"),
     default: false,
@@ -34,32 +44,33 @@ export const fields = {
 
 export const docs = {
   summary:
-    "Grid of feature cards with optional icons, names, and descriptions.",
+    "Structured grid or list of features with optional icons, names, and descriptions.",
   scss: "src/css/design-system/_feature.scss",
   notes:
-    "On a full-width page the cards sit three to a row, so give the block a multiple of three items - three, six, nine - or the last row is left part-empty.",
+    'Pick a `columns` count (`"2"` or `"3"`) or `style: "list"` so the item count divides cleanly into rows rather than leaving an awkward orphan card on the last row.',
   htmlRoot:
     '<ul class="features" role="list"> containing <li><article class="feature"> items',
 };
 
 export const example = {
   type: "features",
-  intro_content: "## A grid of features",
+  intro_content: "## What the template handles",
+  columns: "3",
   items: [
     {
       icon: "hugeicons:cube",
-      name: "Composable",
+      name: "Composable blocks",
       description: "Pages are YAML lists of typed blocks.",
     },
     {
       icon: "hugeicons:shield-01",
-      name: "Validated",
+      name: "Build-time validation",
       description: "Unknown types or keys fail the build loudly.",
     },
     {
-      icon: "hugeicons:rocket",
-      name: "Static",
-      description: "Everything renders to plain HTML at build time.",
+      icon: "hugeicons:file-02",
+      name: "Plain HTML output",
+      description: "Everything builds to static files with no server runtime.",
     },
   ],
 };

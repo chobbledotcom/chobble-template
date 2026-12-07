@@ -1,6 +1,7 @@
 // jscpd:ignore-start -- shared @use import block
 @use "../variables" as *;
 @use "../mixins" as *;
+@use "../breakpoints" as breakpoint;
 // jscpd:ignore-end
 
 // =============================================================================
@@ -9,17 +10,13 @@
 
 .design-system {
   .cta {
-    @include centered-col;
+    @include start-col;
 
-    border: none;
-    text-align: center;
+    padding: clamp($space-lg, 5vw, $space-2xl);
+    border-radius: $radius-md;
+    text-align: start;
+    background: var(--color-dark-bg);
 
-    @include card(clamp($space-lg, 6vw, $space-3xl), $radius-2xl);
-    @include brand-gradient;
-    @include contrast-text-vars;
-
-    // The gradient card lives in a 1200px container; the prose measure keeps
-    // the text (heading and paragraphs) in one centered column inside it.
     .prose {
       max-width: $width-narrow;
     }
@@ -27,19 +24,59 @@
     p {
       @include body-lg;
 
-      opacity: 0.9;
+      opacity: 0.92;
     }
 
-    a:not(.btn) {
-      color: var(--color-contrast-text);
-      text-decoration: underline;
+    &:not(.cta--inline) {
+      @include contrast-text-vars;
+
+      a:not(.btn) {
+        color: var(--color-contrast-text);
+        text-decoration: underline;
+      }
+
+      .btn--secondary {
+        border-color: var(--color-contrast-text);
+        color: var(--color-contrast-text);
+
+        @include contrast-button-hover;
+      }
     }
 
-    .btn--secondary {
-      border-color: var(--color-contrast-text);
-      color: var(--color-contrast-text);
-
-      @include contrast-button-hover;
+    &--center {
+      align-items: center;
+      text-align: center;
     }
+
+    &--left {
+      align-items: flex-start;
+      text-align: start;
+    }
+
+    &--split,
+    &--inline {
+      @include breakpoint.up("md") {
+        flex-direction: row;
+        gap: $space-xl;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .btn {
+        flex-shrink: 0;
+      }
+    }
+
+    &--inline {
+      padding: $space-lg 0;
+      border-block: $border-hairline;
+      border-radius: 0;
+      background: transparent;
+    }
+  }
+
+  &.align-center .cta--band:not(.cta--left) {
+    align-items: center;
+    text-align: center;
   }
 }

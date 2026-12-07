@@ -36,14 +36,6 @@ export const fields = {
     ...objectField("Right Button", buttonFields({ variant: "secondary" })),
     description: "`{text, href, variant, size}`.",
   },
-  reveal_left: {
-    ...str("Reveal Left Animation"),
-    description: "`data-reveal` for left panel.",
-  },
-  reveal_right: {
-    ...str("Reveal Right Animation"),
-    description: "`data-reveal` for right panel.",
-  },
 };
 
 export const docs = {

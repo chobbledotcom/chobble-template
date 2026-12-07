@@ -77,6 +77,10 @@ Every setting [config.json](../src/_data/config.json) accepts, from the [config 
 | `sticky_mobile_nav` | `boolean` | `true` | Any | Keep the header pinned to the top of the screen on mobile. |
 | `collapse_menu` | `string` | `"mobile"` | `mobile`, `always`, `never` | Where the menu folds behind a toggle button. Without JavaScript the menu stays expanded. |
 | `language_switcher` | `string` | `"footer"` | `footer`, `header` | Where the language switcher renders on a site with more than one language. |
+| `content_align` | `string` | `"left"` | `left`, `center` | Default alignment for heroes, section headers, and call-to-action bands; individual blocks can override it. |
+| `footer_columns` | `array<object>` | `[]` | Any | Link columns for a multi-column footer (\`\[{ heading, links: \[{ text, href }\] }\]\`). When empty, renders the compact centered footer. |
+| `footer_tagline` | `string` | `null` | Any | Short description under the site name in the multi-column footer; falls back to \`site.description\`. |
+| `footer_legal` | `string` | `null` | Any | Optional legal or colophon line rendered along the bottom of the multi-column footer. |
 | `show_breadcrumbs` | `boolean` | `false` | Any | Render a breadcrumb trail (and its BreadcrumbList JSON-LD) on every page but the home page; a page opts out with \`no\_breadcrumbs\`. |
 | `navigation_content_anchor` | `boolean` | `false` | Any | Append \`#content\` to internal menu, breadcrumb, and listing links so they land past the header. |
 | `nav_thumbnails` | `boolean` | `false` | Any | Show a thumbnail beside each nested (dropdown) menu entry that has one. |

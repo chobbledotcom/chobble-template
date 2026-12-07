@@ -1,17 +1,13 @@
 {%- comment -%}
 Split layout with text content and a figure. Used by the figure split-* block
-types: split-image, split-video, split-code, split-icon-links, split-html. The block schema
-fills defaults before rendering.
-
-The figure type is derived from the block type (e.g., "split-image" → "image").
+types: split-image, split-video, split-code, split-icon-links, split-html. The
+block schema fills defaults before rendering.
 
 Parameters (via block object):
   Shared:
-    - block.subtitle: Optional subtitle text (with text-muted styling)
     - block.content: Main content with markdown headings (rendered as markdown)
     - block.reverse: If true, reverses the layout (content on right)
-    - block.reveal_content: Animation for the content side
-    - block.reveal_figure: Animation for the figure side
+    - block.ratio: Column ratio ("1:1", "2:3", or "3:2")
     - block.button: Optional button object { text, href, variant, size }
 
   Figure fields per block type:
@@ -21,14 +17,11 @@ Parameters (via block object):
     split-code:         figure_filename, figure_code, figure_language
     split-icon-links:   figure_items (array of {icon, text, url})
     split-html:         figure_html
-  The code and icon-links figures embed those blocks with `block: false`:
-  they render from figure_* fields, not a block instance of their own, so
-  that block's intro_content and reveal do not apply.
 {%- endcomment -%}
 
-<div class="split{% if block.reverse %} split--reverse{% endif %}">
+<div class="split{% if block.reverse %} split--reverse{% endif %}{% include "design-system/split-ratio-class.html" %}">
   {%- include "design-system/split-article.html" -%}
-  <figure data-reveal="{{ block.reveal_figure }}">
+  <figure>
     {%- case block.type -%}
       {%- when "split-image" -%}
         {%- assign image = block.figure_src -%}

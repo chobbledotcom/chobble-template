@@ -45,7 +45,7 @@ export const fields = {
 
 export const docs = {
   summary:
-    "Full-width image background with hero-style overlay content (badge, markdown content, buttons) and optional parallax.",
+    "Full-width image background with hero-style overlay content (markdown content, buttons) and optional parallax.",
   scss: "src/css/design-system/_image-background.scss",
   htmlRoot: '<div class="image-background">',
   notes:
@@ -57,7 +57,6 @@ export const example = {
   image: "city-traffic-night.jpg",
   image_alt: "City traffic at night",
   tint: true,
-  badge: "Image background",
   content:
     "# Content over a full-width image\n\nA tint keeps the text readable.",
 };

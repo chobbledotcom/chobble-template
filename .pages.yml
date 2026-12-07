@@ -178,7 +178,6 @@ components:
     fields:
       - { name: dark, type: boolean, label: Dark }
       - { name: compact, type: boolean, label: Compact }
-      - { name: badge, type: string, label: Badge Text }
       - { name: content, type: rich-text, label: Content, required: true }
       - name: buttons
         type: object
@@ -189,6 +188,8 @@ components:
           - { name: href, type: string, label: URL, required: true }
           - { name: variant, type: string, label: Variant }
           - { name: size, type: string, label: Size }
+      - { name: image, type: image, label: Hero Image }
+      - { name: image_alt, type: string, label: Hero Image Alt Text }
       - { name: class, type: string, label: CSS Class }
   block_html:
     label: Html
@@ -247,7 +248,6 @@ components:
       - { name: image, type: image, label: Background Image, required: true }
       - { name: image_alt, type: string, label: Image Alt Text }
       - { name: class, type: string, label: CSS Class }
-      - { name: badge, type: string, label: Badge Text }
       - { name: content, type: rich-text, label: Content }
       - name: buttons
         type: object
@@ -347,6 +347,23 @@ components:
       - name: intro_content
         type: rich-text
         label: Intro Content (Markdown)
+  block_key_values:
+    label: Key Values
+    type: object
+    fields:
+      - { name: dark, type: boolean, label: Dark }
+      - { name: compact, type: boolean, label: Compact }
+      - name: intro_content
+        type: rich-text
+        label: Intro Content (Markdown)
+      - name: items
+        type: object
+        label: Rows
+        required: true
+        list: true
+        fields:
+          - { name: key, type: string, label: Label, required: true }
+          - { name: value, type: rich-text, label: Detail, required: true }
   block_link_button:
     label: Link Button
     type: object
@@ -357,7 +374,6 @@ components:
       - { name: href, type: string, label: URL, required: true }
       - { name: variant, type: string, label: Variant }
       - { name: size, type: string, label: Size }
-      - { name: reveal, type: string, label: Reveal Animation }
   block_link_columns:
     label: Link Columns
     type: object
@@ -408,6 +424,16 @@ components:
       - name: intro_content
         type: rich-text
         label: Intro Content (Markdown)
+  block_pull_quote:
+    label: Pull Quote
+    type: object
+    fields:
+      - { name: dark, type: boolean, label: Dark }
+      - { name: compact, type: boolean, label: Compact }
+      - { name: quote, type: rich-text, label: Quote, required: true }
+      - { name: attribution, type: string, label: Attribution }
+      - { name: role, type: string, label: Role or Source }
+      - { name: source_url, type: string, label: Source URL }
   block_quote_form:
     label: Quote Form
     type: object
@@ -477,11 +503,8 @@ components:
     fields:
       - { name: dark, type: boolean, label: Dark }
       - { name: compact, type: boolean, label: Compact }
-      - { name: subtitle, type: string, label: Subtitle }
       - { name: content, type: rich-text, label: Content }
       - { name: reverse, type: boolean, label: Reverse Layout }
-      - { name: reveal_content, type: string, label: Reveal Content Animation }
-      - { name: reveal_figure, type: string, label: Reveal Figure Animation }
       - name: button
         type: object
         label: Button
@@ -502,11 +525,8 @@ components:
     fields:
       - { name: dark, type: boolean, label: Dark }
       - { name: compact, type: boolean, label: Compact }
-      - { name: subtitle, type: string, label: Subtitle }
       - { name: content, type: rich-text, label: Content }
       - { name: reverse, type: boolean, label: Reverse Layout }
-      - { name: reveal_content, type: string, label: Reveal Content Animation }
-      - { name: reveal_figure, type: string, label: Reveal Figure Animation }
       - name: button
         type: object
         label: Button
@@ -543,19 +563,14 @@ components:
           - { name: href, type: string, label: URL, required: true }
           - { name: variant, type: string, label: Variant }
           - { name: size, type: string, label: Size }
-      - { name: reveal_left, type: string, label: Reveal Left Animation }
-      - { name: reveal_right, type: string, label: Reveal Right Animation }
   block_split_html:
     label: Split Html
     type: object
     fields:
       - { name: dark, type: boolean, label: Dark }
       - { name: compact, type: boolean, label: Compact }
-      - { name: subtitle, type: string, label: Subtitle }
       - { name: content, type: rich-text, label: Content }
       - { name: reverse, type: boolean, label: Reverse Layout }
-      - { name: reveal_content, type: string, label: Reveal Content Animation }
-      - { name: reveal_figure, type: string, label: Reveal Figure Animation }
       - name: button
         type: object
         label: Button
@@ -574,11 +589,8 @@ components:
     fields:
       - { name: dark, type: boolean, label: Dark }
       - { name: compact, type: boolean, label: Compact }
-      - { name: subtitle, type: string, label: Subtitle }
       - { name: content, type: rich-text, label: Content }
       - { name: reverse, type: boolean, label: Reverse Layout }
-      - { name: reveal_content, type: string, label: Reveal Content Animation }
-      - { name: reveal_figure, type: string, label: Reveal Figure Animation }
       - name: button
         type: object
         label: Button
@@ -605,11 +617,8 @@ components:
     fields:
       - { name: dark, type: boolean, label: Dark }
       - { name: compact, type: boolean, label: Compact }
-      - { name: subtitle, type: string, label: Subtitle }
       - { name: content, type: rich-text, label: Content }
       - { name: reverse, type: boolean, label: Reverse Layout }
-      - { name: reveal_content, type: string, label: Reveal Content Animation }
-      - { name: reveal_figure, type: string, label: Reveal Figure Animation }
       - name: button
         type: object
         label: Button
@@ -627,11 +636,8 @@ components:
     fields:
       - { name: dark, type: boolean, label: Dark }
       - { name: compact, type: boolean, label: Compact }
-      - { name: subtitle, type: string, label: Subtitle }
       - { name: content, type: rich-text, label: Content }
       - { name: reverse, type: boolean, label: Reverse Layout }
-      - { name: reveal_content, type: string, label: Reveal Content Animation }
-      - { name: reveal_figure, type: string, label: Reveal Figure Animation }
       - name: button
         type: object
         label: Button
@@ -686,7 +692,6 @@ components:
       - { name: video_title, type: string, label: Video Title }
       - { name: thumbnail_url, type: string, label: Thumbnail }
       - { name: class, type: string, label: CSS Class }
-      - { name: badge, type: string, label: Badge Text }
       - { name: content, type: rich-text, label: Content }
       - name: buttons
         type: object
@@ -814,10 +819,12 @@ content:
           - { name: items, component: block_items }
           - { name: items-array, component: block_items_array }
           - { name: items-text-list, component: block_items_text_list }
+          - { name: key-values, component: block_key_values }
           - { name: link-button, component: block_link_button }
           - { name: link-columns, component: block_link_columns }
           - { name: markdown, component: block_markdown }
           - { name: marquee-images, component: block_marquee_images }
+          - { name: pull-quote, component: block_pull_quote }
           - { name: quote-form, component: block_quote_form }
           - { name: reviews, component: block_reviews }
           - { name: section-header, component: block_section_header }
@@ -887,11 +894,13 @@ content:
           - { name: items, component: block_items }
           - { name: items-array, component: block_items_array }
           - { name: items-text-list, component: block_items_text_list }
+          - { name: key-values, component: block_key_values }
           - { name: link-button, component: block_link_button }
           - { name: link-columns, component: block_link_columns }
           - { name: markdown, component: block_markdown }
           - { name: marquee-images, component: block_marquee_images }
           - { name: news-meta, component: block_news_meta }
+          - { name: pull-quote, component: block_pull_quote }
           - { name: quote-form, component: block_quote_form }
           - { name: reviews, component: block_reviews }
           - { name: section-header, component: block_section_header }
@@ -966,10 +975,12 @@ content:
           - { name: items, component: block_items }
           - { name: items-array, component: block_items_array }
           - { name: items-text-list, component: block_items_text_list }
+          - { name: key-values, component: block_key_values }
           - { name: link-button, component: block_link_button }
           - { name: link-columns, component: block_link_columns }
           - { name: markdown, component: block_markdown }
           - { name: marquee-images, component: block_marquee_images }
+          - { name: pull-quote, component: block_pull_quote }
           - { name: quote-form, component: block_quote_form }
           - { name: reviews, component: block_reviews }
           - { name: section-header, component: block_section_header }
@@ -1027,10 +1038,12 @@ content:
           - { name: items, component: block_items }
           - { name: items-array, component: block_items_array }
           - { name: items-text-list, component: block_items_text_list }
+          - { name: key-values, component: block_key_values }
           - { name: link-button, component: block_link_button }
           - { name: link-columns, component: block_link_columns }
           - { name: markdown, component: block_markdown }
           - { name: marquee-images, component: block_marquee_images }
+          - { name: pull-quote, component: block_pull_quote }
           - { name: quote-form, component: block_quote_form }
           - { name: reviews, component: block_reviews }
           - { name: section-header, component: block_section_header }
@@ -1095,10 +1108,12 @@ content:
           - { name: items, component: block_items }
           - { name: items-array, component: block_items_array }
           - { name: items-text-list, component: block_items_text_list }
+          - { name: key-values, component: block_key_values }
           - { name: link-button, component: block_link_button }
           - { name: link-columns, component: block_link_columns }
           - { name: markdown, component: block_markdown }
           - { name: marquee-images, component: block_marquee_images }
+          - { name: pull-quote, component: block_pull_quote }
           - { name: quote-form, component: block_quote_form }
           - { name: reviews, component: block_reviews }
           - { name: section-header, component: block_section_header }

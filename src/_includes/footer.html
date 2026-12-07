@@ -1,3 +1,43 @@
+{%- if footerColumns.size > 0 -%}
+<footer class="footer--columns">
+  <div class="footer-brand">
+    <p class="footer-wordmark">{{ site.name }}</p>
+    {%- assign _tagline = config.footer_tagline | default: site.description -%}
+    {%- if _tagline -%}
+      <p>{{ _tagline }}</p>
+    {%- endif -%}
+    {%- include "footer-socials.html" -%}
+  </div>
+  <nav class="footer-nav" aria-label="Footer">
+    {%- for column in footerColumns -%}
+    <section>
+      <h2>{{ column.heading }}</h2>
+      <ul role="list">
+        {%- for item in column.links -%}
+        <li><a href="{{ item.href }}">{{ item.text }}</a></li>
+        {%- endfor -%}
+      </ul>
+    </section>
+    {%- endfor -%}
+  </nav>
+  {%- include "language-switcher.html", placement: "footer" -%}
+  {%- render_snippet "footer-content", "", pageLanguage.code -%}
+  {%- assign _show_homepage_footer = false -%}
+  {%- if page.url == "/" and config.homepage_footer_markdown -%}
+    {%- assign _show_homepage_footer = true -%}
+  {%- endif -%}
+  {%- if config.footer_legal or _show_homepage_footer -%}
+  <div class="footer-legal">
+    {%- if config.footer_legal -%}
+      <p>{{ config.footer_legal }}</p>
+    {%- endif -%}
+    {%- if _show_homepage_footer -%}
+      {{ config.homepage_footer_markdown | markdown }}
+    {%- endif -%}
+  </div>
+  {%- endif -%}
+</footer>
+{%- else -%}
 <footer>
   {%- include "language-switcher.html", placement: "footer" -%}
   {%- include "footer-socials.html" -%}
@@ -6,3 +46,4 @@
     {{ config.homepage_footer_markdown | markdown }}
   {%- endif -%}
 </footer>
+{%- endif -%}

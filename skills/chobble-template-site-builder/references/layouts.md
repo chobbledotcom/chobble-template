@@ -115,9 +115,10 @@ for source width values rather than copying them into this guide.
 `src/_includes/design-system/icon.html` delegates to the `renderIcon` filter.
 Iconify IDs such as `hugeicons:home-01` produce build-time fetched and cached SVG,
 not a browser web component. A leading `/` selects an image path; other input
-can be raw content such as an emoji, HTML entity, or inline SVG.
-`src/_includes/design-system/icon-badge.html` provides a tinted badge wrapper.
-Icon styles live in `src/css/design-system/_icon.scss`.
+can be raw content such as an HTML entity or inline SVG.
+`src/_includes/design-system/icon-badge.html` renders a plain monochrome inline
+icon (`src/css/design-system/_icon.scss`); site themes can add a background box
+if their design genuinely calls for one.
 
 Block images generally use the `{% image %}` shortcode for responsive formats,
 sizes, and placeholders. Consult the block's schema and canonical example for
@@ -125,12 +126,23 @@ image paths, alt text, aspect ratios, and caption fields.
 
 ### Layout and Interaction Primitives
 
-- `.features` uses an auto-fit card grid that fits three cards to a row on a
-  full-width page, so a `features` block should have a multiple of three items.
+- `config.content_align` sets the site-wide default alignment (`"left"` by
+  default, or `"center"`), which emits `.align-center` on `<body>`. Individual
+  `hero`, `section-header`, and `cta` blocks can override it with `align`.
+- `features` defaults to an open ruled typographic layout (`style: "ruled"`),
+  with `"list"` and `"cards"` alternatives and explicit `columns` (`"auto"`,
+  `"2"`, `"3"`). Pick a column count that divides cleanly into the item count
+  (or use `style: "list"`) so rows stay tidy without inventing filler items.
+- `hero` supports `layout: "default"`, `"compact"` (for inner pages), and
+  `"split"` (copy beside `image`). `cta` supports `style: "band"`, `"split"`,
+  and `"inline"`. `stats` supports `style: "ledger"`, `"stacked"`, and
+  `"inline"`. `split-*` blocks support `ratio: "1:1"`, `"2:3"`, and `"3:2"`.
+- `config.footer_columns` switches `footer.html` from the compact centered
+  footer to a structured multi-column footer with brand copy, link columns, and
+  optional `footer_legal` line.
 - `.grid`, `.grid--2`, and `.grid--4` provide responsive general-purpose grids.
 - Buttons combine `.btn` with `.btn--primary`, `.btn--secondary`, or `.btn--ghost`; `.btn--sm` and `.btn--lg` select sizes.
-- `.prose` supplies rich-text spacing and list styling. `.stack`, `.stack--sm`, `.text-center`, and `.text-muted` supply simple layout and text utilities.
-- `data-reveal` supports fade-up (empty value), `left`, `right`, and `scale`. IntersectionObserver adds `.is-visible`; reduced-motion preferences disable motion.
+- `.prose` supplies rich-text spacing and list styling. `.stack`, `.stack--sm`, `.text-left`, `.text-center`, and `.text-muted` supply simple layout and text utilities.
 
 ### Token Defaults
 

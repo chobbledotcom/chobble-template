@@ -12,14 +12,14 @@ export const fields = {
   },
   align: {
     type: "string",
-    default: "center",
-    description: 'Text alignment. `"center"` adds `.text-center`.',
+    description:
+      'Text alignment override: `"left"` or `"center"`. Omit to follow `config.content_align`.',
   },
   class: { type: "string", description: "Extra CSS classes." },
 };
 
 export const docs = {
-  summary: "Standalone section header with rich text intro.",
+  summary: "Plain typographic section heading and lead paragraph.",
   scss: "src/css/design-system/_base.scss",
   htmlRoot: '<div class="section-header prose">',
 };

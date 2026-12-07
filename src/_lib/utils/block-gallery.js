@@ -12,7 +12,7 @@ import { BLOCK_EXAMPLES } from "#utils/block-schema.js";
 
 const GALLERY_HEADER = {
   type: "hero",
-  badge: "Reference",
+  layout: "compact",
   content:
     "# Every block, documented\n\nEach section below is one block type: what it's for, the schema-backed YAML you write, and a live preview when a meaningful standalone preview is possible. The test suite validates every example.",
 };

@@ -1,9 +1,5 @@
 /* jscpd:ignore-start -- block schema declaration data */
-import {
-  INTRO_CONTENT_FIELD,
-  revealToggleField,
-  str,
-} from "#utils/block-schema/shared.js";
+import { INTRO_CONTENT_FIELD, str } from "#utils/block-schema/shared.js";
 
 export const type = "code-block";
 
@@ -12,7 +8,7 @@ export const fields = {
   filename: {
     ...str("Filename"),
     required: true,
-    description: "Displayed in the toolbar header.",
+    description: "Displayed in the header bar.",
   },
   code: {
     ...str("Code"),
@@ -22,13 +18,12 @@ export const fields = {
   language: {
     ...str("Language"),
     description:
-      "Sets `data-language` attribute (for future syntax highlighting).",
+      "Displayed in the header bar and sets `data-language` on `<code>`.",
   },
-  reveal: revealToggleField("the code block"),
 };
 
 export const docs = {
-  summary: "Terminal-style code display with macOS-like toolbar header.",
+  summary: "Code display with a minimal filename and language bar.",
   scss: "src/css/design-system/_code-block.scss",
   htmlRoot: '<div class="code-block">',
 };

@@ -1,0 +1,37 @@
+// jscpd:ignore-start -- shared @use import block
+@use "../variables" as *;
+@use "../mixins" as *;
+// jscpd:ignore-end
+
+// =============================================================================
+// PULL QUOTE
+// =============================================================================
+
+.design-system {
+  .pull-quote {
+    @include flex-col($space-sm);
+
+    padding-inline-start: $space-lg;
+    border-inline-start: 3px solid var(--color-link);
+
+    blockquote {
+      font-size: $font-size-lg;
+      line-height: $line-height-relaxed;
+    }
+
+    &__meta {
+      @include flex-row($space-xs);
+
+      flex-wrap: wrap;
+      font-size: $font-size-sm;
+    }
+
+    &__author {
+      font-weight: 600;
+    }
+
+    &__role {
+      @include muted-text;
+    }
+  }
+}

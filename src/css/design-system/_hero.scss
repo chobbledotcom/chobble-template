@@ -10,42 +10,83 @@
 
 .design-system {
   .hero {
-    @include centered-col;
     @include section-self-padding;
 
-    text-align: center;
+    text-align: start;
+
+    .hero__inner,
+    .hero__copy {
+      @include start-col;
+    }
+
+    .hero__inner {
+      @include container($width-wide);
+    }
 
     .prose {
-      align-items: center;
-
-      // 900px measure plus a 24px gutter each side: with the hero's own
-      // 24px self-padding, text sits at least 48px from the hero's edges.
-      max-width: calc(#{$width-default} + 2 * #{$space-md});
-      padding-inline: $space-md;
+      align-items: flex-start;
+      max-width: $width-default;
 
       p {
         @include body-lg;
         @include muted-text;
+
+        max-width: $width-narrow;
+      }
+    }
+
+    &--compact {
+      @include section-compact;
+      @include alt-bg;
+
+      border-bottom: $border-light;
+    }
+
+    &--split .hero__inner {
+      @include responsive-grid(minmax(0, 1.1fr) minmax(0, 1fr), "md", $space-xl);
+
+      align-items: center;
+
+      @include breakpoint.up("md") {
+        column-gap: $space-2xl;
+      }
+    }
+
+    .hero__media {
+      @include framed-media($radius-md);
+    }
+
+    &--left {
+      text-align: start;
+
+      .hero__inner,
+      .prose {
+        align-items: flex-start;
+      }
+
+      .actions {
+        justify-content: flex-start;
       }
     }
   }
 
-  .badge {
-    @include body-sm;
+  .hero--center,
+  &.align-center .hero:not(.hero--left, .hero--split) {
+    text-align: center;
 
-    display: inline-flex;
-    gap: $space-xs;
-    align-items: center;
+    .hero__inner,
+    .prose {
+      align-items: center;
+    }
 
-    padding: $space-xs $space-sm;
-    border-radius: $radius-full;
-
-    font-weight: 600;
-
-    @include tint-bg;
+    .actions {
+      justify-content: center;
+    }
   }
 
   .actions {
     @include flex-row-wrap;
+
+    justify-content: flex-start;
   }
 }

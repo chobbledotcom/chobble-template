@@ -1,12 +1,11 @@
 {%- comment -%}
-Code block with terminal-style header and decorative dots.
+Code block with minimal filename and language bar.
 
 Parameters (via block object):
   - block.intro_content: Optional markdown intro rendered above the code block
   - block.filename: Displayed in the toolbar header
   - block.code: Code content
-  - block.language: Sets data-language
-  - block.reveal: If true, adds data-reveal animation
+  - block.language: Sets data-language and displays in the toolbar header
 
 Embeddable (direct params with `block: false`, used by the split-code figure):
   {% include "design-system/blocks/code-block.html",
@@ -20,10 +19,14 @@ Embeddable (direct params with `block: false`, used by the split-code figure):
 {%- assign _code = code | default: block.code -%}
 {%- assign _language = language | default: block.language -%}
 
-<div class="code-block"{% if block.reveal %} data-reveal{% endif %}>
+<div class="code-block">
   <div class="code-block-toolbar">
-    <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
-    <span>{{ _filename }}</span>
+    {%- if _filename -%}
+      <span>{{ _filename }}</span>
+    {%- endif -%}
+    {%- if _language -%}
+      <span class="code-block-lang">{{ _language }}</span>
+    {%- endif -%}
   </div>
   <pre><code{% if _language %} data-language="{{ _language }}"{% endif %}>{{ _code }}</code></pre>
 </div>

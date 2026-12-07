@@ -1,22 +1,23 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { initSliders } from "#public/utils/slider-core.js";
 
-let readyCallback = null;
+const onReadyRef = { current: null };
 const originalMatchMedia = window.matchMedia;
 const originalRaf = window.requestAnimationFrame;
 const originalCancelRaf = window.cancelAnimationFrame;
+
+vi.mock("#public/utils/on-ready.js", () => ({
+  onReady: (fn) => {
+    onReadyRef.current = fn;
+  },
+}));
 
 vi.mock("#public/utils/slider-core.js", () => ({
   initSliders: vi.fn(),
 }));
 
-vi.mock("#public/utils/on-ready.js", () => ({
-  onReady: (callback) => {
-    readyCallback = callback;
-  },
-}));
-
-const { revealOnIntersect } = await import("#public/design-system.js");
+await import("#public/design-system.js");
+const readyCallback = () => onReadyRef.current?.();
 
 // ============================================
 // DOM fixtures
@@ -64,14 +65,10 @@ class FakeIntersectionObserver {
 const signalIntersection = (observer, isIntersecting, target) =>
   observer.callback([{ isIntersecting, target }], observer);
 
-const fixtureObserver = (rootMargin) =>
+const parallaxObserver = () =>
   intersectionObservers.find(
-    (observer) => observer.options.rootMargin === rootMargin,
+    (observer) => observer.options.rootMargin === "50px 0px",
   );
-
-const parallaxObserver = () => fixtureObserver("50px 0px");
-
-const revealObserver = () => fixtureObserver("0px 0px -50px 0px");
 
 let rafQueue = null;
 let rafId = null;
@@ -121,52 +118,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.body.innerHTML = "";
   history.pushState(null, "", "/");
-});
-
-describe("revealOnIntersect", () => {
-  test("shows an element once it scrolls into view, then stops watching it", () => {
-    mount('<p data-reveal="x">hidden</p>');
-    const el = document.querySelector("[data-reveal]");
-    expect(el.classList.contains("is-visible")).toBe(false);
-
-    revealOnIntersect(".design-system [data-reveal]", "is-visible");
-    const observer = revealObserver();
-    expect(observer.targets).toContain(el);
-
-    signalIntersection(observer, true, el);
-    expect(el.className).toBe("is-visible");
-    expect(observer.targets).not.toContain(el);
-  });
-
-  test("leaves elements unseen until the observer reports them", () => {
-    mount('<p data-reveal="x">hidden</p>');
-    const el = document.querySelector("[data-reveal]");
-
-    revealOnIntersect(".design-system [data-reveal]", "is-visible");
-    signalIntersection(revealObserver(), false, el);
-
-    expect(el.classList.contains("is-visible")).toBe(false);
-  });
-
-  test("shows everything immediately under reduced motion", () => {
-    mount('<p data-reveal="x">hidden</p>');
-
-    setReducedMotion(true);
-    revealOnIntersect(".design-system [data-reveal]", "is-visible");
-
-    expect(document.querySelector("[data-reveal]").className).toBe(
-      "is-visible",
-    );
-    expect(intersectionObservers).toHaveLength(0);
-  });
-
-  test("does nothing when no elements match", () => {
-    mount("<p>nothing</p>");
-
-    revealOnIntersect(".design-system [data-reveal]", "is-visible");
-
-    expect(intersectionObservers).toHaveLength(0);
-  });
 });
 
 describe("parallax", () => {

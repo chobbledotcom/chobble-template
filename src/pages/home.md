@@ -34,7 +34,7 @@ blocks:
       - icon: "hugeicons:paint-brush-01"
         name: Themeable
         description: CSS custom properties throughout, with a visual theme editor and exportable theme files.
-      - icon: "hugeicons:rocket"
+      - icon: "hugeicons:file-02"
         name: Static output
         description: One command builds the whole site to a deployable directory - no servers, no database, nothing to patch.
       - icon: "hugeicons:note-edit"

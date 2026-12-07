@@ -111,22 +111,6 @@ export const ITEMS_FILTERABLE_FIELDS = {
   image_aspect_ratio: IMAGE_ASPECT_RATIO_FIELD,
 };
 
-/**
- * Doc-only toggle, on by default, that adds `data-reveal` to what a block renders.
- * @param {string} target - What gets revealed, e.g. "each stat"
- */
-export const revealToggleField = (target) => ({
-  type: "boolean",
-  default: true,
-  description: `Adds \`data-reveal\` to ${target}.`,
-});
-
-/** Doc-only `data-reveal` value for blocks that animate as a whole. */
-export const REVEAL_STRING_FIELD = {
-  type: "string",
-  description: "`data-reveal` value.",
-};
-
 /** @param {string} description */
 export const collectionField = (description) => ({
   ...str("Collection Name"),
@@ -135,16 +119,11 @@ export const collectionField = (description) => ({
 });
 
 /**
- * Hero-style content fields shared by `hero` and `image-background`:
- * optional badge, markdown content rendered in `.prose`, and action buttons.
- * Rendered by `design-system/hero-content.html`.
+ * Hero-style content fields shared by `hero`, `image-background`, and
+ * `video-background`: markdown content rendered in `.prose`, and action
+ * buttons. Rendered by `design-system/hero-content.html`.
  */
 export const HERO_CONTENT_FIELDS = {
-  badge: {
-    ...str("Badge Text"),
-    description:
-      'Small pill label above the content. Renders as `<span class="badge">`.',
-  },
   content: {
     ...md("Content"),
     description: "Markdown content rendered in `.prose`.",
@@ -154,7 +133,6 @@ export const HERO_CONTENT_FIELDS = {
     description:
       'Action buttons below the content. Each: `{text, href, variant, size}`. Variants: `"primary"` (filled), `"secondary"` (outlined), `"ghost"` (transparent). Sizes: `"sm"`, `"lg"`, or omit for default.',
   },
-  reveal: REVEAL_STRING_FIELD,
 };
 /**
  * Fields of a block that shows a form posting to the site's form service,

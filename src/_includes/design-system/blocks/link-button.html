@@ -6,9 +6,8 @@ Parameters (via block object):
   - block.href: Link URL or anchor (required)
   - block.variant: Button variant - "primary", "secondary", or "ghost"
   - block.size: Button size - "sm", "lg", or omit for default
-  - block.reveal: If set, adds data-reveal animation
 {%- endcomment -%}
 
-<div class="link-button"{% if block.reveal %} data-reveal="{{ block.reveal }}"{% endif %}>
+<div class="link-button">
   {%- include "design-system/button.html", text: block.text, href: block.href, variant: block.variant, btn_size: block.size -%}
 </div>

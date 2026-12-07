@@ -50,7 +50,6 @@ export const docs = {
 
 export const example = {
   type: "split-video",
-  subtitle: "Split layouts",
   content:
     "## Text beside a video\n\nThe video loads when a visitor presses play.",
   figure_video_id: "dQw4w9WgXcQ",

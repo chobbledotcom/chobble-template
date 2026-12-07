@@ -7,13 +7,11 @@ Parameters (via block object):
   - block.left_button: Optional button { text, href, variant, size }
   - block.right_content: Content for right side, with markdown headings (rendered as markdown)
   - block.right_button: Optional button { text, href, variant, size }
-  - block.reveal_left: Animation for left side (e.g., "left")
-  - block.reveal_right: Animation for right side (e.g., "right")
 {%- endcomment -%}
 
 <div class="split-full{% if block.variant %} {{ block.variant }}{% endif %}">
   <div class="left">
-    <div class="stack"{% if block.reveal_left %} data-reveal="{{ block.reveal_left }}"{% endif %}>
+    <div class="stack">
       <div class="prose">{{ block.left_content | renderContent: "md" }}</div>
       {%- if block.left_button -%}
         {%- include "design-system/button.html", text: block.left_button.text, href: block.left_button.href, variant: block.left_button.variant, btn_size: block.left_button.size -%}
@@ -21,7 +19,7 @@ Parameters (via block object):
     </div>
   </div>
   <div class="right">
-    <div class="stack"{% if block.reveal_right %} data-reveal="{{ block.reveal_right }}"{% endif %}>
+    <div class="stack">
       <div class="prose">{{ block.right_content | renderContent: "md" }}</div>
       {%- if block.right_button -%}
         {%- include "design-system/button.html", text: block.right_button.text, href: block.right_button.href, variant: block.right_button.variant, btn_size: block.right_button.size -%}

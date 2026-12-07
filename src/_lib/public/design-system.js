@@ -1,51 +1,11 @@
 // Design System JavaScript
-// Scroll animations, slider functionality, marquees, and video playback
+// Slider functionality, marquees, parallax, and video playback
 // All functionality is scoped to elements within .design-system containers
 
 import { onReady } from "#public/utils/on-ready.js";
 import { initSliders } from "#public/utils/slider-core.js";
 
 const SCOPE = ".design-system";
-
-const observeIntersections = (selector, callback, options) => {
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      callback(entry.isIntersecting, entry.target, observer);
-    }
-  }, options);
-
-  for (const el of document.querySelectorAll(selector)) {
-    observer.observe(el);
-  }
-
-  return observer;
-};
-
-/**
- * Reveal elements as they scroll into view: adds visibleClass once per
- * element, immediately when the user prefers reduced motion.
- * Shared by the design-system reveal and the items scroll-fade.
- */
-export const revealOnIntersect = (selector, visibleClass) => {
-  const elements = document.querySelectorAll(selector);
-  if (elements.length === 0) return;
-
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    for (const el of elements) el.classList.add(visibleClass);
-    return;
-  }
-
-  observeIntersections(
-    selector,
-    (visible, target, observer) => {
-      if (visible) {
-        target.classList.add(visibleClass);
-        observer.unobserve(target);
-      }
-    },
-    { rootMargin: "0px 0px -50px 0px", threshold: 0.1 },
-  );
-};
 
 const init = () => {
   /**
@@ -79,11 +39,17 @@ const init = () => {
       if (state.frame !== null) cancelAnimationFrame(state.frame);
       state.frame = entered ? requestAnimationFrame(() => startTick(el)) : null;
     };
-    observeIntersections(
-      `${SCOPE} .parallax`,
-      (entered, target) => setVisible(target, entered),
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setVisible(entry.target, entry.isIntersecting);
+        }
+      },
       { rootMargin: "50px 0px" },
     );
+    for (const el of document.querySelectorAll(`${SCOPE} .parallax`)) {
+      observer.observe(el);
+    }
   };
 
   const cloneAsHidden = (el, parent) => {
@@ -172,9 +138,6 @@ const init = () => {
       subscribe();
     }
   };
-
-  // Scroll reveal - animate elements as they enter viewport
-  revealOnIntersect(`${SCOPE} [data-reveal]`, "is-visible");
 
   // Smooth scroll for anchor links within design system
   for (const anchor of document.querySelectorAll(`${SCOPE} a[href^="#"]`)) {

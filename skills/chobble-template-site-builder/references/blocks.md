@@ -31,6 +31,8 @@ This table covers registered types only. `No` types are rejected inside columns,
 | --- | --- | --- |
 | [`section-header`](#section-header) | `wide` | Yes |
 | [`features`](#features) | `wide` | Yes |
+| [`key-values`](#key-values) | `narrow` | Yes |
+| [`pull-quote`](#pull-quote) | `narrow` | Yes |
 | [`image-cards`](#image-cards) | `wide` | Yes |
 | [`stats`](#stats) | `wide` | Yes |
 | [`code-block`](#code-block) | `wide` | Yes |
@@ -75,7 +77,7 @@ This table covers registered types only. `No` types are rejected inside columns,
 
 ## `section-header`
 
-Standalone section header with rich text intro.
+Plain typographic section heading and lead paragraph.
 
 **Schema:** `src/_lib/utils/block-schema/section-header.js`
 
@@ -96,7 +98,7 @@ Standalone section header with rich text intro.
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
 | `intro` | `markdown` | **required** | None | Section Header Intro | Rich text content rendered as markdown. Use headings and body text together. |
-| `align` | `string` | optional | `"center"` | Not exposed | Text alignment. \`"center"\` adds \`.text-center\`. |
+| `align` | `string` | optional | None | Not exposed | Text alignment override: \`"left"\` or \`"center"\`. Omit to follow \`config.content\_align\`. |
 | `class` | `string` | optional | None | Not exposed | Extra CSS classes. |
 
 ### Canonical example
@@ -114,7 +116,7 @@ blocks:
 
 ## `features`
 
-Grid of feature cards with optional icons, names, and descriptions.
+Structured grid or list of features with optional icons, names, and descriptions.
 
 **Schema:** `src/_lib/utils/block-schema/features.js`
 
@@ -134,34 +136,116 @@ Grid of feature cards with optional icons, names, and descriptions.
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `items` | `array<object>` | **required** | None | Features | Feature objects. Each: \`{icon, icon\_label, name, description, style}\`. Icon can be an Iconify ID (\`"prefix:name"\`), image path (\`"/images/foo.svg"\`), or raw HTML/emoji. |
+| `items` | `array<object>` | **required** | None | Features | Feature objects. Each: \`{icon, icon\_label, name, description, style}\`. Icons are optional — omit them when every item would repeat a similar symbol. |
 | `items[].icon` | `string` | optional | None | Icon (Iconify ID or HTML entity) |  |
 | `items[].icon_label` | `string` | optional | None | Icon Accessible Label |  |
 | `items[].name` | `string` | **required** | None | Name |  |
 | `items[].description` | `markdown` | optional | None | Description |  |
 | `items[].style` | `string` | optional | None | Custom Style |  |
 | `intro_content` | `markdown` | optional | None | Intro Content (Markdown) | Markdown content rendered above the block in \`.prose\`. |
-| `reveal` | `boolean` | optional | `true` | Not exposed | Adds \`data-reveal\` to each feature. |
+| `style` | `string` | optional | `"ruled"` | Not exposed | Presentation style: \`"ruled"\` (open typographic columns with top hairline dividers, default), \`"list"\` (compact single-column ruled rows), or \`"cards"\` (hairline-bordered boxes). |
+| `columns` | `string` | optional | `"auto"` | Not exposed | Desktop column count for \`"ruled"\` and \`"cards"\` styles: \`"auto"\` (responsive auto-fit, default), \`"2"\`, or \`"3"\`. Match the column count to the item count so rows divide cleanly. |
 | `center` | `boolean` | optional | `false` | Centered | If true, centers feature text. |
 
-**Usage notes:** On a full-width page the cards sit three to a row, so give the block a multiple of three items - three, six, nine - or the last row is left part-empty.
+**Usage notes:** Pick a \`columns\` count (\`"2"\` or \`"3"\`) or \`style: "list"\` so the item count divides cleanly into rows rather than leaving an awkward orphan card on the last row.
 
 ### Canonical example
 
 ```yaml
 blocks:
   - type: features
-    intro_content: "## A grid of features"
+    intro_content: "## What the template handles"
+    columns: "3"
     items:
       - icon: hugeicons:cube
-        name: Composable
+        name: Composable blocks
         description: Pages are YAML lists of typed blocks.
       - icon: hugeicons:shield-01
-        name: Validated
+        name: Build-time validation
         description: Unknown types or keys fail the build loudly.
-      - icon: hugeicons:rocket
-        name: Static
-        description: Everything renders to plain HTML at build time.
+      - icon: hugeicons:file-02
+        name: Plain HTML output
+        description: Everything builds to static files with no server runtime.
+```
+
+## `key-values`
+
+Ruled two-column definition list for pricing terms, opening hours, technical specs, or schedules.
+
+**Schema:** `src/_lib/utils/block-schema/key-values.js`
+
+**Component:** `block_key_values`
+
+**Template:** `src/_includes/design-system/blocks/key-values.html`
+
+**SCSS:** `src/css/design-system/_key-values.scss`
+
+**HTML root:** `<dl class="key-values">`
+
+**Container width:** `narrow`
+
+**CMS collection availability:** All collections with a block editor
+
+**Columns:** Yes
+
+| Field | Schema type | Presence | Default | CMS label | Description |
+| --- | --- | --- | --- | --- | --- |
+| `intro_content` | `markdown` | optional | None | Intro Content (Markdown) | Markdown content rendered above the block in \`.prose\`. |
+| `items` | `array<object>` | **required** | None | Rows | Ordered \`{key, value}\` pairs rendered as ruled two-column definition rows. \`value\` supports markdown. |
+| `items[].key` | `string` | **required** | None | Label |  |
+| `items[].value` | `markdown` | **required** | None | Detail |  |
+
+### Canonical example
+
+```yaml
+blocks:
+  - type: key-values
+    intro_content: "## Site details"
+    items:
+      - key: Output format
+        value: Static HTML, CSS, and JavaScript in `_site/`.
+      - key: Forms
+        value: Posts to an external form endpoint; no backend server.
+      - key: Licence
+        value: MIT.
+```
+
+## `pull-quote`
+
+Standalone attributed quotation without wrapping it in a reviews card grid.
+
+**Schema:** `src/_lib/utils/block-schema/pull-quote.js`
+
+**Component:** `block_pull_quote`
+
+**Template:** `src/_includes/design-system/blocks/pull-quote.html`
+
+**SCSS:** `src/css/design-system/_pull-quote.scss`
+
+**HTML root:** `<figure class="pull-quote">`
+
+**Container width:** `narrow`
+
+**CMS collection availability:** All collections with a block editor
+
+**Columns:** Yes
+
+| Field | Schema type | Presence | Default | CMS label | Description |
+| --- | --- | --- | --- | --- | --- |
+| `quote` | `markdown` | **required** | None | Quote | Quoted text, rendered as markdown. |
+| `attribution` | `string` | optional | None | Attribution | Name of the person or organisation being quoted. |
+| `role` | `string` | optional | None | Role or Source | Optional role, organisation, or publication context. |
+| `source_url` | `string` | optional | None | Source URL | Optional URL linking the attribution to the original source. |
+
+### Canonical example
+
+```yaml
+blocks:
+  - type: pull-quote
+    quote: Moving the handbook to plain HTML pages cut build times to a few seconds
+      and let the whole team edit copy in pull requests.
+    attribution: Alex Rivera
+    role: Operations lead, Northside Co-op
 ```
 
 ## `image-cards`
@@ -191,7 +275,6 @@ Grid of cards featuring images with names and optional descriptions.
 | `items[].name` | `string` | **required** | None | Name |  |
 | `items[].description` | `string` | optional | None | Description |  |
 | `items[].link` | `string` | optional | None | Link URL |  |
-| `reveal` | `boolean` | optional | `true` | Not exposed | Adds \`data-reveal\` to each card. |
 | `image_aspect_ratio` | `string` | optional | None | Image Aspect Ratio | Aspect ratio for images, e.g. \`"16/9"\`, \`"1/1"\`, \`"4/3"\`. |
 | `intro_content` | `markdown` | optional | None | Intro Content (Markdown) | Markdown content rendered above the block in \`.prose\`. |
 
@@ -215,7 +298,7 @@ blocks:
 
 ## `stats`
 
-Key metrics displayed as large numbers with labels.
+Key figures rendered as a ruled ledger, stacked group, or inline strip.
 
 **Schema:** `src/_lib/utils/block-schema/stats.js`
 
@@ -239,7 +322,7 @@ Key metrics displayed as large numbers with labels.
 | `items[].value` | `string` | **required** | None | Value |  |
 | `items[].label` | `string` | **required** | None | Label |  |
 | `intro_content` | `markdown` | optional | None | Intro Content (Markdown) | Markdown content rendered above the block in \`.prose\`. |
-| `reveal` | `boolean` | optional | `true` | Not exposed | Adds \`data-reveal\` to each stat. |
+| `style` | `string` | optional | `"ledger"` | Not exposed | Presentation style: \`"ledger"\` (equal-width row with vertical hairline rules, default), \`"stacked"\` (centered wrap), or \`"inline"\` (compact horizontal strip). |
 
 ### Canonical example
 
@@ -247,17 +330,17 @@ Key metrics displayed as large numbers with labels.
 blocks:
   - type: stats
     items:
-      - value: 35+
+      - value: 40+
         label: Block types
-      - value: 100%
-        label: Line coverage
+      - value: "2"
+        label: Static form targets
       - value: "0"
         label: Servers to run
 ```
 
 ## `code-block`
 
-Terminal-style code display with macOS-like toolbar header.
+Code display with a minimal filename and language bar.
 
 **Schema:** `src/_lib/utils/block-schema/code-block.js`
 
@@ -278,10 +361,9 @@ Terminal-style code display with macOS-like toolbar header.
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
 | `intro_content` | `markdown` | optional | None | Intro Content (Markdown) | Markdown content rendered above the block in \`.prose\`. |
-| `filename` | `string` | **required** | None | Filename | Displayed in the toolbar header. |
+| `filename` | `string` | **required** | None | Filename | Displayed in the header bar. |
 | `code` | `string` | **required** | None | Code | Code content. Rendered in \`\<pre>\<code>\`. |
-| `language` | `string` | optional | None | Language | Sets \`data-language\` attribute (for future syntax highlighting). |
-| `reveal` | `boolean` | optional | `true` | Not exposed | Adds \`data-reveal\` to the code block. |
+| `language` | `string` | optional | None | Language | Displayed in the header bar and sets \`data-language\` on \`\<code>\`. |
 
 ### Canonical example
 
@@ -298,7 +380,7 @@ blocks:
 
 ## `hero`
 
-Full-width hero banner with optional badge, markdown content, and action buttons.
+Full-width page header with markdown content, action buttons, and default, compact, or split media layouts.
 
 **Schema:** `src/_lib/utils/block-schema/hero.js`
 
@@ -318,28 +400,29 @@ Full-width hero banner with optional badge, markdown content, and action buttons
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `badge` | `string` | optional | None | Badge Text | Small pill label above the content. Renders as \`\<span class="badge">\`. |
-| `content` | `markdown` | **required** | None | Content | Markdown content rendered in \`.prose\`. Start with a \`# Heading\`; paragraphs get \`body-lg\` size and muted color in a centered, guttered measure. |
+| `content` | `markdown` | **required** | None | Content | Markdown content rendered in \`.prose\`. Start with a \`# Heading\`; paragraphs get \`body-lg\` size and muted color. |
 | `buttons` | `array<object>` | optional | None | Buttons | Action buttons below the content. Each: \`{text, href, variant, size}\`. Variants: \`"primary"\` (filled), \`"secondary"\` (outlined), \`"ghost"\` (transparent). Sizes: \`"sm"\`, \`"lg"\`, or omit for default. |
 | `buttons[].text` | `string` | **required** | None | Button Text |  |
 | `buttons[].href` | `string` | **required** | None | URL |  |
 | `buttons[].variant` | `string` | optional | `"primary"` | Variant |  |
 | `buttons[].size` | `string` | optional | None | Size |  |
-| `reveal` | `string` | optional | None | Not exposed | \`data-reveal\` value. |
-| `class` | `string` | optional | None | CSS Class | Extra CSS classes on the \`\<header>\`. Use \`"gradient"\` for gradient bg. |
+| `layout` | `string` | optional | `"default"` | Not exposed | Hero layout: \`"default"\` (generous full-width opening), \`"compact"\` (tighter inner-page header with subtle tinted band), or \`"split"\` (copy beside \`image\` on desktop). |
+| `align` | `string` | optional | None | Not exposed | Alignment override: \`"left"\` or \`"center"\`. Omit to follow \`config.content\_align\`. |
+| `image` | `image` | optional | None | Hero Image | Optional image rendered beside the copy when \`layout: "split"\`. |
+| `image_alt` | `string` | optional | `""` | Hero Image Alt Text | Alt text for the split hero image. |
+| `class` | `string` | optional | None | CSS Class | Extra CSS classes on the \`\<header>\`. |
 
 ### Canonical example
 
 ```yaml
 blocks:
   - type: hero
-    badge: Hero block
     content: >-
       # A full-width opening banner
 
 
-      Start most pages with one of these: a heading, a sentence of context, and
-      the actions that matter.
+      Start landing pages with a clear heading, one sentence of context, and the
+      primary action.
     buttons:
       - text: Primary action
         href: /how-it-works/
@@ -373,11 +456,9 @@ Two-column layout with text content and a responsive image.
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `subtitle` | `string` | optional | None | Subtitle | Subtitle with \`.text-muted\` styling. |
 | `content` | `markdown` | optional | None | Content | Main content with markdown headings (e.g. \`## Heading\`). Rendered through \`renderContent: "md"\` filter, wrapped in \`.prose\`. |
 | `reverse` | `boolean` | optional | `false` | Reverse Layout | Reverses column order (content right, figure left) on desktop. |
-| `reveal_content` | `string` | optional | Derived | Reveal Content Animation | \`data-reveal\` for the text side. Defaults to \`"left"\`, or \`"right"\` when \`reverse\` is true. |
-| `reveal_figure` | `string` | optional | `"scale"` | Reveal Figure Animation | \`data-reveal\` for the figure side. |
+| `ratio` | `string` | optional | `"1:1"` | Not exposed | Desktop column proportion: \`"1:1"\` (equal halves, default), \`"2:3"\` (narrower text, wider figure), or \`"3:2"\` (wider text, narrower figure). |
 | `button` | `object` | optional | None | Button | \`{text, href, variant, size}\`. Rendered below content. |
 | `button.text` | `string` | **required** | None | Button Text |  |
 | `button.href` | `string` | **required** | None | URL |  |
@@ -392,7 +473,6 @@ Two-column layout with text content and a responsive image.
 ```yaml
 blocks:
   - type: split-image
-    subtitle: Split layouts
     content: >-
       ## Text beside an image
 
@@ -426,11 +506,9 @@ Two-column layout with text content and an embedded video.
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `subtitle` | `string` | optional | None | Subtitle | Subtitle with \`.text-muted\` styling. |
 | `content` | `markdown` | optional | None | Content | Main content with markdown headings (e.g. \`## Heading\`). Rendered through \`renderContent: "md"\` filter, wrapped in \`.prose\`. |
 | `reverse` | `boolean` | optional | `false` | Reverse Layout | Reverses column order (content right, figure left) on desktop. |
-| `reveal_content` | `string` | optional | Derived | Reveal Content Animation | \`data-reveal\` for the text side. Defaults to \`"left"\`, or \`"right"\` when \`reverse\` is true. |
-| `reveal_figure` | `string` | optional | `"scale"` | Reveal Figure Animation | \`data-reveal\` for the figure side. |
+| `ratio` | `string` | optional | `"1:1"` | Not exposed | Desktop column proportion: \`"1:1"\` (equal halves, default), \`"2:3"\` (narrower text, wider figure), or \`"3:2"\` (wider text, narrower figure). |
 | `button` | `object` | optional | None | Button | \`{text, href, variant, size}\`. Rendered below content. |
 | `button.text` | `string` | **required** | None | Button Text |  |
 | `button.href` | `string` | **required** | None | URL |  |
@@ -449,7 +527,6 @@ Two-column layout with text content and an embedded video.
 ```yaml
 blocks:
   - type: split-video
-    subtitle: Split layouts
     content: |-
       ## Text beside a video
 
@@ -482,11 +559,9 @@ Two-column layout with text content and a code block.
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `subtitle` | `string` | optional | None | Subtitle | Subtitle with \`.text-muted\` styling. |
 | `content` | `markdown` | optional | None | Content | Main content with markdown headings (e.g. \`## Heading\`). Rendered through \`renderContent: "md"\` filter, wrapped in \`.prose\`. |
 | `reverse` | `boolean` | optional | `false` | Reverse Layout | Reverses column order (content right, figure left) on desktop. |
-| `reveal_content` | `string` | optional | Derived | Reveal Content Animation | \`data-reveal\` for the text side. Defaults to \`"left"\`, or \`"right"\` when \`reverse\` is true. |
-| `reveal_figure` | `string` | optional | `"scale"` | Reveal Figure Animation | \`data-reveal\` for the figure side. |
+| `ratio` | `string` | optional | `"1:1"` | Not exposed | Desktop column proportion: \`"1:1"\` (equal halves, default), \`"2:3"\` (narrower text, wider figure), or \`"3:2"\` (wider text, narrower figure). |
 | `button` | `object` | optional | None | Button | \`{text, href, variant, size}\`. Rendered below content. |
 | `button.text` | `string` | **required** | None | Button Text |  |
 | `button.href` | `string` | **required** | None | URL |  |
@@ -501,7 +576,6 @@ Two-column layout with text content and a code block.
 ```yaml
 blocks:
   - type: split-code
-    subtitle: Split layouts
     content: >-
       ## Text beside a code block
 
@@ -539,11 +613,9 @@ Two-column layout with text content and an icon-links list.
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `subtitle` | `string` | optional | None | Subtitle | Subtitle with \`.text-muted\` styling. |
 | `content` | `markdown` | optional | None | Content | Main content with markdown headings (e.g. \`## Heading\`). Rendered through \`renderContent: "md"\` filter, wrapped in \`.prose\`. |
 | `reverse` | `boolean` | optional | `false` | Reverse Layout | Reverses column order (content right, figure left) on desktop. |
-| `reveal_content` | `string` | optional | Derived | Reveal Content Animation | \`data-reveal\` for the text side. Defaults to \`"left"\`, or \`"right"\` when \`reverse\` is true. |
-| `reveal_figure` | `string` | optional | `"scale"` | Reveal Figure Animation | \`data-reveal\` for the figure side. |
+| `ratio` | `string` | optional | `"1:1"` | Not exposed | Desktop column proportion: \`"1:1"\` (equal halves, default), \`"2:3"\` (narrower text, wider figure), or \`"3:2"\` (wider text, narrower figure). |
 | `button` | `object` | optional | None | Button | \`{text, href, variant, size}\`. Rendered below content. |
 | `button.text` | `string` | **required** | None | Button Text |  |
 | `button.href` | `string` | **required** | None | URL |  |
@@ -559,7 +631,6 @@ Two-column layout with text content and an icon-links list.
 ```yaml
 blocks:
   - type: split-icon-links
-    subtitle: Split layouts
     content: |-
       ## Text beside a list of links
 
@@ -598,11 +669,9 @@ Two-column layout with text content and custom HTML.
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `subtitle` | `string` | optional | None | Subtitle | Subtitle with \`.text-muted\` styling. |
 | `content` | `markdown` | optional | None | Content | Main content with markdown headings (e.g. \`## Heading\`). Rendered through \`renderContent: "md"\` filter, wrapped in \`.prose\`. |
 | `reverse` | `boolean` | optional | `false` | Reverse Layout | Reverses column order (content right, figure left) on desktop. |
-| `reveal_content` | `string` | optional | Derived | Reveal Content Animation | \`data-reveal\` for the text side. Defaults to \`"left"\`, or \`"right"\` when \`reverse\` is true. |
-| `reveal_figure` | `string` | optional | `"scale"` | Reveal Figure Animation | \`data-reveal\` for the figure side. |
+| `ratio` | `string` | optional | `"1:1"` | Not exposed | Desktop column proportion: \`"1:1"\` (equal halves, default), \`"2:3"\` (narrower text, wider figure), or \`"3:2"\` (wider text, narrower figure). |
 | `button` | `object` | optional | None | Button | \`{text, href, variant, size}\`. Rendered below content. |
 | `button.text` | `string` | **required** | None | Button Text |  |
 | `button.href` | `string` | **required** | None | URL |  |
@@ -615,7 +684,6 @@ Two-column layout with text content and custom HTML.
 ```yaml
 blocks:
   - type: split-html
-    subtitle: Split layouts
     content: |-
       ## Text beside custom HTML
 
@@ -645,11 +713,9 @@ Two-column layout with text content and a styled callout box with icon, name, an
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `subtitle` | `string` | optional | None | Subtitle | Subtitle with \`.text-muted\` styling. |
 | `content` | `markdown` | optional | None | Content | Main content with markdown headings (e.g. \`## Heading\`). Rendered through \`renderContent: "md"\` filter, wrapped in \`.prose\`. |
 | `reverse` | `boolean` | optional | `false` | Reverse Layout | Reverses column order (content right, figure left) on desktop. |
-| `reveal_content` | `string` | optional | Derived | Reveal Content Animation | \`data-reveal\` for the text side. Defaults to \`"left"\`, or \`"right"\` when \`reverse\` is true. |
-| `reveal_figure` | `string` | optional | `"scale"` | Reveal Figure Animation | \`data-reveal\` for the figure side. |
+| `ratio` | `string` | optional | `"1:1"` | Not exposed | Desktop column proportion: \`"1:1"\` (equal halves, default), \`"2:3"\` (narrower text, wider figure), or \`"3:2"\` (wider text, narrower figure). |
 | `button` | `object` | optional | None | Button | \`{text, href, variant, size}\`. Rendered below content. |
 | `button.text` | `string` | **required** | None | Button Text |  |
 | `button.href` | `string` | **required** | None | URL |  |
@@ -658,14 +724,13 @@ Two-column layout with text content and a styled callout box with icon, name, an
 | `figure_icon` | `string` | optional | None | Icon (Iconify ID, emoji, or path) | Icon content: Iconify ID (\`prefix:name\`), emoji, or image path. |
 | `figure_name` | `string` | **required** | None | Callout Name | Bold heading text in the callout box. |
 | `figure_subtitle` | `string` | optional | None | Callout Subtitle | Supporting text below the name. |
-| `figure_variant` | `string` | optional | `"primary"` | Callout Color Variant | Color scheme: \`"primary"\`, \`"secondary"\`, \`"gradient"\`, or a custom CSS gradient string. |
+| `figure_variant` | `string` | optional | `"primary"` | Callout Color Variant | Color scheme: \`"primary"\`, \`"secondary"\`, or a custom CSS background value. |
 
 ### Canonical example
 
 ```yaml
 blocks:
   - type: split-callout
-    subtitle: Split layouts
     content: |-
       ## Text beside a callout card
 
@@ -710,8 +775,6 @@ Full-width two-panel layout with distinct background colors per side.
 | `right_button.href` | `string` | **required** | None | URL |  |
 | `right_button.variant` | `string` | optional | `"secondary"` | Variant |  |
 | `right_button.size` | `string` | optional | None | Size |  |
-| `reveal_left` | `string` | optional | None | Reveal Left Animation | \`data-reveal\` for left panel. |
-| `reveal_right` | `string` | optional | None | Reveal Right Animation | \`data-reveal\` for right panel. |
 
 **Usage notes:** Variants: \`"dark-left"\` / \`"dark-right"\` (dark bg + light text), \`"primary-left"\` / \`"primary-right"\` (\`--color-link\` bg + contrast text). Button colors automatically invert in dark/primary panels. The parent \`\<section>\` has zero padding — panels handle their own padding.
 
@@ -740,7 +803,7 @@ blocks:
 
 ## `cta`
 
-Call-to-action banner with gradient background.
+Closing call-to-action in flat band, horizontal split, or quiet inline styles.
 
 **Schema:** `src/_lib/utils/block-schema/cta.js`
 
@@ -760,23 +823,25 @@ Call-to-action banner with gradient background.
 
 | Field | Schema type | Presence | Default | CMS label | Description |
 | --- | --- | --- | --- | --- | --- |
-| `content` | `markdown` | **required** | None | Content | Markdown content with optional heading (e.g. \`## Heading\`). \`body-lg\`, 0.9 opacity, max-width \`$width-narrow\`. |
+| `content` | `markdown` | **required** | None | Content | Markdown content with optional heading (e.g. \`## Heading\`). |
 | `button` | `object` | optional | None | Button | \`{text, href, variant, size}\`. |
 | `button.text` | `string` | **required** | None | Button Text |  |
 | `button.href` | `string` | **required** | None | URL |  |
 | `button.variant` | `string` | optional | `"secondary"` | Variant |  |
 | `button.size` | `string` | optional | `"lg"` | Size |  |
-| `reveal` | `string` | optional | None | Not exposed | \`data-reveal\` value. |
+| `style` | `string` | optional | `"band"` | Not exposed | Layout style: \`"band"\` (flat solid dark panel, default), \`"split"\` (copy left, action right on desktop), or \`"inline"\` (quiet ruled strip on the section background). |
+| `align` | `string` | optional | None | Not exposed | Alignment override for \`"band"\`: \`"left"\` or \`"center"\`. Omit to follow \`config.content\_align\`. |
 
 ### Canonical example
 
 ```yaml
 blocks:
   - type: cta
+    style: split
     content: |-
-      ## Ready to try it?
+      ## Read the setup guide
 
-      A call-to-action closes the page with one clear next step.
+      Close a page with one factual next step.
     button:
       text: How it works
       href: /how-it-works/
@@ -824,7 +889,7 @@ blocks:
 
 ## `image-background`
 
-Full-width image background with hero-style overlay content (badge, markdown content, buttons) and optional parallax.
+Full-width image background with hero-style overlay content (markdown content, buttons) and optional parallax.
 
 **Schema:** `src/_lib/utils/block-schema/image-background.js`
 
@@ -847,14 +912,12 @@ Full-width image background with hero-style overlay content (badge, markdown con
 | `image` | `image` | **required** | None | Background Image | Image path. |
 | `image_alt` | `string` | optional | `"Background image"` | Image Alt Text | Alt text. |
 | `class` | `string` | optional | None | CSS Class | Extra CSS classes. |
-| `badge` | `string` | optional | None | Badge Text | Small pill label above the content. Renders as \`\<span class="badge">\`. |
 | `content` | `markdown` | optional | None | Content | Markdown overlay content rendered in \`.prose\` inside the \`\<figcaption>\`. |
 | `buttons` | `array<object>` | optional | None | Buttons | Action buttons below the content. Each: \`{text, href, variant, size}\`. Variants: \`"primary"\` (filled), \`"secondary"\` (outlined), \`"ghost"\` (transparent). Sizes: \`"sm"\`, \`"lg"\`, or omit for default. |
 | `buttons[].text` | `string` | **required** | None | Button Text |  |
 | `buttons[].href` | `string` | **required** | None | URL |  |
 | `buttons[].variant` | `string` | optional | `"primary"` | Variant |  |
 | `buttons[].size` | `string` | optional | None | Size |  |
-| `reveal` | `string` | optional | None | Not exposed | \`data-reveal\` value. |
 | `parallax` | `boolean` | optional | `false` | Parallax | Enables CSS \`animation-timeline: scroll()\` parallax effect. |
 | `tint` | `boolean` | optional | `false` | Tint | Applies a dark gradient overlay for text legibility over the background image. |
 
@@ -868,7 +931,6 @@ blocks:
     image: city-traffic-night.jpg
     image_alt: City traffic at night
     tint: true
-    badge: Image background
     content: |-
       # Content over a full-width image
 
@@ -877,7 +939,7 @@ blocks:
 
 ## `video-background`
 
-Full-width video playing silently behind hero-style overlay content (badge, markdown content, buttons).
+Full-width video playing silently behind hero-style overlay content (markdown content, buttons).
 
 **Schema:** `src/_lib/utils/block-schema/video-background.js`
 
@@ -899,14 +961,12 @@ Full-width video playing silently behind hero-style overlay content (badge, mark
 | `video_title` | `string` | optional | `"Background video"` | Video Title | Accessible \`title\` on the iframe. |
 | `thumbnail_url` | `string` | optional | None | Thumbnail | Image path or URL shown over the iframe while the video loads. Defaults to the provider's own thumbnail for a YouTube ID or a Vimeo URL; other providers show nothing until the video plays. |
 | `class` | `string` | optional | None | CSS Class | Extra CSS classes. |
-| `badge` | `string` | optional | None | Badge Text | Small pill label above the content. Renders as \`\<span class="badge">\`. |
 | `content` | `markdown` | optional | None | Content | Markdown overlay content rendered in \`.prose\` inside the \`\<figcaption>\`. |
 | `buttons` | `array<object>` | optional | None | Buttons | Action buttons below the content. Each: \`{text, href, variant, size}\`. Variants: \`"primary"\` (filled), \`"secondary"\` (outlined), \`"ghost"\` (transparent). Sizes: \`"sm"\`, \`"lg"\`, or omit for default. |
 | `buttons[].text` | `string` | **required** | None | Button Text |  |
 | `buttons[].href` | `string` | **required** | None | URL |  |
 | `buttons[].variant` | `string` | optional | `"primary"` | Variant |  |
 | `buttons[].size` | `string` | optional | None | Size |  |
-| `reveal` | `string` | optional | None | Not exposed | \`data-reveal\` value. |
 
 **Usage notes:** YouTube IDs become \`youtube-nocookie.com\` embeds that autoplay muted, loop, and hide their controls; the thumbnail fades out once the player reports it is playing. Vimeo URLs gain autoplay, loop, and mute. A Bunny Stream embed URL is used as written, so set its \`autoplay\`, \`loop\`, and \`muted\` parameters yourself; its thumbnail fades out when the player starts, through a small script loaded only on pages with a Bunny background. The video is decorative: put anything a visitor must know in the overlay content.
 
@@ -917,7 +977,6 @@ blocks:
   - type: video-background
     video_id: dQw4w9WgXcQ
     thumbnail_url: city-traffic-night.jpg
-    badge: Video background
     content: |-
       # Content over a full-width video
 
@@ -1463,7 +1522,6 @@ Standalone centered button linking to an anchor or URL.
 | `href` | `string` | **required** | None | URL | Link URL or anchor (e.g. \`"#contact"\`, \`"/about"\`). |
 | `variant` | `string` | optional | `"primary"` | Variant | \`"primary"\`, \`"secondary"\`, or \`"ghost"\`. |
 | `size` | `string` | optional | None | Size | \`"sm"\`, \`"lg"\`, or omit for default. |
-| `reveal` | `string` | optional | None | Reveal Animation | \`data-reveal\` value. |
 
 ### Canonical example
 
@@ -1596,7 +1654,6 @@ Grid of click-to-play video thumbnails. Takes YouTube IDs and the embed URLs of 
 | `videos[].id` | `string` | **required** | None | Video ID or embed URL |  |
 | `videos[].name` | `string` | **required** | None | Name |  |
 | `videos[].thumbnail_url` | `string` | optional | None | Thumbnail |  |
-| `reveal` | `boolean` | optional | `true` | Not exposed | Adds \`data-reveal\` to each video. |
 | `expand` | `boolean` | optional | `false` | Expand to Full Width | If true, videos fill the available width (1 = 100%, 2 = 50%, 3+ = 33.3%) instead of the standard card grid. |
 | `intro_content` | `markdown` | optional | None | Intro Content (Markdown) | Markdown content rendered above the block in \`.prose\`. |
 
@@ -1825,7 +1882,6 @@ Vertical list of links with icons, rendered as a flex column stack.
 | `items[].icon` | `string` | **required** | None | Icon (Iconify ID or HTML entity) |  |
 | `items[].text` | `string` | **required** | None | Link Text |  |
 | `items[].url` | `string` | optional | None | URL |  |
-| `reveal` | `boolean` | optional | `true` | Not exposed | Adds \`data-reveal\` to each link item. |
 
 ### Canonical example
 
@@ -1871,7 +1927,6 @@ List of downloadable files. Each item auto-detects its icon from the file extens
 | `items` | `array<object>` | **required** | None | Downloads | Download objects. Each: \`{file, label}\`. \`file\` is a site-relative URL path; \`label\` is the visible text. |
 | `items[].file` | `string` | **required** | None | File Path (e.g. /files/guide.pdf) |  |
 | `items[].label` | `string` | **required** | None | Label |  |
-| `reveal` | `boolean` | optional | `true` | Not exposed | Adds \`data-reveal\` to each download item. |
 
 **Usage notes:** The \`file\` path is resolved against \`src/\` (e.g. \`/files/guide.pdf\` reads from \`src/files/guide.pdf\`). Missing files cause a build error. Ensure the containing directory is configured as a passthrough-copy target so the file is also served to the browser.
 

@@ -7,7 +7,6 @@ Parameters (via block object):
     - name: Card name (required)
     - description: Card description (optional)
     - link: URL to link to (optional)
-  - block.reveal: If true, adds data-reveal animation
   - block.image_aspect_ratio: Aspect ratio for images (e.g., "16/9", "1/1", "4/3")
   - block.intro_content: Optional markdown intro rendered above the grid
 {%- endcomment -%}
@@ -16,7 +15,7 @@ Parameters (via block object):
 
 <ul class="items" role="list">
   {%- for item in block.items -%}
-  <li{% if block.reveal %} data-reveal{% endif %}>
+  <li>
     {%- if item.image -%}
       {%- comment -%}
         With a link, the card's heading links the same place, so this one is

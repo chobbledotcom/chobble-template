@@ -5,10 +5,9 @@ Parameters:
   Standalone (via block object):
     - block.intro_content: Optional markdown intro rendered above the list.
     - block.items: Array of link objects (see below)
-    - block.reveal: If true, adds data-reveal animation
 
   Embeddable (via items parameter, with `block: false`):
-    - items: Array of link objects, rendered without intro or reveal
+    - items: Array of link objects, rendered without intro
 
   Link objects:
     - icon: Iconify ID (e.g., "hugeicons:github"), image path, or raw HTML/emoji
@@ -26,7 +25,7 @@ Parameters:
       <span class="icon-links__icon" aria-hidden="true">{%- include "design-system/icon.html", icon: item.icon -%}</span>
       <span class="icon-links__text">{{ item.text }}</span>
   {%- endcapture -%}
-  <li{% if block.reveal %} data-reveal{% endif %}>
+  <li>
     {%- if item.url -%}
     <a href="{{ item.url }}" class="icon-links__link">{{ link_content }}</a>
     {%- else -%}

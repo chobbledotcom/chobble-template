@@ -5,7 +5,6 @@ import {
   ITEMS_GRID_META,
   img,
   objectList,
-  revealToggleField,
   str,
 } from "#utils/block-schema/shared.js";
 
@@ -23,7 +22,6 @@ export const fields = {
     description:
       "Card objects. Each: `{image, name, description, link}`. Images processed by `{% image %}` shortcode for responsive srcset + LQIP.",
   },
-  reveal: revealToggleField("each card"),
   image_aspect_ratio: IMAGE_ASPECT_RATIO_FIELD,
   intro_content: INTRO_CONTENT_FIELD,
 };

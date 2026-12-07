@@ -37,6 +37,11 @@
   @include flex-col($gap, center, center);
 }
 
+// Start-aligned column stack, the default editorial layout (hero, CTA).
+@mixin start-col($gap: $space-lg) {
+  @include flex-col($gap, flex-start);
+}
+
 @mixin flex-center {
   display: flex;
   align-items: center;
@@ -92,6 +97,38 @@
   @include breakpoint.up($breakpoint) {
     @include grid($columns, $gap);
   }
+}
+
+// Single-column grid that expands to custom desktop tracks at a breakpoint.
+@mixin responsive-grid($desktop-cols, $bp: "md", $gap: null) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+
+  @if $gap {
+    gap: $gap;
+  }
+
+  @include breakpoint.up($bp) {
+    grid-template-columns: $desktop-cols;
+  }
+}
+
+// Framed responsive image container used by split figures and split heroes.
+@mixin framed-media($radius: $radius-md) {
+  overflow: hidden;
+  border: $border-light;
+  border-radius: $radius;
+
+  img {
+    width: 100%;
+    height: auto;
+  }
+}
+
+// Monospace UI label (code block toolbar, etc.).
+@mixin mono-label($size: $font-size-xs) {
+  font-family: var(--font-family-mono);
+  font-size: $size;
 }
 
 // =============================================================================
@@ -242,13 +279,11 @@
 
 @mixin card-hover {
   transition:
-    transform $transition-normal,
     border-color $transition-normal,
     outline-color $transition-normal;
 
   &:hover {
-    transform: translateY(-2px);
-    border-color: rgb(0 0 0 / 20%);
+    border-color: rgb(0 0 0 / 24%);
   }
 
   // Focus styles for keyboard navigation
@@ -522,36 +557,6 @@
 // =============================================================================
 // ANIMATION MIXINS
 // =============================================================================
-
-// Scroll reveal animation (use with IntersectionObserver)
-@mixin scroll-reveal-base($from-transform, $to-transform) {
-  transform: $from-transform;
-  opacity: 0;
-  transition:
-    opacity 0.6s ease,
-    transform 0.6s ease;
-
-  &.is-visible {
-    transform: $to-transform;
-    opacity: 1;
-  }
-}
-
-@mixin scroll-reveal {
-  @include scroll-reveal-base(translateY(30px), translateY(0));
-}
-
-@mixin scroll-reveal-left {
-  @include scroll-reveal-base(translateX(-30px), translateX(0));
-}
-
-@mixin scroll-reveal-right {
-  @include scroll-reveal-base(translateX(30px), translateX(0));
-}
-
-@mixin scroll-reveal-scale {
-  @include scroll-reveal-base(scale(0.95), scale(1));
-}
 
 // Staggered children animation
 @mixin stagger-children($delay: 0.1s, $max: 10) {
@@ -902,15 +907,10 @@
   }
 }
 
-// Tinted accent background (used by badges, icons, etc.)
+// Tinted accent background
 @mixin tint-bg {
   color: var(--color-text);
   background: var(--color-tint);
-}
-
-// Brand gradient background
-@mixin brand-gradient {
-  background: linear-gradient(135deg, var(--color-link) 0%, var(--color-secondary) 100%);
 }
 
 // Cover image: fills parent container, cropping as needed

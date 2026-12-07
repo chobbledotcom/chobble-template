@@ -51,6 +51,10 @@
     text-align: center;
   }
 
+  .text-left {
+    text-align: start;
+  }
+
   .text-muted {
     @include muted-text;
   }

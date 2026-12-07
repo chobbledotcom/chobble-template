@@ -27,7 +27,7 @@ describe("eleventyComputed.blocks", () => {
     const blocks = Object.freeze([block]);
     const result = await eleventyComputed.blocks({ blocks, page, name });
     expect(result).toEqual([
-      { type: "stats", items: [], reveal: true, dark: false },
+      { type: "stats", items: [], style: "ledger", dark: false },
     ]);
     expect(result[0]).not.toBe(block);
   });
@@ -54,26 +54,27 @@ describe("eleventyComputed.blocks", () => {
     ).rejects.toThrow("src/pages/example.md");
   });
 
-  test("applies the features defaults (reveal, center)", async () => {
+  test("applies the features defaults (style, columns, center)", async () => {
     expect(await runSingle({ type: "features", items: [] })).toEqual({
       type: "features",
       items: [],
-      reveal: true,
+      style: "ruled",
+      columns: "auto",
       center: false,
       dark: false,
     });
   });
 
-  test("applies the stats defaults (reveal only)", async () => {
+  test("applies the stats defaults (style)", async () => {
     expect(await runSingle({ type: "stats", items: [] })).toEqual({
       type: "stats",
       items: [],
-      reveal: true,
+      style: "ledger",
       dark: false,
     });
   });
 
-  test("applies split-image defaults including reveal_content 'left'", async () => {
+  test("applies split-image defaults (reverse and ratio)", async () => {
     expect(
       await runSingle({
         type: "split-image",
@@ -85,53 +86,52 @@ describe("eleventyComputed.blocks", () => {
       content: "## Section Heading",
       figure_src: "/images/example.jpg",
       reverse: false,
-      reveal_figure: "scale",
-      reveal_content: "left",
+      ratio: "1:1",
       dark: false,
     });
   });
 
-  test("sets reveal_content to 'right' when a split block is reversed", async () => {
-    const block = await runSingle({
-      type: "split-html",
-      content: "## Section Heading",
-      figure_html: "<p>Figure</p>",
-      reverse: true,
-    });
-    expect(block.reveal_content).toBe("right");
-  });
-
-  test("preserves an explicit reveal_content on a split block", async () => {
+  test("preserves an explicit ratio and reverse on a split block", async () => {
     const block = await runSingle({
       type: "split-code",
       content: "## Section Heading",
       figure_code: "const example = true;",
-      reveal_content: "left",
+      reverse: true,
+      ratio: "2:3",
     });
-    expect(block.reveal_content).toBe("left");
+    expect(block.reverse).toBe(true);
+    expect(block.ratio).toBe("2:3");
   });
 
-  test("applies the section-header defaults (align: center)", async () => {
+  test("leaves section-header align unset so site-wide content_align applies", async () => {
     expect(
       await runSingle({ type: "section-header", intro: "## Header" }),
     ).toEqual({
       type: "section-header",
       intro: "## Header",
-      align: "center",
       dark: false,
     });
   });
 
-  test("applies the image-cards defaults (reveal)", async () => {
+  test("applies the hero defaults (layout, image_alt)", async () => {
+    expect(await runSingle({ type: "hero", content: "# Hello" })).toEqual({
+      type: "hero",
+      content: "# Hello",
+      layout: "default",
+      image_alt: "",
+      dark: false,
+    });
+  });
+
+  test("applies the image-cards defaults (dark only)", async () => {
     expect(await runSingle({ type: "image-cards", items: [] })).toEqual({
       type: "image-cards",
       items: [],
-      reveal: true,
       dark: false,
     });
   });
 
-  test("applies the code-block defaults (reveal)", async () => {
+  test("applies the code-block defaults (dark only)", async () => {
     expect(
       await runSingle({
         type: "code-block",
@@ -142,7 +142,6 @@ describe("eleventyComputed.blocks", () => {
       type: "code-block",
       code: "test",
       filename: "test.js",
-      reveal: true,
       dark: false,
     });
   });
@@ -153,6 +152,7 @@ describe("eleventyComputed.blocks", () => {
       content: "## Go",
       button: { text: "Go", href: "/go/" },
     });
+    expect(cta.style).toBe("band");
     expect(cta.button).toEqual({
       text: "Go",
       href: "/go/",
@@ -174,20 +174,22 @@ describe("eleventyComputed.blocks", () => {
     ]);
   });
 
-  test("leaves split-full without the split-figure reveal fields", async () => {
+  test("leaves split-full without split-figure ratio or reverse fields", async () => {
     const block = await runSingle({ type: "split-full", left_content: "L" });
-    expect(block).not.toHaveProperty("reveal_content");
-    expect(block).not.toHaveProperty("reveal_figure");
+    expect(block).not.toHaveProperty("ratio");
+    expect(block).not.toHaveProperty("reverse");
   });
 
   test("allows user values to override default values", async () => {
     const block = await runSingle({
       type: "features",
       items: [],
-      reveal: false,
+      style: "cards",
+      columns: "2",
       center: true,
     });
-    expect(block.reveal).toBe(false);
+    expect(block.style).toBe("cards");
+    expect(block.columns).toBe("2");
     expect(block.center).toBe(true);
   });
 
@@ -200,13 +202,13 @@ describe("eleventyComputed.blocks", () => {
     const result = await eleventyComputed.blocks({
       blocks: [
         { type: "stats", items: [] },
-        { type: "code-block", code: "x", filename: "x.js" },
+        { type: "cta", content: "## Next", button: { text: "Go", href: "/" } },
       ],
       name,
       page,
     });
-    expect(result[0].reveal).toBe(true);
-    expect(result[1].reveal).toBe(true);
+    expect(result[0].style).toBe("ledger");
+    expect(result[1].style).toBe("band");
   });
 });
 

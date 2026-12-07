@@ -28,6 +28,16 @@ export type ReviewSources = {
   trustpilot_url?: string;
 };
 
+export type FooterColumnLink = {
+  text: string;
+  href: string;
+};
+
+export type FooterColumn = {
+  heading: string;
+  links: FooterColumnLink[];
+};
+
 /**
  * Site configuration after defaults are applied. Every setting, its default,
  * and its accepted values are declared in #config/config-schema.js; keep this
@@ -39,6 +49,8 @@ export type SiteConfig = {
   horizontal_nav: boolean;
   collapse_menu: "mobile" | "always" | "never";
   language_switcher: "footer" | "header";
+  content_align: "left" | "center";
+  footer_columns: FooterColumn[];
   show_breadcrumbs: boolean;
   externalLinksTargetBlank: boolean;
   placeholder_images: boolean;
@@ -56,6 +68,8 @@ export type SiteConfig = {
   review_sources: ReviewSources;
 
   // Optional (may be null)
+  footer_tagline: string | null;
+  footer_legal: string | null;
   homepage_footer_markdown: string | null;
   contact_form_target: string | null;
   formspark_id: string | null;
