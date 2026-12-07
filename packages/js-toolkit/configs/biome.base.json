@@ -35,7 +35,8 @@
         "noDoubleEquals": "error",
         "noConsole": "error",
         "noSkippedTests": "error",
-        "noFocusedTests": "error"
+        "noFocusedTests": "error",
+        "noUnnecessaryConditions": "error"
       },
       "correctness": {
         "noUnusedVariables": "error",
@@ -45,9 +46,6 @@
       },
       "performance": {
         "noAccumulatingSpread": "error"
-      },
-      "nursery": {
-        "noUnnecessaryConditions": "error"
       }
     }
   },
