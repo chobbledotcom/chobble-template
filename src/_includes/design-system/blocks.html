@@ -1,7 +1,5 @@
 {%- assign rendered_blocks = blocks | render_block_liquid -%}
 {%- assign split = rendered_blocks | splitBlocksForColumns: tags, blockLayouts -%}
-{%- comment -%}Load hero and background media eagerly only in the first block.{%- endcomment -%}
-{%- assign _media_loading = "eager" -%}
 {%- for block in split.before -%}
   {%- include "design-system/render-full-width-block.html", block: block -%}
 {%- endfor -%}

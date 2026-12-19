@@ -57,6 +57,24 @@ const getSite = useSharedSite({
       }),
     ]),
     pageWithBlocks("overlay-media-only", [imageBackground({})]),
+    pageWithBlocks("repeated-snippet", [
+      { type: "snippet", reference: "banner" },
+      { type: "snippet", reference: "banner" },
+    ]),
+    {
+      path: "snippets/banner.md",
+      frontmatter: {
+        name: "Banner",
+        blocks: [imageBackground({ image_alt: "Banner" })],
+      },
+    },
+    {
+      path: "snippets/footer-content.md",
+      frontmatter: {
+        name: "Footer",
+        blocks: [imageBackground({ image_alt: "Footer" })],
+      },
+    },
     {
       // Page-level `text`/`href`/`variant` data must not leak into the
       // button partial and override each hero button's own fields.
@@ -139,6 +157,22 @@ describe("hero block", () => {
 });
 
 describe("image-background overlay", () => {
+  test("only the first occurrence of a leading banner snippet loads eagerly", async () => {
+    const doc = await getSite().getDoc("repeated-snippet/index.html");
+    const banners = doc.querySelectorAll('img[alt="Banner"]');
+    expect([...banners].map((img) => img.getAttribute("loading"))).toEqual([
+      "eager",
+      "lazy",
+    ]);
+  });
+
+  test("footer media stays lazy even when it is the first image", async () => {
+    const doc = await getSite().getDoc("hero/index.html");
+    expect(doc.querySelector('img[alt="Footer"]').getAttribute("loading")).toBe(
+      "lazy",
+    );
+  });
+
   test("renders markdown-only content in a .prose inside the figcaption", async () => {
     const doc = await getSite().getDoc("overlay-markdown/index.html");
     const prose = doc.querySelector(".image-background figcaption .prose");
