@@ -4,14 +4,13 @@
 // NPM dependencies
 import "instant.page";
 
-// UI features. Each module exports an init function; the bundle owns the
-// DOM-ready registration so modules stay importable before a page's DOM exists.
-import { onReady } from "#public/utils/on-ready.js";
-import "#public/ui/autosizes.js";
 import { initGallery } from "#public/ui/gallery.js";
 import { initImagePopup } from "#public/ui/image-popup.js";
 import { initNavDropdown } from "#public/ui/nav-dropdown.js";
 import { initSearch } from "#public/ui/search.js";
+// UI features. Each module exports an init function; the bundle owns the
+// DOM-ready registration so modules stay importable before a page's DOM exists.
+import { onReady } from "#public/utils/on-ready.js";
 import "#public/ui/site-menu.js";
 import "#public/ui/slider.js";
 import "#public/ui/decrypt-text.js";

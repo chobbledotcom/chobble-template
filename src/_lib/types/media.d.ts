@@ -17,6 +17,7 @@ export type ImageProps = {
   returnElement?: boolean;
   aspectRatio?: string | null;
   loading?: string | null;
+  fetchpriority?: string | null;
   noLqip?: boolean;
   skipMaxWidth?: boolean;
   document?: Document | null;
@@ -33,6 +34,7 @@ export type ComputeImageProps = {
   widths?: string | string[] | null;
   aspectRatio?: string | null;
   loading?: string | null;
+  fetchpriority?: string | null;
   noLqip?: boolean;
   skipMaxWidth?: boolean;
 };
@@ -50,6 +52,7 @@ export type ImageTransformOptions = {
   widths: string | null;
   aspectRatio: string | null;
   loading: string | null;
+  fetchpriority: string | null;
   noLqip: boolean;
   returnElement: true;
   document: Document;

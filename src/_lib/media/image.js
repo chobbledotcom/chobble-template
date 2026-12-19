@@ -63,7 +63,7 @@ import { isExternalUrl } from "#utils/url-utils.js";
  * with many distinct images.
  *
  * @param {ComputeImageProps} props - Image processing properties
- * @returns {Promise<{htmlMetadata: Object, style: string}>}
+ * @returns {Promise<{htmlMetadata: Record<string, Array<{width: number}>>, style: string}>}
  */
 const processImageData = dedupeAsync(
   async ({
@@ -162,17 +162,15 @@ const processAndWrapImage = async ({
  * @param {ComputeImageProps} props - Image processing properties
  * @returns {Promise<string>} Wrapped image HTML
  */
-const computeLocalImageHtml = async ({
-  imageName,
-  alt,
-  classes,
-  sizes,
-  widths,
-  aspectRatio,
-  loading,
-  noLqip = false,
-  skipMaxWidth = false,
-}) => {
+const computeLocalImageHtml = async (props) => {
+  const {
+    imageName,
+    classes,
+    widths,
+    aspectRatio,
+    noLqip = false,
+    skipMaxWidth = false,
+  } = props;
   const { htmlMetadata, style } = await processImageData({
     imageName,
     widths,
@@ -181,12 +179,7 @@ const computeLocalImageHtml = async ({
     skipMaxWidth,
   });
 
-  const { imgAttributes, pictureAttributes } = prepareImageAttributes({
-    alt,
-    sizes,
-    loading,
-    classes,
-  });
+  const { imgAttributes, pictureAttributes } = prepareImageAttributes(props);
 
   return wrapProcessedImage(htmlMetadata, imgAttributes, pictureAttributes, {
     classes,

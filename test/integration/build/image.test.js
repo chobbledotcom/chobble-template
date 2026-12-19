@@ -175,7 +175,7 @@ describe("image", () => {
 
       expectIncludes(result, [
         "image-wrapper my-class",
-        "(max-width: 600px) 100vw",
+        'sizes="auto, (max-width: 600px) 100vw"',
         "aspect-ratio: 16/9",
       ]);
     });
@@ -284,7 +284,13 @@ describe("image", () => {
 
       // Verify webp format was generated
       const webpSource = doc.querySelector('picture source[type="image/webp"]');
-      expect(webpSource !== null).toBe(true);
+      expect(webpSource.getAttribute("sizes")).toBe("auto, 100vw");
+      const fallback = doc.querySelector("picture img");
+      expect(fallback.getAttribute("loading")).toBe("lazy");
+      expect(fallback.getAttribute("sizes")).toBe("auto");
+      expect(fallback.hasAttribute("srcset")).toBe(false);
+      expect(Number(fallback.getAttribute("width"))).toBeGreaterThan(0);
+      expect(Number(fallback.getAttribute("height"))).toBeGreaterThan(0);
     });
 
     test("Standard markdown images with /images/ path are transformed in build", () => {
@@ -332,6 +338,21 @@ describe("image", () => {
       expect(result).toContain("image-wrapper");
       expect(result).toContain("<picture");
       expect(result.includes('alt="Party"')).toBe(true);
+    });
+
+    test.each([
+      'loading="eager"',
+      'fetchpriority="high"',
+    ])("uses manual sizes for a priority image with %s", async (priority) => {
+      const html = await runTransform(
+        wrapHtml(
+          img("/images/party.jpg", "Hero", `${priority} sizes="auto, 50vw"`),
+        ),
+      );
+      expect(html).toContain(priority);
+      expect(html).toContain('loading="eager"');
+      expect(html).toMatch(/<source[^>]+sizes="50vw"/);
+      expect(html).not.toMatch(/<img[^>]+sizes=/);
     });
 
     test("Transform lifts wrapped images out of paragraphs to fix invalid HTML", async () => {
@@ -536,6 +557,12 @@ describe("image", () => {
       // The JPEG filename should contain 1300 (or smaller if source is smaller)
       const jpegSrc = imgMatch[1];
       expect(jpegSrc).toMatch(/-\d+\.jpeg$/);
+    });
+
+    test("omits sizes when only the original WebP fits", async () => {
+      const result = await imageShortcode("party.jpg", "Test", "9999");
+      expect(result).toMatch(/<source[^>]+srcset="[^"]+\.webp"/);
+      expect(result).not.toContain("sizes=");
     });
 
     test("WebP has multiple sizes in srcset for responsive images", async () => {

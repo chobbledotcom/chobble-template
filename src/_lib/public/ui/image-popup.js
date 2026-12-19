@@ -22,7 +22,7 @@ const THUMB = "[data-popup-thumb]";
 /* jscpd:ignore-end */
 
 const SLIDE_SIZES = "100vw";
-const THUMB_SIZES = "96px";
+const THUMB_SIZES = "auto, 96px";
 
 let returnFocusTo = null;
 
@@ -37,9 +37,17 @@ const getSlides = (dialog) => [...getTrack(dialog).children];
 const getCurrentIndex = (dialog) => Number.parseInt(dialog.dataset.index, 10);
 
 const setImageSizes = (root, sizes) => {
-  for (const el of root.querySelectorAll("[sizes]")) {
+  for (const el of root.querySelectorAll("[srcset][sizes]")) {
     el.setAttribute("sizes", sizes);
   }
+};
+
+const eagerLoadSlide = (slide) => {
+  const img = slide?.querySelector('img[loading="lazy"]');
+  if (!img) return;
+  setImageSizes(slide, SLIDE_SIZES);
+  if (!img.hasAttribute("srcset")) img.removeAttribute("sizes");
+  img.setAttribute("loading", "eager");
 };
 
 const setCurrentIndex = (dialog, index) => {
@@ -69,21 +77,17 @@ const setCurrentIndex = (dialog, index) => {
     }
   };
 
-  // Eager-load the current slide and its neighbours so navigation feels instant.
-  const eagerLoadNeighbours = (dialog, index) => {
-    const slides = getSlides(dialog);
-    for (const neighbour of [index - 1, index, index + 1]) {
-      const img = slides[neighbour]?.querySelector("img");
-      if (img) img.setAttribute("loading", "eager");
-    }
-  };
-
-  const total = getSlides(dialog).length;
+  const slides = getSlides(dialog);
   dialog.dataset.index = String(index);
-  dialog.querySelector(STATUS).textContent = `Image ${index + 1} of ${total}`;
-  updateNav(dialog, index, total);
+  dialog.querySelector(STATUS).textContent =
+    `Image ${index + 1} of ${slides.length}`;
+  updateNav(dialog, index, slides.length);
   updateThumbs(dialog, index);
-  eagerLoadNeighbours(dialog, index);
+
+  // Eager-load the current slide and its neighbours so navigation feels instant.
+  eagerLoadSlide(slides[index - 1]);
+  eagerLoadSlide(slides[index]);
+  eagerLoadSlide(slides[index + 1]);
 };
 
 // "auto" defers to the track's CSS scroll-behavior (instant under reduced motion).
@@ -115,7 +119,6 @@ export const openImagePopup = ({ wrappers, startIndex, trigger }) => {
     const buildSlide = (wrapper) => {
       const slide = createElement("div", "popup-slide");
       const clone = wrapper.cloneNode(true);
-      setImageSizes(clone, SLIDE_SIZES);
       clearLqipOnLoad(clone);
       slide.appendChild(clone);
       return slide;

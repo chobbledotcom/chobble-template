@@ -87,8 +87,8 @@ export const prepareLqipMetadata = async (
 /**
  * Generate picture HTML and wrap it in the standard image wrapper.
  * Shared by both local and external image processing paths.
- * @param {Object} htmlMetadata - Metadata (with LQIP filtered out)
- * @param {Object} imgAttributes - Image element attributes
+ * @param {Record<string, Array<{width: number}>>} htmlMetadata - Metadata without LQIP
+ * @param {Record<string, string | null>} imgAttributes - Image element attributes
  * @param {Object} pictureAttributes - Picture element attributes
  * @param {Object} wrapperOptions
  * @param {string | null} [wrapperOptions.classes] - CSS classes
@@ -102,12 +102,24 @@ export const wrapProcessedImage = async (
   { classes, style },
 ) => {
   const { generateHTML } = await getEleventyImg();
-  const innerHTML = generateHTML(
+  const responsive = htmlMetadata.webp?.length > 1;
+  const html = generateHTML(
     htmlMetadata,
-    imgAttributes,
+    responsive ? imgAttributes : { ...imgAttributes, sizes: undefined },
     pictureAttributes,
   );
-  return wrapImageHtml(innerHTML, { classes, style });
+
+  // Eleventy drops sizes on the single JPEG fallback. The WebP source's
+  // auto only works if the lazy img itself opts in; without srcset, the
+  // only valid sizes value on that img is the bare keyword.
+  const needsAuto =
+    responsive &&
+    imgAttributes.loading === "lazy" &&
+    htmlMetadata.jpeg?.length === 1;
+  return wrapImageHtml(
+    needsAuto ? html.replace(/<img\b/, '$& sizes="auto"') : html,
+    { classes, style },
+  );
 };
 
 /**

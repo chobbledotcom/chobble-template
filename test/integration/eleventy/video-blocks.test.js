@@ -94,8 +94,10 @@ describe("video-background block with a Bunny Stream video", () => {
     expect(background.hasAttribute("data-bunny-video")).toBe(true);
     expect(background.hasAttribute("data-youtube-video")).toBe(false);
     expect(
-      background.querySelector(".video-background__thumbnail img"),
-    ).not.toBeNull();
+      background
+        .querySelector(".video-background__thumbnail img")
+        .getAttribute("loading"),
+    ).toBe("eager");
     expect(background.querySelector("iframe").getAttribute("src")).toBe(BUNNY);
     expect(bunnyScript(doc).getAttribute("type")).toBe("module");
   });

@@ -138,9 +138,21 @@ describe("image-utils", () => {
       const { imgAttributes } = prepareImageAttributes({});
       expect(imgAttributes).toEqual({
         alt: "",
-        sizes: "auto",
+        sizes: "auto, 100vw",
         loading: "lazy",
         decoding: "async",
+      });
+    });
+
+    test("a high fetch priority defaults to eager loading with manual sizes", () => {
+      const { imgAttributes } = prepareImageAttributes({
+        fetchpriority: "high",
+        sizes: "auto, 50vw",
+      });
+      expect(imgAttributes).toMatchObject({
+        fetchpriority: "high",
+        loading: "eager",
+        sizes: "50vw",
       });
     });
 
@@ -155,7 +167,26 @@ describe("image-utils", () => {
         sizes: value,
         loading: value,
       });
-      expect(imgAttributes).toMatchObject({ sizes: "auto", loading: "lazy" });
+      expect(imgAttributes).toMatchObject({
+        sizes: "auto, 100vw",
+        loading: "lazy",
+      });
+    });
+
+    test.each([
+      ["lazy", "auto", "auto, 100vw"],
+      ["LAZY", " auto, 50vw", "auto, 50vw"],
+      [
+        "lazy",
+        "(max-width: 600px) 100vw, 400px",
+        "auto, (max-width: 600px) 100vw, 400px",
+      ],
+      ["eager", null, "100vw"],
+      ["eager", "auto", "100vw"],
+      ["eager", "AUTO, 50vw", "50vw"],
+    ])("resolves %s source sizes from %j", (loading, sizes, expected) => {
+      const { imgAttributes } = prepareImageAttributes({ loading, sizes });
+      expect(imgAttributes.sizes).toBe(expected);
     });
 
     test.each([

@@ -18,7 +18,7 @@ Parameters (via block object):
         {%- include "design-system/hero-content.html", block: block -%}
       </div>
       <figure class="hero__media">
-        {% image block.image, block.image_alt %}
+        {% image block.image, block.image_alt, "", "", "(max-width: 768px) 100vw, min(50vw, 600px)", "", _media_loading %}
       </figure>
     {%- else -%}
       {%- include "design-system/hero-content.html", block: block -%}

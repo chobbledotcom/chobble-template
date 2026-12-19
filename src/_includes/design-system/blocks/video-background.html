@@ -24,7 +24,7 @@ Parameters (via block object):
 <div class="video-background{% if block.class %} {{ block.class }}{% endif %}"{% if _is_youtube %} data-youtube-video{% endif %}{% if _is_bunny %} data-bunny-video{% endif %}>
   {%- if _thumbnail != "" -%}
   <div class="video-background__thumbnail">
-    {% image _thumbnail, "", "2560,1920,1280,960,640", "", "100vw", "16/9", "", false, true %}
+    {% image _thumbnail, "", "2560,1920,1280,960,640", "", "100vw", "16/9", _media_loading, false, true %}
   </div>
   {%- endif -%}
   {%- include "design-system/video-iframe.html", video_id: block.video_id, name: block.video_title, mode: "background" -%}

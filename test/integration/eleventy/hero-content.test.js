@@ -45,6 +45,7 @@ const getSite = useSharedSite({
         content: "# Split Hero\n\nCopy beside an image.",
         buttons: BUTTONS,
       },
+      imageBackground({}),
     ]),
     pageWithBlocks("overlay-markdown", [
       imageBackground({ content: "## Overlay Heading" }),
@@ -113,6 +114,16 @@ describe("hero block", () => {
     const img = header.querySelector(".hero__media img");
     expect(img).not.toBeNull();
     expect(img.getAttribute("alt")).toBe("Festival crowd");
+  });
+
+  test("loads the leading split hero eagerly but defers the next background", async () => {
+    const doc = await getSite().getDoc("hero-split/index.html");
+    expect(doc.querySelector(".hero__media img").getAttribute("loading")).toBe(
+      "eager",
+    );
+    expect(
+      doc.querySelector(".image-background img").getAttribute("loading"),
+    ).toBe("lazy");
   });
 
   test("hero buttons ignore page-level text/href/variant data", async () => {

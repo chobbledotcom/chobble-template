@@ -9,7 +9,6 @@ import { frozenObject } from "#utils/fp/object.js";
 import { isExternalUrl } from "#utils/url-utils.js";
 
 const DEFAULT_WIDTHS = [240, 480, 900, 1300];
-const DEFAULT_SIZE = "auto";
 
 /**
  * Resolve the processed-image cache directory at call time. The
@@ -139,11 +138,29 @@ export const DEFAULT_IMAGE_OPTIONS = frozenObject({
 });
 
 /**
+ * @param {string | null | undefined} loading
+ * @param {string | null | undefined} fetchpriority
+ */
+export const imageLoadingAttributes = (loading, fetchpriority) => {
+  const priority = fetchpriority?.toLowerCase();
+  const mode =
+    loading?.trim().toLowerCase() || (priority === "high" ? "eager" : "lazy");
+  return {
+    loading: mode,
+    decoding: "async",
+    ...(priority === "high" || priority === "low"
+      ? { fetchpriority: priority }
+      : {}),
+  };
+};
+
+/**
  * Prepare attributes for image and picture elements.
  * @param {Object} options - Attribute options
  * @param {string | null} [options.alt] - Alt text
- * @param {string | null} [options.sizes] - Sizes attribute
+ * @param {string | null} [options.sizes] - Manual sizes list or fallback for auto
  * @param {string | null} [options.loading] - Loading attribute
+ * @param {string | null} [options.fetchpriority] - Authored fetch priority
  * @param {string | null} [options.classes] - CSS classes
  * @returns {{ imgAttributes: Record<string, string | null>, pictureAttributes: Record<string, string> }}
  */
@@ -151,13 +168,17 @@ export const prepareImageAttributes = ({
   alt = "",
   sizes,
   loading,
+  fetchpriority,
   classes,
-}) => ({
-  imgAttributes: {
-    alt,
-    sizes: sizes || DEFAULT_SIZE,
-    loading: loading || "lazy",
-    decoding: "async",
-  },
-  pictureAttributes: classes?.trim() ? { class: classes } : {},
-});
+}) => {
+  const attrs = imageLoadingAttributes(loading, fetchpriority);
+  const fallback = sizes?.trim().replace(/^auto(?:\s*,\s*|$)/i, "") || "100vw";
+  return {
+    imgAttributes: {
+      alt,
+      sizes: attrs.loading === "lazy" ? `auto, ${fallback}` : fallback,
+      ...attrs,
+    },
+    pictureAttributes: classes?.trim() ? { class: classes } : {},
+  };
+};

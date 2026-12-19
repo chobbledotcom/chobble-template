@@ -28,12 +28,12 @@ describe("image-placeholder", () => {
       expect(html).toContain('class="image-wrapper banner hero"');
     });
 
-    test("applies custom sizes", async () => {
+    test("omits sizes on the single data URL", async () => {
       const html = await generatePlaceholderHtml({
         sizes: "(max-width: 768px) 100vw",
       });
 
-      expect(html).toContain('sizes="(max-width: 768px) 100vw"');
+      expect(html).not.toContain("sizes=");
     });
 
     test("applies custom loading attribute", async () => {
@@ -59,7 +59,7 @@ describe("image-placeholder", () => {
 
       expect(html).toContain('alt="Banner image"');
       expect(html).toContain('class="image-wrapper banner"');
-      expect(html).toContain('sizes="100vw"');
+      expect(html).not.toContain("sizes=");
       expect(html).toContain('loading="eager"');
       expect(html).toContain("aspect-ratio: 3/1");
     });
