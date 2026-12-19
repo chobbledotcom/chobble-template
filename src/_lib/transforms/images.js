@@ -51,11 +51,7 @@ const extractImageOptions = (img, document) => {
   const imageName = img.getAttribute("src");
   if (!imageName) throw new Error("img element missing src attribute");
 
-  const eleventyWidths = img.getAttribute(WIDTHS_ATTRIBUTE);
-  const widths =
-    eleventyWidths !== null
-      ? eleventyWidths
-      : img.getAttribute(LEGACY_WIDTHS_ATTRIBUTE);
+  const widths = img.getAttribute(WIDTHS_ATTRIBUTE);
 
   return {
     logName: `transformImages: ${img}`,
@@ -63,9 +59,11 @@ const extractImageOptions = (img, document) => {
     alt: img.getAttribute("alt"),
     classes: img.getAttribute("class"),
     sizes: img.getAttribute("sizes"),
-    widths,
+    widths:
+      widths !== null ? widths : img.getAttribute(LEGACY_WIDTHS_ATTRIBUTE),
     aspectRatio,
     loading: img.getAttribute("loading"),
+    fetchpriority: img.getAttribute("fetchpriority"),
     noLqip,
     returnElement: true,
     document,

@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
 
-const generateHTML = vi.fn(() => "<picture>generated</picture>");
 const extractLqipFromMetadata = vi.fn(() => Promise.resolve("url(data:lqip)"));
 const removeLqip = vi.fn((metadata) => ({ ...metadata, lqipRemoved: true }));
 
@@ -8,7 +7,6 @@ vi.mock("#media/image-lqip.js", async (importOriginal) => {
   const original = await importOriginal();
   return {
     ...original,
-    getEleventyImg: () => Promise.resolve({ generateHTML }),
     extractLqipFromMetadata: (...args) => extractLqipFromMetadata(...args),
     removeLqip: (...args) => removeLqip(...args),
   };
@@ -96,21 +94,33 @@ describe("prepareLqipMetadata", () => {
 });
 
 describe("wrapProcessedImage", () => {
-  test("generates picture html and wraps it with classes and style", async () => {
-    const html = await wrapProcessedImage(
-      { webp: [] },
-      { alt: "x" },
-      { class: "hero" },
-      { classes: "hero", style: "aspect-ratio: 16/9" },
-    );
+  const variant = (format, width) => ({
+    format,
+    sourceType: `image/${format}`,
+    url: `/${width}.${format}`,
+    srcset: `/${width}.${format} ${width}w`,
+    width,
+    height: width,
+  });
 
-    expect(generateHTML).toHaveBeenCalledWith(
-      { webp: [] },
-      { alt: "x" },
-      { class: "hero" },
+  test("enables source auto-sizing on a lazy single-JPEG fallback", async () => {
+    const html = await wrapProcessedImage(
+      {
+        webp: [variant("webp", 240), variant("webp", 480)],
+        jpeg: [variant("jpeg", 480)],
+      },
+      { alt: "x", loading: "lazy", sizes: "auto, 50vw" },
+      {},
+      { classes: "hero", style: "aspect-ratio: 1/1" },
     );
-    expect(html).toBe(
-      '<div class="image-wrapper hero" style="aspect-ratio: 16/9"><picture>generated</picture></div>',
+    const wrapper = await resolveOutput(html, true, document);
+    expect(wrapper.classList.contains("hero")).toBe(true);
+    expect(wrapper.getAttribute("style")).toBe("aspect-ratio: 1/1");
+    expect(wrapper.querySelector("picture source").getAttribute("sizes")).toBe(
+      "auto, 50vw",
+    );
+    expect(wrapper.querySelector("picture img").getAttribute("sizes")).toBe(
+      "auto",
     );
   });
 });

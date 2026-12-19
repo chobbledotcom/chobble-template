@@ -9,7 +9,7 @@ const buildWrappers = (names) => {
       (name) => `
         <div class="image-wrapper" style="background-image: url('data:image/webp;base64,abc'); aspect-ratio: 3/2">
           <picture>
-            <source srcset="/images/${name}.webp" sizes="auto">
+            <source srcset="/images/${name}.webp 480w, /images/${name}-large.webp 960w" sizes="auto, 100vw">
             <img src="/images/${name}.jpg" alt="${name}" sizes="auto" loading="lazy">
           </picture>
         </div>`,
@@ -75,7 +75,7 @@ describe("openImagePopup", () => {
     const dialog = openWith(["one"]);
 
     const slide = dialog.querySelector(".popup-slide");
-    expect(slide.querySelector("img").getAttribute("sizes")).toBe("100vw");
+    expect(slide.querySelector("img").hasAttribute("sizes")).toBe(false);
     expect(slide.querySelector("source").getAttribute("sizes")).toBe("100vw");
   });
 
@@ -106,7 +106,10 @@ describe("openImagePopup", () => {
 
     const img = dialog.querySelector("[data-popup-thumb] img");
     expect(img.alt).toBe("one");
-    expect(img.getAttribute("sizes")).toBe("96px");
+    expect(img.getAttribute("sizes")).toBe("auto");
+    expect(
+      img.closest("picture").querySelector("source").getAttribute("sizes"),
+    ).toBe("auto, 96px");
   });
 
   test("shows thumbnails and arrows for multiple images", () => {
@@ -178,6 +181,16 @@ describe("openImagePopup", () => {
       (img) => img.getAttribute("loading"),
     );
     expect(loadings).toEqual(["eager", "eager", "eager", "lazy", "lazy"]);
+  });
+
+  test("keeps auto until a lazy slide becomes a neighbour", () => {
+    const dialog = openWith(["one", "two", "three"]);
+    const slide = dialog.querySelectorAll(".popup-slide")[2];
+    const source = slide.querySelector("source");
+    expect(source.getAttribute("sizes")).toBe("auto, 100vw");
+    pressKey(dialog, "ArrowRight");
+    expect(source.getAttribute("sizes")).toBe("100vw");
+    expect(slide.querySelector("img").hasAttribute("sizes")).toBe(false);
   });
 });
 

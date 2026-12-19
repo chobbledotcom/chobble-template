@@ -4,6 +4,7 @@
   {%- include "design-system/render-full-width-block.html", block: block -%}
 {%- endfor -%}
 {%- if split.columns -%}
+  {%- assign _media_loading = "lazy" -%}
   <section class="block-columns-section">
     <div class="container-wide">
       <div class="block-columns block-columns-{{ split.columns | size }}">

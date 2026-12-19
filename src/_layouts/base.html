@@ -28,10 +28,13 @@
     {%- endif -%}
     {{- content | validatePageBodyContent: layout, page.inputPath -}}
     {%- if blocks.size > 0 -%}
+      {%- comment -%}Only the first page block starts eager. Nested snippets inherit the current mode.{%- endcomment -%}
+      {%- assign _media_loading = "eager" -%}
       {%- include "design-system/blocks.html", blocks: blocks -%}
     {%- endif -%}
     {%- assign footer_snippet_data = "footer-content" | snippet_data: pageLanguage.code -%}
     {%- if footer_snippet_data.blocks -%}
+      {%- assign _media_loading = "lazy" -%}
       {%- include "design-system/blocks.html", blocks: footer_snippet_data.blocks -%}
     {%- endif -%}
   </main>

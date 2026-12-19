@@ -45,25 +45,19 @@ const processExternal = dedupeAsync(
   /**
    * @param {Omit<import("#lib/types").ComputeImageProps, "imageName" | "noLqip"> & { src: string }} props
    */
-  async ({
-    src,
-    alt,
-    loading,
-    classes,
-    sizes,
-    widths,
-    aspectRatio,
-    skipMaxWidth = false,
-  }) => {
+  async (props) => {
+    const {
+      src,
+      alt,
+      classes,
+      widths,
+      aspectRatio,
+      skipMaxWidth = false,
+    } = props;
     const requestedWidths = parseWidths(widths);
     const webpWidths = [LQIP_WIDTH, ...requestedWidths];
     const { default: imageFn } = await getEleventyImg();
-    const attrs = prepareImageAttributes({
-      alt,
-      sizes,
-      loading,
-      classes,
-    });
+    const attrs = prepareImageAttributes(props);
 
     const urlHash = crypto
       .createHash("md5")
