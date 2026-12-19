@@ -6,8 +6,7 @@ let memCache = new MemoryCache();
 
 let existsCache = new ExistsCache();
 
-let diskCache = new DiskCache();
-diskCache.setExistsCache(existsCache);
+let diskCache = new DiskCache(existsCache);
 
 export {
   memCache,

@@ -23,7 +23,8 @@ export default class BuildLogger {
 
     eleventyConfig.on("eleventy.reset", () => {
       this.hasAssigned = false;
-      beforeCallback(); // we run this on reset because the before callback will have disappeared (as the config reset)
+      this.#eleventyConfig = undefined;
+      beforeCallback();
     });
   }
 

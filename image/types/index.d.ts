@@ -16,7 +16,7 @@ export type ImageMetadata = Record<string, ImageVariant[]>;
 
 export interface ImageOptions {
   widths?: (string | number)[];
-  formats?: string[];
+  formats?: ("webp" | "jpeg")[];
   outputDir?: string;
   urlPath?: string;
   useCache?: boolean;

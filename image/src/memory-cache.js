@@ -43,10 +43,6 @@ export default class MemoryCache {
     return false;
   }
 
-  has(key) {
-    return key in this.cache;
-  }
-
   size() {
     return Object.keys(this.cache).length;
   }

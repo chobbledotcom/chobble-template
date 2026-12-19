@@ -1,14 +1,11 @@
 export default class DiskCache {
   #existsCache;
 
-  constructor() {
+  constructor(existsCache) {
+    this.#existsCache = existsCache;
     this.hitCounter = 0;
     this.missCounter = 0;
     this.inputs = new Map();
-  }
-
-  setExistsCache(existsCache) {
-    this.#existsCache = existsCache;
   }
 
   resetCount() {
@@ -21,10 +18,6 @@ export default class DiskCache {
   }
 
   isCached(targetFile, sourceInput, incrementCounts = true) {
-    if(!this.#existsCache) {
-      throw new Error("Missing `#existsCache`");
-    }
-
     // Disk cache runs once per output file, so we only increment counts once per input
     if(this.inputs.has(sourceInput)) {
       incrementCounts = false;
@@ -32,7 +25,7 @@ export default class DiskCache {
 
     this.inputs.set(sourceInput, true);
 
-    if(this.#existsCache?.exists(targetFile)) {
+    if(this.#existsCache.exists(targetFile)) {
       if(incrementCounts) {
         this.hitCounter++;
       }

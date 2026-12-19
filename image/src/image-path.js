@@ -1,14 +1,6 @@
 import path from "node:path";
 
 export default class ImagePath {
-  static filenameFormat(id, src, width, format) { // and options
-    if (width) {
-      return `${id}-${width}.${format}`;
-    }
-
-    return `${id}.${format}`;
-  }
-
   static getFilename(id, src, width, format, options = {}) {
     if (typeof options.filenameFormat === "function") {
       let filename = options.filenameFormat(id, src, width, format, options);
@@ -18,7 +10,7 @@ export default class ImagePath {
       }
     }
 
-    return ImagePath.filenameFormat(id, src, width, format, options);
+    return `${id}-${width}.${format}`;
   }
 
   static convertFilePathToUrl(dir, filename) {

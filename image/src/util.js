@@ -15,11 +15,7 @@ export default class Util {
     try {
       const validUrl = new URL(url);
 
-      if (validUrl.protocol.startsWith("https:") || validUrl.protocol.startsWith("http:")) {
-        return true;
-      }
-
-      return false;
+      return validUrl.protocol === "https:" || validUrl.protocol === "http:";
     // eslint-disable-next-line no-unused-vars
     } catch(e) {
       // invalid url OR local path

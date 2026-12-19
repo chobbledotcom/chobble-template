@@ -2,9 +2,7 @@ import os from "node:os";
 
 export const getDefaults = () => ({
   widths: ["auto"],
-  formats: ["webp", "jpeg"], // "png", "svg", "avif"
-
-  formatFiltering: ["transparent", "animated"],
+  formats: ["webp", "jpeg"],
 
   // Via https://github.com/11ty/image/issues/258
   concurrency: Math.min(Math.max(8, os.availableParallelism()), 16),
@@ -15,9 +13,10 @@ export const getDefaults = () => ({
   svgAllowUpscale: true,
   sharpOptions: {}, // options passed to the Sharp constructor
   sharpWebpOptions: {}, // options passed to the Sharp webp output method
-  sharpPngOptions: {}, // options passed to the Sharp png output method
   sharpJpegOptions: {}, // options passed to the Sharp jpeg output method
-  sharpAvifOptions: {}, // options passed to the Sharp avif output method
+  // Retain the upstream hash inputs so existing filenames remain stable.
+  sharpPngOptions: {},
+  sharpAvifOptions: {},
 
   cacheOptions: {}, // Remote assets via eleventy-fetch
   filenameFormat: null,

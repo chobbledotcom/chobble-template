@@ -1,14 +1,10 @@
 import { escapeAttribute } from "entities";
 
-const LOWSRC_FORMAT_PREFERENCE = ["jpeg", "png", "gif", "svg", "webp", "avif"];
+const LOWSRC_FORMAT_PREFERENCE = ["jpeg", "webp"];
 
 const CHILDREN_OBJECT_KEY = "@children";
 
 function generateSrcset(metadataFormatEntry) {
-  if(!Array.isArray(metadataFormatEntry)) {
-    return "";
-  }
-
   // A single candidate needs no `w` descriptor (a bare URL defaults to 1x density),
   // which also means it doesn’t require a `sizes` attribute to be valid HTML. See #298.
   // https://html.spec.whatwg.org/multipage/images.html#srcset-attributes
@@ -66,28 +62,14 @@ function generateObject(metadata, userDefinedImgAttributes = {}, userDefinedPict
     }
   }
 
-  // Handle if empty intersection between format and LOWSRC_FORMAT_PREFERENCE (e.g. gif)
-  // If there’s only one format in the results, use that
-  if(!lowsrc && formats.length === 1) {
-    lowsrcFormat = formats[0];
-    lowsrc = metadata[lowsrcFormat];
-  }
-
   if(!lowsrc || !lowsrc.length) {
     throw new Error(`Could not find the lowest <img> source for responsive markup for ${originalSrc}`);
   }
 
   imgAttributes.src = lowsrc[0].url;
 
-  if(htmlOptions.fallback === "largest" || htmlOptions.fallback === undefined) {
-    imgAttributes.width = lowsrc[lowsrc.length - 1].width;
-    imgAttributes.height = lowsrc[lowsrc.length - 1].height;
-  } else if(htmlOptions.fallback === "smallest") {
-    imgAttributes.width = lowsrc[0].width;
-    imgAttributes.height = lowsrc[0].height;
-  } else {
-    throw new Error("Invalid `fallback` option specified. 'largest' and 'smallest' are supported. Received: " + htmlOptions.fallback);
-  }
+  imgAttributes.width = lowsrc[lowsrc.length - 1].width;
+  imgAttributes.height = lowsrc[lowsrc.length - 1].height;
 
   let imgAttributesWithoutSizes = Object.assign({}, imgAttributes);
   delete imgAttributesWithoutSizes.sizes;

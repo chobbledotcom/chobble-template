@@ -56,13 +56,7 @@ export function setupLogger(eleventyConfig) {
 }
 
 export default function queueImage(src, opts = {}) {
-  let img = Image.create(src, opts);
-
-  img.setQueue(processingQueue);
-  img.setBuildLogger(buildLogger);
-  img.setDirectoryManager(directoryManager);
-
-  return img.queue();
+  return Image.create(src, opts).queue(processingQueue, buildLogger, directoryManager);
 }
 
 export { generateHTML } from "./src/generate-html.js";

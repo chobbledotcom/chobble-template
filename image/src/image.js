@@ -18,42 +18,11 @@ const debugAssets = createDebug("Eleventy:Assets");
 const MIME_TYPES = {
   "jpeg": "image/jpeg",
   "webp": "image/webp",
-  "png": "image/png",
-  "svg": "image/svg+xml",
-  "avif": "image/avif",
-  "gif": "image/gif",
 };
-
-const FORMAT_ALIASES = {
-  "jpg": "jpeg",
-  // if you’re working from a mime type input, let’s alias it back to svg
-  "svg+xml": "svg",
-};
-
-const ANIMATED_TYPES = [
-  "webp",
-  "gif",
-];
-
-const TRANSPARENCY_TYPES = [
-  "avif",
-  "png",
-  "webp",
-  "gif",
-  "svg",
-];
-
-const MINIMUM_TRANSPARENCY_TYPES = [
-  "png",
-  "gif",
-  "svg",
-];
 
 export default class Image {
   #input;
-  #queue;
   #queuePromise;
-  #buildLogger;
   #computedHash;
   #directoryManager;
 
@@ -78,33 +47,6 @@ export default class Image {
       // v6.0.0 this now inherits eleventy-fetch option defaults
       this.assetCache = Fetch(src, this.cacheOptions);
     }
-  }
-
-  setQueue(queue) {
-    this.#queue = queue;
-  }
-
-  setBuildLogger(buildLogger) {
-    this.#buildLogger = buildLogger;
-  }
-
-  setDirectoryManager(manager) {
-    this.#directoryManager = manager;
-  }
-
-  get directoryManager() {
-    if(!this.#directoryManager) {
-      throw new Error("Missing #directoryManager");
-    }
-
-    return this.#directoryManager;
-  }
-
-  get buildLogger() {
-    if(!this.#buildLogger) {
-      throw new Error("Missing #buildLogger. Call `setBuildLogger`");
-    }
-    return this.#buildLogger;
   }
 
   // In memory cache is up front, handles promise de-duping from input (this does not use getHash)
@@ -168,58 +110,6 @@ export default class Image {
     return valid.sort((a, b) => a - b);
   }
 
-  static getFormatsArray(formats, autoFormat, isAnimated, hasTransparency) {
-    if(formats && formats.length) {
-      if(typeof formats === "string") {
-        formats = formats.split(",");
-      }
-
-      formats = formats.map(format => {
-        if(autoFormat) {
-          if((!format || format === "auto")) {
-            format = autoFormat;
-          }
-        }
-
-        if(FORMAT_ALIASES[format]) {
-          return FORMAT_ALIASES[format];
-        }
-        return format;
-      });
-
-      if(isAnimated) {
-        let validAnimatedFormats = formats.filter(f => ANIMATED_TYPES.includes(f));
-        // override formats if a valid animated format is found, otherwise leave as-is
-        if(validAnimatedFormats.length > 0) {
-          debug("Filtering non-animated formats from output: from %o to %o", formats, validAnimatedFormats);
-          formats = validAnimatedFormats;
-        } else {
-          debug("No animated output formats found for animated image, using original formats (may be a static image): %o", formats);
-        }
-      }
-
-      if(hasTransparency) {
-        let minimumValidTransparencyFormats = formats.filter(f => MINIMUM_TRANSPARENCY_TYPES.includes(f));
-        // override formats if a valid animated format is found, otherwise leave as-is
-        if(minimumValidTransparencyFormats.length > 0) {
-          let validTransparencyFormats = formats.filter(f => TRANSPARENCY_TYPES.includes(f));
-          debug("Filtering non-transparency-friendly formats from output: from %o to %o", formats, validTransparencyFormats);
-          formats = validTransparencyFormats;
-        } else {
-          debug("At least one transparency-friendly output format of %o must be included if the source image has an alpha channel, skipping formatFiltering and using original formats: %o", MINIMUM_TRANSPARENCY_TYPES, formats);
-        }
-      }
-
-      // Remove duplicates (e.g., if null happens to coincide with an explicit format
-      // or a user passes in multiple duplicate values)
-      formats = [...new Set(formats)];
-
-      return formats;
-    }
-
-    return [];
-  }
-
   #transformRawFiles(files = []) {
     let byType = {};
     for(let file of files) {
@@ -236,19 +126,6 @@ export default class Image {
     }
 
     return byType;
-  }
-
-  getSharpOptionsForFormat(format) {
-    if(format === "webp") {
-      return this.options.sharpWebpOptions;
-    } else if(format === "jpeg") {
-      return this.options.sharpJpegOptions;
-    } else if(format === "png") {
-      return this.options.sharpPngOptions;
-    } else if(format === "avif") {
-      return this.options.sharpAvifOptions;
-    }
-    return {};
   }
 
   get rawInput() {
@@ -360,46 +237,15 @@ export default class Image {
     return orientation >= 5 && orientation <= 8;
   }
 
-  isAnimated(metadata) {
-    // sharp options have animated image support enabled
-    if(!this.options?.sharpOptions?.animated) {
-      return false;
-    }
-
-    let isAnimationFriendlyFormat = ANIMATED_TYPES.includes(metadata.format);
-    if(!isAnimationFriendlyFormat) {
-      return false;
-    }
-
-    if(metadata?.pages) {
-      // input has multiple pages: https://sharp.pixelplumbing.com/api-input#metadata
-      // this is *unknown* when not called from `resize` (limited metadata available)
-      return metadata?.pages > 1;
-    }
-
-    // Best guess
-    return isAnimationFriendlyFormat;
-  }
-
-  // metadata so far: width, height, format
-  // src is used to calculate the output file names
   getFullStats(metadata) {
     let results = [];
-    let isImageAnimated = this.isAnimated(metadata) && Array.isArray(this.options.formatFiltering) && this.options.formatFiltering.includes("animated");
-    let hasAlpha = metadata.hasAlpha && Array.isArray(this.options.formatFiltering) && this.options.formatFiltering.includes("transparent");
-    let outputFormats = Image.getFormatsArray(this.options.formats, metadata.format, isImageAnimated, hasAlpha);
+    const outputFormats = new Set(this.options.formats);
+    if(!outputFormats.size || [...outputFormats].some(format => !Object.hasOwn(MIME_TYPES, format))) {
+      throw new Error("Expected WebP or JPEG output formats.");
+    }
 
     if (this.needsRotation(metadata.orientation)) {
       [metadata.height, metadata.width] = [metadata.width, metadata.height];
-    }
-
-    if(metadata.pageHeight) {
-      // When the { animated: true } option is provided to sharp, animated
-      // image formats like gifs or webp will have an inaccurate `height` value
-      // in their metadata which is actually the height of every single frame added together.
-      // In these cases, the metadata will contain an additional `pageHeight` property which
-      // is the height that the image should be displayed at.
-      metadata.height = metadata.pageHeight;
     }
 
     let widths = Image.getValidWidths(metadata.width, this.options.widths, metadata.format === "svg" && this.options.svgAllowUpscale, this.options.minimumThreshold);
@@ -538,18 +384,12 @@ export default class Image {
           }
         }
 
-        let sharpFormatOptions = this.getSharpOptionsForFormat(outputFormat);
-        let hasFormatOptions = Object.keys(sharpFormatOptions).length > 0;
-        if(hasFormatOptions || outputFormat && sharpMetadata.format !== outputFormat) {
-          // https://github.com/lovell/sharp/issues/3680
-          // Fix heic regression in sharp 0.33
-          if(outputFormat === "heic" && !sharpFormatOptions.compression) {
-            sharpFormatOptions.compression = "av1";
-          }
+        const sharpFormatOptions = outputFormat === "webp" ? this.options.sharpWebpOptions : this.options.sharpJpegOptions;
+        if(Object.keys(sharpFormatOptions).length || sharpMetadata.format !== outputFormat) {
           sharpInstance.toFormat(outputFormat, sharpFormatOptions);
         }
 
-        this.directoryManager.createFromFile(stat.outputPath);
+        this.#directoryManager.createFromFile(stat.outputPath);
 
         debugAssets(Image.LOG_PREFIX + " Writing %o", stat.outputPath);
 
@@ -567,19 +407,16 @@ export default class Image {
   }
 
   // returns raw Promise
-  queue() {
-    if(!this.#queue) {
-      return Promise.reject(new Error("Missing #queue."));
-    }
-
+  queue(processingQueue, buildLogger, directoryManager) {
     if(this.#queuePromise) {
       return this.#queuePromise;
     }
 
     debug("Processing %o (in-memory cache miss), options: %o", this.src, this.options);
 
-    this.#queuePromise = this.#queue.add(() => {
-      this.buildLogger.log(`Processing ${this.buildLogger.getFriendlyImageSource(this.src)}`);
+    this.#directoryManager = directoryManager;
+    this.#queuePromise = processingQueue.add(() => {
+      buildLogger.log(`Processing ${buildLogger.getFriendlyImageSource(this.src)}`);
       return this.resize();
     });
 

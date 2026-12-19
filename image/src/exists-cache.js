@@ -5,18 +5,6 @@ import Util from "./util.js";
 export default class ExistsCache {
   #exists = new Map();
 
-  constructor() {
-    this.lookupCount = 0;
-  }
-
-  get size() {
-    return this.#exists.size;
-  }
-
-  has(path) {
-    return this.#exists.has(path);
-  }
-
   // Relative paths (to root directory) expected (but not enforced due to perf costs)
   exists(path) {
     if(Util.isRemoteUrl(path)) {
@@ -25,7 +13,6 @@ export default class ExistsCache {
 
     if (!this.#exists.has(path)) {
       let exists = fs.existsSync(path);
-      this.lookupCount++;
 
       // mark for next time
       this.#exists.set(path, Boolean(exists));
