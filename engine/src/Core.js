@@ -408,7 +408,7 @@ export default class Core extends CoreFs {
 		this.watchTargets.setProjectUsingEsm(this.isEsm);
 
 		// TODO use DirContains
-		let dataDir = TemplatePath.stripLeadingDotSlash(this.templateData.getDataDir());
+		let dataDir = TemplatePath.stripLeadingDotSlash(this.directories.data);
 		function filterOutGlobalDataFiles(path) {
 			return !dataDir || !TemplatePath.stripLeadingDotSlash(path).startsWith(dataDir);
 		}
@@ -420,8 +420,7 @@ export default class Core extends CoreFs {
 		);
 
 		// Deps from Global Data (that aren’t in the global data directory, everything is watched there)
-		let globalDataDeps = this.templateData.getWatchPathCache();
-		await this.watchTargets.addDependencies(globalDataDeps, filterOutGlobalDataFiles);
+		await this.watchTargets.addDependencies(this.templateData.globalDataModules, filterOutGlobalDataFiles);
 
 		await this.watchTargets.addDependencies(
 			await this.eleventyFiles.getWatcherTemplateJavaScriptDataFiles(),

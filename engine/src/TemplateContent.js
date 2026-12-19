@@ -1,18 +1,15 @@
 import { readFileSync } from "node:fs";
 import matter from "@11ty/gray-matter";
-import lodash from "@11ty/lodash-custom";
-import { DeepCopy, TemplatePath } from "@11ty/eleventy-utils";
+import { TemplatePath } from "@11ty/eleventy-utils";
 
 import JavaScriptFrontMatter from "./Engines/FrontMatter/JavaScript.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
-import { EOL } from "./Util/NewLineAdapter.js";
 import TemplateData from "./Data/TemplateData.js";
 import TemplateRender from "./TemplateRender.js";
 import BaseError from "./Errors/BaseError.js";
 import ErrorUtil from "./Errors/ErrorUtil.js";
 import eventBus from "./EventBus.js";
 
-const { set: lodashSet } = lodash;
 const debug = createDebug("TemplateContent");
 
 class TemplateContentFrontMatterError extends BaseError {}
@@ -24,7 +21,6 @@ class TemplateContent {
 	#templateRender;
 	#extensionMap;
 	#configOptions;
-	#frontMatterOptions;
 
 	constructor(inputPath, templateConfig) {
 		if (!templateConfig || templateConfig.constructor.name !== "TemplateConfig") {
@@ -75,8 +71,6 @@ class TemplateContent {
 
 		if (types.read) {
 			delete this.readingPromise;
-			delete this.inputContent;
-			delete this._frontMatterDataCache;
 		}
 		if (types.render) {
 			this.#templateRender = undefined;
@@ -128,129 +122,30 @@ class TemplateContent {
 		return (this.#templateRender ??= new TemplateRender(this.inputPath, this.extensionMap));
 	}
 
-	// For monkey patchers
-	get frontMatter() {
-		if (this.frontMatterOverride) {
-			return this.frontMatterOverride;
-		} else {
-			throw new Error(
-				"Unfortunately you’re using code that monkey patched some Eleventy internals and it isn’t async-friendly. Change your code to use the async `read()` method on the template instead!",
-			);
-		}
-	}
-
-	// For monkey patchers
-	set frontMatter(contentOverride) {
-		this.frontMatterOverride = contentOverride;
-	}
-
-	getInputPath() {
-		return this.inputPath;
-	}
-
-	getInputDir() {
-		return this.inputDir;
-	}
-
-	getFrontMatterParsingOptions() {
-		if (!this.#frontMatterOptions) {
-			this.#frontMatterOptions = DeepCopy(
-				{
-					// Set a project-wide default.
-					// language: "yaml",
-
-					// Supplementary engines
-					engines: {
-						// Moved to a fork of gray-matter to modernize to js-yaml@4 internally
-						// yaml: yaml.load.bind(yaml),
-
-						// Backwards compatible with `js` object front matter
-						// https://github.com/11ty/eleventy/issues/2819
-						javascript: JavaScriptFrontMatter,
-
-						// Upstream `js` was removed in @11ty/gray-matter@2
-						js: JavaScriptFrontMatter,
-
-						node: function () {
-							throw new Error(
-								"The `node` front matter type was a 3.0.0-alpha.x only feature, removed for stable release. Rename to `js` or `javascript` instead!",
-							);
-						},
-					},
-				},
-				this.config.frontMatterParsingOptions,
-			);
-		}
-
-		return this.#frontMatterOptions;
-	}
-
 	async #read() {
-		let content = await this.inputContent;
-
-		if (content || content === "") {
-			let options = this.getFrontMatterParsingOptions();
-			let fm;
-			try {
-				// Added in 3.0, passed along to front matter engines
-				options.filePath = this.inputPath;
-				fm = matter(content, options);
-			} catch (e) {
-				throw new TemplateContentFrontMatterError(
-					`Having trouble reading front matter from template ${this.inputPath}`,
-					e,
-				);
-			}
-
-			if (typeof fm.data?.then === "function") {
-				fm.data = await fm.data;
-			}
-
-			if (options.excerpt && fm.excerpt) {
-				let excerptString = fm.excerpt + (options.excerpt_separator || "---");
-				if (fm.content.startsWith(excerptString + EOL)) {
-					// with an os-specific newline after excerpt separator
-					fm.content = fm.excerpt.trim() + "\n" + fm.content.slice((excerptString + EOL).length);
-				} else if (fm.content.startsWith(excerptString + "\n")) {
-					// with a newline (\n) after excerpt separator
-					// This is necessary for some git configurations on windows
-					fm.content = fm.excerpt.trim() + "\n" + fm.content.slice((excerptString + 1).length);
-				} else if (fm.content.startsWith(excerptString)) {
-					// no newline after excerpt separator
-					fm.content = fm.excerpt + fm.content.slice(excerptString.length);
-				}
-
-				// alias, defaults to page.excerpt
-				let alias = options.excerpt_alias || "page.excerpt";
-				lodashSet(fm.data, alias, fm.excerpt);
-			}
-
-			// For monkey patchers that used `frontMatter` 🤧
-			// https://github.com/11ty/eleventy/issues/613#issuecomment-999637109
-			// https://github.com/11ty/eleventy/issues/2710#issuecomment-1373854834
-			// Removed this._frontMatter monkey patcher help in 3.0.0-alpha.7
-
-			return fm;
-		} else {
-			return {
-				data: {},
-				content: "",
-				excerpt: "",
-			};
+		const source = this.getInputContent();
+		let parsed;
+		try {
+			parsed = matter(source, {
+				filePath: this.inputPath,
+				engines: { js: JavaScriptFrontMatter, javascript: JavaScriptFrontMatter },
+			});
+			// JavaScript front matter can import modules asynchronously.
+			parsed.data = await parsed.data;
+		} catch (error) {
+			throw new TemplateContentFrontMatterError(
+				`Having trouble reading front matter from template ${this.inputPath}`,
+				error,
+			);
 		}
+		return {
+			content: parsed.content,
+			data: TemplateData.cleanupData({ ...parsed.data }, { file: this.inputPath }),
+		};
 	}
 
-	async read() {
-		if (!this.readingPromise) {
-			if (!this.inputContent) {
-				// @cachedproperty
-				this.inputContent = this.getInputContent();
-			}
-
-			// @cachedproperty
-			this.readingPromise = this.#read();
-		}
-
+	read() {
+		this.readingPromise ??= this.#read();
 		return this.readingPromise;
 	}
 
@@ -266,11 +161,6 @@ class TemplateContent {
 
 	static deleteFromInputCache(path) {
 		this._inputCache.delete(TemplatePath.absolutePath(path));
-	}
-
-	// Used via clone
-	setInputContent(content) {
-		this.inputContent = content;
 	}
 
 	getInputContent() {
@@ -296,43 +186,8 @@ class TemplateContent {
 		return content;
 	}
 
-	async _testGetFrontMatter() {
-		let fm = this.frontMatterOverride ? this.frontMatterOverride : await this.read();
-
-		return fm;
-	}
-
 	async getPreRender() {
-		let fm = this.frontMatterOverride ? this.frontMatterOverride : await this.read();
-
-		return fm.content;
-	}
-
-	async #getFrontMatterData() {
-		let fm = await this.read();
-
-		// gray-matter isn’t async-friendly but can return a promise from custom front matter
-		if (fm.data instanceof Promise) {
-			fm.data = await fm.data;
-		}
-
-		let frontMatterData = Object.assign({}, fm.data);
-
-		TemplateData.cleanupData(frontMatterData, { file: this.inputPath });
-
-		return {
-			data: frontMatterData,
-			excerpt: fm.excerpt,
-		};
-	}
-
-	async getFrontMatterData() {
-		if (!this._frontMatterDataCache) {
-			// @cachedproperty
-			this._frontMatterDataCache = this.#getFrontMatterData();
-		}
-
-		return this._frontMatterDataCache;
+		return (await this.read()).content;
 	}
 
 	getEngineNames(engineOverride) {

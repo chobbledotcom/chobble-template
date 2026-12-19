@@ -21,7 +21,6 @@ import ReservedData from "./Util/ReservedData.js";
 import TransformsUtil from "./Util/TransformsUtil.js";
 import { FileSystemUtilities } from "./Util/FileSystemUtilities.js";
 import { getDirectoryFromUrl } from "./Util/UrlUtil.js";
-import { ResolveConfigurationData } from "./Data/ResolveConfigurationData.js";
 
 const debug = createDebug("Template");
 
@@ -177,10 +176,8 @@ class Template extends TemplateContent {
 			throw new Error("Internal error: data argument missing in Template->_getLink");
 		}
 
-		let computedData = ResolveConfigurationData.getValue(data, this.config.keys.computed);
-		let permalink =
-			ResolveConfigurationData.getValue(data, this.config.keys.permalink) ??
-			ResolveConfigurationData.getValue(computedData, this.config.keys.permalink);
+		const key = this.config.keys.permalink;
+		const permalink = data[key] ?? data.eleventyComputed?.[key];
 		let permalinkValue;
 		let isDynamicPermalinkEnabled =
 			this.config.dynamicPermalinks && data.dynamicPermalink !== false;
@@ -255,7 +252,7 @@ class Template extends TemplateContent {
 		// @cachedproperty
 		if (this._usePermalinkRoot === undefined) {
 			// TODO this only works with immediate front matter and not data files
-			let { data } = await this.getFrontMatterData();
+			const { data } = await this.read();
 			this._usePermalinkRoot = data[this.config.keys.permalinkRoot];
 		}
 
@@ -308,26 +305,10 @@ class Template extends TemplateContent {
 		return link.toPath(this.outputDir);
 	}
 
-	async _testGetAllLayoutFrontMatterData() {
-		let { data: frontMatterData } = await this.getFrontMatterData();
-
-		if (frontMatterData[this.config.keys.layout]) {
-			let layout = this.getLayout(frontMatterData[this.config.keys.layout]);
-			return await layout.getData();
-		}
-		return {};
-	}
-
 	async #getData() {
-		let localData = {};
-		let globalData = {};
-
-		if (this.templateData) {
-			localData = await this.templateData.getTemplateDirectoryData(this.inputPath);
-			globalData = await this.templateData.getGlobalData();
-		}
-
-		let { data: frontMatterData } = await this.getFrontMatterData();
+		const localData = await this.templateData.getTemplateDirectoryData(this.inputPath);
+		const globalData = await this.templateData.getGlobalData();
+		const { data: frontMatterData } = await this.read();
 
 		let mergedLayoutData = {};
 		if (this.templateRender.useLayouts) {
@@ -347,9 +328,7 @@ class Template extends TemplateContent {
 		try {
 			let mergedData = Merge({}, globalData, mergedLayoutData, localData, frontMatterData);
 
-			if (this.config.freezeReservedData) {
-				ReservedData.checkSubset(mergedData);
-			}
+			ReservedData.checkSubset(mergedData);
 
 			let pageData = await this.getPageData(mergedData);
 
@@ -389,11 +368,6 @@ class Template extends TemplateContent {
 		if (newDate) {
 			page.date = newDate;
 		}
-
-		// page.url
-		// page.outputPath
-		// page.excerpt from gray-matter and Front Matter
-		// page.lang from I18nPlugin
 
 		return page;
 	}
@@ -493,7 +467,7 @@ class Template extends TemplateContent {
 	}
 
 	async addComputedData(data) {
-		let computedData = ResolveConfigurationData.getValue(data, this.config.keys.computed);
+		const computedData = data.eleventyComputed;
 		if (isPlainObject(computedData)) {
 			this.computedData = new ComputedData(this.config);
 
@@ -522,11 +496,7 @@ class Template extends TemplateContent {
 				this,
 			);
 
-			// Check for reserved properties in computed data
-			let computedData = ResolveConfigurationData.getValue(data, this.config.keys.computed);
-			if (this.config.freezeReservedData) {
-				ReservedData.checkSubset(computedData);
-			}
+			ReservedData.checkSubset(computedData);
 
 			// actually add the computed data
 			this._addComputedEntry(this.computedData, computedData);
@@ -554,13 +524,6 @@ class Template extends TemplateContent {
 			let { href, path } = await this.getOutputLocations(data);
 			data.page.url = href;
 			data.page.outputPath = path;
-		}
-
-		if (this.dataCascade) {
-			data.page.mapUrl =
-				this.eleventyConfig.directories.getOutputPathRelativeToOutputDirectory(
-					data.page.outputPath,
-				) + ".map";
 		}
 	}
 
@@ -807,7 +770,7 @@ class Template extends TemplateContent {
 
 		tmpl.logger = this.logger;
 
-		// preserves caches too, e.g. _frontMatterDataCache
+		// Preserve the cached read when cloning for pagination.
 		// Does not yet include .computedData
 		for (let key in this) {
 			tmpl[key] = this[key];

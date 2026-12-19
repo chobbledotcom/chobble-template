@@ -2,8 +2,6 @@ class CoreReservedDataError extends TypeError {}
 
 class ReservedData {
 	static fullProperties = [
-		"pkg", // Object.freeze’d upstream
-		"buildawesome", // Object.freeze’d upstream
 		"eleventy", // Object.freeze’d upstream
 		// "page" is only frozen for specific subproperties below
 		"content",
@@ -25,7 +23,6 @@ class ReservedData {
 		"templateSyntax",
 		"url",
 		"outputPath",
-		// not yet `excerpt` or `lang` set via front matter and computed data
 	];
 
 	// Check in the data cascade for reserved data properties.
@@ -81,7 +78,7 @@ class ReservedData {
 		}
 
 		let e = new CoreReservedDataError(
-			`You attempted to set one of Build Awesome’s reserved data property names${reservedNames ? `: ${reservedNames.join(", ")}` : ""}${sourceLocation ? ` (source: ${sourceLocation})` : ""}. You can opt-out of this behavior with \`$config.setFreezeReservedData(false)\` or rename/remove the property in your data cascade that conflicts with reserved property names (e.g. \`buildawesome\`, \`eleventy\`, \`pkg\`, and others). Learn more: https://v3.11ty.dev/docs/data-eleventy-supplied/`,
+			`Cannot override reserved template data${reservedNames ? `: ${reservedNames.join(", ")}` : ""}${sourceLocation ? ` (source: ${sourceLocation})` : ""}.`,
 			{ cause },
 		);
 

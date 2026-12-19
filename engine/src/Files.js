@@ -5,6 +5,7 @@ import { TemplatePath } from "@11ty/eleventy-utils";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import DirContains from "./Util/DirContains.js";
 import TemplateGlob from "./TemplateGlob.js";
+import { LOCAL_DATA_SUFFIX } from "./Data/TemplateData.js";
 import checkPassthroughCopyBehavior from "./Util/PassthroughCopyBehaviorCheck.js";
 
 const debug = createDebug("Files");
@@ -113,14 +114,6 @@ export class Files {
 
 	setPassthroughManager(mgr) {
 		this.passthroughManager = mgr;
-	}
-
-	set templateData(templateData) {
-		this._templateData = templateData;
-	}
-
-	get templateData() {
-		return this._templateData;
 	}
 
 	setupGlobs() {
@@ -354,13 +347,12 @@ export class Files {
 
 	/* For `eleventy --watch` */
 	getGlobWatcherTemplateDataFiles() {
-		return this.templateData.getTemplateDataFileGlob();
+		return [TemplateGlob.normalizePath(this.inputDir, `**/*${LOCAL_DATA_SUFFIX}`)];
 	}
 
 	/* For `eleventy --watch` */
-	// Improvement: Move this up the pipeline and feed into the ExistsCache to alleviate TemplateData checks
 	async getWatcherTemplateJavaScriptDataFiles() {
-		let globs = this.templateData.getTemplateJavaScriptDataFileGlob();
+		let globs = this.getGlobWatcherTemplateDataFiles();
 		let bench = this.aggregateBench.get("Searching the file system (watching)");
 		bench.before();
 

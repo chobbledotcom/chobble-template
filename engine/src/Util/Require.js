@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { TemplatePath } from "@11ty/eleventy-utils";
 
@@ -18,41 +17,6 @@ function isCommonJSTypeScript(filePath, type) {
 
 function getImportErrorMessage(filePath, type) {
 	return `There was a problem importing '${path.relative(".", filePath)}' via ${type}`;
-}
-
-// Used for JSON imports, suffering from Node warning that import assertions experimental but also
-// throwing an error if you try to import() a JSON file without an import assertion.
-/**
- *
- * @returns {string|undefined}
- */
-function loadContents(path, options = {}) {
-	let rawInput;
-	/** @type {string} */
-	let encoding = "utf8"; // JSON is utf8
-	if (options?.encoding || options?.encoding === null) {
-		encoding = options.encoding;
-	}
-
-	try {
-		// @ts-expect-error This is an error in the upstream types
-		rawInput = readFileSync(path, encoding);
-	} catch (error) {
-		// @ts-expect-error Temporary
-		if (error?.code === "ENOENT") {
-			// if file does not exist, return nothing
-			return;
-		}
-
-		throw error;
-	}
-
-	// Can return a buffer, string, etc
-	if (typeof rawInput === "string") {
-		rawInput = rawInput.trim();
-	}
-
-	return rawInput;
 }
 
 let lastModifiedPaths = new Map();
@@ -79,27 +43,6 @@ async function dynamicImportAbsolutePath(absolutePath, options = {}) {
 		},
 		options,
 	);
-
-	// Short circuit for JSON files (that are optional and can be empty)
-	if (absolutePath.endsWith(".json") || type === "json") {
-		try {
-			// https://v8.dev/features/import-assertions#dynamic-import() is still experimental in Node 20
-			let rawInput = loadContents(absolutePath);
-			if (!rawInput) {
-				// should not error when file exists but is _empty_
-				return;
-			}
-			return JSON.parse(rawInput);
-		} catch (e) {
-			return Promise.reject(
-				new ImportError(getImportErrorMessage(absolutePath, "fs.readFile(json)"), e),
-			);
-		}
-	}
-
-	// Removed a `require` short circuit from this piece originally added
-	// in https://github.com/11ty/eleventy/pull/3493 Was a bit faster but
-	// error messaging was worse for require(esm)
 
 	// Workaround for Node issue https://github.com/nodejs/node/issues/61385
 	// Remove this when fixed upstream!
@@ -210,7 +153,6 @@ async function dynamicImportRaw(localPath, type) {
 }
 
 export {
-	loadContents as LoadContent,
 	dynamicImport as DynamicImport,
 	dynamicImportRaw as DynamicImportRaw,
 };

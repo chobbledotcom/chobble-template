@@ -1,7 +1,5 @@
 import { isPlainObject } from "@11ty/eleventy-utils";
 
-import { ResolveConfigurationData } from "./Data/ResolveConfigurationData.js";
-
 class TemplateBehavior {
 	#isRenderOptional;
 
@@ -55,10 +53,9 @@ class TemplateBehavior {
 			}
 		}
 
-		let computedData = ResolveConfigurationData.getValue(data, this.config.keys.computed);
-		let permalink = ResolveConfigurationData.getValue(computedData, this.config.keys.permalink);
+		const permalink = data.eleventyComputed?.[this.config.keys.permalink];
 
-		if (computedData && isPlainObject(permalink)) {
+		if (isPlainObject(permalink)) {
 			for (let key of Object.keys(permalink)) {
 				keys.add(key);
 			}

@@ -95,7 +95,7 @@ class TemplateLayout extends TemplateContent {
 	}
 
 	async getTemplateLayoutMapEntry() {
-		let { data: frontMatterData } = await this.getFrontMatterData();
+		const { data: frontMatterData } = await this.read();
 		return {
 			// Used by `TemplateLayout.getTemplate()`
 			key: this.dataKeyLayoutPath,

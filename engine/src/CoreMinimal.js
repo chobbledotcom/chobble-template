@@ -445,12 +445,7 @@ export class CoreMinimal {
 		this.extensionMap = new ExtensionMap(this.eleventyConfig);
 		await this.config.events.emit("buildawesome.extensionmap", this.extensionMap);
 
-		this.templateData = new TemplateData(this.eleventyConfig);
-		this.templateData.setProjectUsingEsm(this.isEsm);
-		this.templateData.extensionMap = this.extensionMap;
-		if (this.env) {
-			this.templateData.environmentVariables = this.env;
-		}
+		this.templateData = new TemplateData(this.eleventyConfig, this.fileSystemSearch, this.env);
 
 		// Note these directories are all project root relative
 		this.config.events.emit("buildawesome.directories", this.directories.getUserspaceInstance());
@@ -484,7 +479,7 @@ Verbose Output: ${this.verboseMode}`;
 		this.#needsInit = false;
 	}
 
-	// These are all set as initial global data under eleventy.env.* (see TemplateData->environmentVariables)
+	// Exposed to templates as eleventy.env.
 	getEnvironmentVariableValues() {
 		let values = {
 			source: this.source,

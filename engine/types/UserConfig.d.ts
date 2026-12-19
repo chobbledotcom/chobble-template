@@ -13,7 +13,6 @@ export default class UserConfig {
     additionalWatchTargets: any[];
     watchTargetsConfigReset: Set<any>;
     fileCompilers: Map<string, FileCompiler>;
-    dataExtensions: Map<any, any>;
     ignores: Set<any>;
     events: EventEmitter;
     /** @type {object} */
@@ -58,11 +57,6 @@ export default class UserConfig {
     /** @type {object} */
     libraryAmendments: object;
     serverPassthroughCopyBehavior: any;
-    dataFileSuffixesOverride: any;
-    dataFileDirBaseNameOverride: any;
-    /** @type {object} */
-    frontMatterParsingOptions: object;
-    freezeReservedData: boolean | undefined;
     versionCheck(compatibleRange: any): void;
     on(eventName: any, callback: any): EventEmitter;
     once(eventName: any, callback: any): EventEmitter;
@@ -96,16 +90,11 @@ export default class UserConfig {
     setServerOptions(options?: {}, override?: boolean): void;
     setChokidarConfig(options?: {}): void;
     setWatchThrottleWaitTime(time?: number): void;
-    setFrontMatterParsingOptions(options?: {}): void;
     _setQuietModeOverride(quietMode: any): void;
     setQuietMode(quietMode: any): void;
     addExtension(extension: string, compiler: FileCompiler): void;
-    addDataExtension(extensionList: any, parser: any): void;
     setUseTemplateCache(bypass: any): void;
     setServerPassthroughCopyBehavior(behavior: any): void;
-    setDataFileSuffixes(suffixArray: any): void;
-    setDataFileBaseName(baseName: any): void;
-    setFreezeReservedData(bool: any): void;
     addGlobalData(name: any, data: any): this;
     addTransform(name: any, callback: any): void;
     addLayoutAlias(from: any, to: any): void;
@@ -137,8 +126,6 @@ export default class UserConfig {
         serverOptions: any;
         chokidarConfig: any;
         watchThrottleWaitTime: number | undefined;
-        frontMatterParsingOptions: any;
-        dataExtensions: Map<any, any>;
         fileCompilers: Map<string, FileCompiler>;
         quietMode: boolean | undefined;
         events: EventEmitter;
@@ -146,7 +133,6 @@ export default class UserConfig {
         useTemplateCache: boolean | undefined;
         libraryAmendments: any;
         serverPassthroughCopyBehavior: any;
-        freezeReservedData: boolean | undefined;
         errorReporting: any;
     };
     #private;

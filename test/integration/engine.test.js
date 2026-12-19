@@ -4,9 +4,39 @@ import { ErrorHandler } from "#engine/Errors/ErrorHandler.js";
 import TemplatePermalink from "#engine/TemplatePermalink.js";
 import { useSharedSite } from "#test/test-site-factory.js";
 
-describe("template syntax", () => {
+describe("template rendering", () => {
   const getSite = useSharedSite({
+    dataFiles: [
+      { filename: "theme.json", data: { color: "blue", size: "large" } },
+    ],
     files: [
+      {
+        path: "_data/theme.js",
+        content: 'export default async () => ({ color: "green" });',
+      },
+      {
+        path: "docs/docs.11tydata.js",
+        content: 'export default { trail: ["docs"], label: "Docs" };',
+      },
+      {
+        path: "docs/api/api.11tydata.js",
+        content: 'export default { trail: ["api"], label: "API" };',
+      },
+      {
+        path: "docs/api/api.liquid",
+        frontmatter: { layout: false },
+        content: '{{ trail | join: "/" }}: {{ label }}',
+      },
+      {
+        path: "docs/api/item.11tydata.js",
+        content: 'export default { trail: ["item"], label: "Item" };',
+      },
+      {
+        path: "docs/api/item.liquid",
+        frontmatter: { layout: false, label: "Detail" },
+        content:
+          '{{ trail | join: "/" }}: {{ label }} ({{ theme.color }}, {{ theme.size }})',
+      },
       {
         path: "example.md",
         frontmatter: {
@@ -17,6 +47,18 @@ describe("template syntax", () => {
         content: '# {{ name }}\n\n{{ snippet | renderContent: "md" }}',
       },
     ],
+  });
+
+  test("inherits parent data and applies a same-name directory file once", () => {
+    expect(getSite().getOutput("docs/api/index.html").trim()).toBe(
+      "docs/api: API",
+    );
+  });
+
+  test("merges JS over JSON and front matter over the page sidecar", () => {
+    expect(getSite().getOutput("docs/api/item/index.html").trim()).toBe(
+      "docs/api/item: Detail (green, large)",
+    );
   });
 
   test("evaluates Liquid before rendering a Markdown file", async () => {

@@ -2,12 +2,10 @@ import { isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
 
 import TemplateCollection from "./TemplateCollection.js";
 import ErrorUtil from "./Errors/ErrorUtil.js";
-import BaseError from "./Errors/BaseError.js";
 import UsingCircularTemplateContentReferenceError from "./Errors/UsingCircularTemplateContentReferenceError.js";
 import DuplicatePermalinkOutputError from "./Errors/DuplicatePermalinkOutputError.js";
 import TemplateData from "./Data/TemplateData.js";
 import GlobalDependencyMap from "./GlobalDependencyMap.js";
-import { ResolveConfigurationData } from "./Data/ResolveConfigurationData.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 
 const debug = createDebug("TemplateMap");
@@ -105,15 +103,7 @@ class TemplateMap {
 	}
 
 	#addEntryToGlobalDependencyGraph(entry) {
-		let consumes = [];
-		consumes.push(this.getPaginationTagTarget(entry));
-
-		let importData = ResolveConfigurationData.getValue(entry.data, this.config.keys.import);
-		if (Array.isArray(importData?.collections)) {
-			for (let tag of importData.collections) {
-				consumes.push(tag);
-			}
-		}
+		const consumes = [this.getPaginationTagTarget(entry)];
 
 		// Important: consumers must come before publishers
 
@@ -195,10 +185,7 @@ class TemplateMap {
 				}
 
 				if (counter === 0 || map.data.pagination?.addAllPagesToCollections) {
-					if (
-						ResolveConfigurationData.getValue(map.data, "buildawesomeExcludeFromCollections") !==
-						true
-					) {
+					if (map.data.eleventyExcludeFromCollections !== true) {
 						// is in *some* collections
 						this.collection.add(page);
 					}
@@ -265,7 +252,6 @@ class TemplateMap {
 			};
 		});
 
-		await this.runDataSchemas(orderedMap);
 		await this.populateContentDataInMap(orderedMap);
 
 		this.populateCollectionsWithContent();
@@ -310,35 +296,6 @@ class TemplateMap {
 
 	#removeTagsFromTemplateOrder(maps) {
 		return maps.filter((dep) => !GlobalDependencyMap.isCollection(dep));
-	}
-
-	async runDataSchemas(orderedMap) {
-		for (let map of orderedMap) {
-			if (!map._pages) {
-				continue;
-			}
-
-			for (let pageEntry of map._pages) {
-				// Data Schema callback #879
-				let dataSchemaCallback = ResolveConfigurationData.getValue(
-					pageEntry.data,
-					this.config.keys.dataSchema,
-				);
-				if (dataSchemaCallback !== undefined && typeof dataSchemaCallback === "function") {
-					try {
-						await dataSchemaCallback(pageEntry.data);
-					} catch (e) {
-						let dataSchemaLocation = ResolveConfigurationData.getEligibleLocations(
-							this.config.keys.dataSchema,
-						);
-						throw new BaseError(
-							`Error in the data schema for: ${map.inputPath} (via \`${dataSchemaLocation.join("` or `")}\`)`,
-							e,
-						);
-					}
-				}
-			}
-		}
 	}
 
 	async populateContentDataInMap(orderedMap) {
@@ -475,11 +432,7 @@ class TemplateMap {
 		let promises = [];
 		for (let entry of this.map) {
 			for (let pageEntry of entry._pages) {
-				let computedData = ResolveConfigurationData.getValue(
-					pageEntry.data,
-					this.config.keys.computed,
-				);
-				if (computedData !== undefined) {
+				if (pageEntry.data.eleventyComputed !== undefined) {
 					promises.push(pageEntry.template.resolveRemainingComputedData(pageEntry.data));
 				}
 			}

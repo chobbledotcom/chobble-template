@@ -15,8 +15,6 @@ export class CoreFs extends CoreMinimal {
 	async init(options = {}) {
 		await super.init(options);
 
-		this.templateData.setFileSystemSearch(this.fileSystemSearch);
-
 		this.passthroughManager = new TemplatePassthroughManager(this.eleventyConfig);
 		this.passthroughManager.setRunMode(this.runMode);
 		this.passthroughManager.setDryRun(this.isDryRun);
@@ -28,8 +26,6 @@ export class CoreFs extends CoreMinimal {
 		this.eleventyFiles.setFileSystemSearch(this.fileSystemSearch);
 		this.eleventyFiles.setRunMode(this.runMode);
 		this.eleventyFiles.extensionMap = this.extensionMap;
-		// This needs to be set before init or it’ll construct a new one
-		this.eleventyFiles.templateData = this.templateData;
 		this.eleventyFiles.init();
 
 		this.writer.setPassthroughManager(this.passthroughManager);

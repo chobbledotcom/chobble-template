@@ -111,9 +111,6 @@ export default class UserConfig {
 		this.chokidarConfig = {};
 		this.watchThrottleWaitTime = 100; //ms
 
-		// using Map to preserve insertion order
-		this.dataExtensions = new Map();
-
 		this.quietMode = false;
 
 		this.plugins = [];
@@ -123,16 +120,6 @@ export default class UserConfig {
 		/** @type {object} */
 		this.libraryAmendments = {};
 		this.serverPassthroughCopyBehavior = "copy"; // or "passthrough"
-
-		// Defaults in `defaultConfig.js`
-		this.dataFileSuffixesOverride = false;
-		this.dataFileDirBaseNameOverride = false;
-
-		/** @type {object} */
-		// Moved into TemplateContent->getFrontMatterParsingOptions
-		this.frontMatterParsingOptions = {};
-
-		this.freezeReservedData = true;
 
 		/** @type {object} */
 		this.errorReporting = {};
@@ -317,11 +304,6 @@ export default class UserConfig {
 		this.watchThrottleWaitTime = time;
 	}
 
-	// 3.0 change: this does a top level merge instead of reset.
-	setFrontMatterParsingOptions(options = {}) {
-		DeepCopy(this.frontMatterParsingOptions, options);
-	}
-
 	/* Internal method for CLI --quiet */
 	_setQuietModeOverride(quietMode) {
 		this.setQuietMode(quietMode);
@@ -351,30 +333,6 @@ export default class UserConfig {
 		this.fileCompilers.set(extension, compiler);
 	}
 
-	addDataExtension(extensionList, parser) {
-		let options = {};
-		// second argument is an object with a `parser` callback
-		if (typeof parser !== "function") {
-			if (!("parser" in parser)) {
-				throw new Error(
-					"Expected `parser` property in second argument object to `eleventyConfig.addDataExtension`",
-				);
-			}
-
-			options = parser;
-			parser = options.parser;
-		}
-
-		let extensions = extensionList.split(",").map((s) => s.trim());
-		for (let extension of extensions) {
-			this.dataExtensions.set(extension, {
-				extension,
-				parser,
-				options,
-			});
-		}
-	}
-
 	setUseTemplateCache(bypass) {
 		this.useTemplateCache = !!bypass;
 	}
@@ -383,19 +341,6 @@ export default class UserConfig {
 	// but opt-out via "copy" is suggested
 	setServerPassthroughCopyBehavior(behavior) {
 		this.serverPassthroughCopyBehavior = behavior;
-	}
-
-	setDataFileSuffixes(suffixArray) {
-		this.dataFileSuffixesOverride = suffixArray;
-	}
-
-	setDataFileBaseName(baseName) {
-		this.dataFileDirBaseNameOverride = baseName;
-	}
-
-	// Some data keywords in Eleventy are reserved, throw an error if an application tries to set these.
-	setFreezeReservedData(bool) {
-		this.freezeReservedData = !!bool;
 	}
 
 	addGlobalData(name, data) {
@@ -477,7 +422,7 @@ export default class UserConfig {
 	}
 
 	getMergingConfigObject() {
-		let obj = {
+		return {
 			transforms: this.transforms,
 			globalData: this.globalData,
 			layoutAliases: this.layoutAliases,
@@ -501,8 +446,6 @@ export default class UserConfig {
 			serverOptions: this.serverOptions,
 			chokidarConfig: this.chokidarConfig,
 			watchThrottleWaitTime: this.watchThrottleWaitTime,
-			frontMatterParsingOptions: this.frontMatterParsingOptions,
-			dataExtensions: this.dataExtensions,
 			fileCompilers: this.fileCompilers,
 			quietMode: this.quietMode,
 			events: this.events,
@@ -510,19 +453,7 @@ export default class UserConfig {
 			useTemplateCache: this.useTemplateCache,
 			libraryAmendments: this.libraryAmendments,
 			serverPassthroughCopyBehavior: this.serverPassthroughCopyBehavior,
-			freezeReservedData: this.freezeReservedData,
 			errorReporting: this.errorReporting,
 		};
-
-		if (Array.isArray(this.dataFileSuffixesOverride)) {
-			// no upstream merging of this array, so we add the override: prefix
-			obj["override:dataFileSuffixes"] = this.dataFileSuffixesOverride;
-		}
-
-		if (this.dataFileDirBaseNameOverride) {
-			obj.dataFileDirBaseNameOverride = this.dataFileDirBaseNameOverride;
-		}
-
-		return obj;
 	}
 }

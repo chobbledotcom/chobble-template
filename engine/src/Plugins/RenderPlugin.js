@@ -27,7 +27,6 @@ export default function RenderPlugin(config) {
 		}
 		data.page = this.page;
 		data.eleventy = this.eleventy;
-		data.buildawesome = this.buildawesome;
 		return render(data);
 	});
 }

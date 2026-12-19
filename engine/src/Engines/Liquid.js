@@ -144,7 +144,6 @@ export default class Liquid {
 				{
 					page: data?.page,
 					eleventy: data?.eleventy,
-					buildawesome: data?.buildawesome,
 					collections: data?.collections,
 				},
 				liquidOptions?.globals,
