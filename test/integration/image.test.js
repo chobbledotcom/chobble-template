@@ -1,8 +1,8 @@
-import { writeFileSync } from "node:fs";
+import { statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import image, { generateHTML } from "@chobble/image";
 import { describe, expect, test } from "vitest";
-import { getSharp } from "#media/image-crop.js";
+import { getCropImageOptions, getSharp } from "#media/image-crop.js";
 import { withTempDirAsync } from "#test/test-utils.js";
 
 // Adapted from 11ty/image's test.js and test-markup.js (image/LICENSE).
@@ -70,6 +70,32 @@ describe("Chobble Image", () => {
         width: 64,
         height: 32,
       });
+    }));
+
+  test.each([
+    "1/1",
+    "16/9",
+  ])("keeps %s crop dimensions in HTML on a disk cache hit", (ratio) =>
+    withRaster(async (src, outputDir, sharp) => {
+      const options = {
+        outputDir,
+        widths: [48],
+        formats: ["webp", "jpeg"],
+        ...getCropImageOptions(ratio),
+      };
+      // Seed the disk without populating the in-memory result cache.
+      const cold = await image(src, { ...options, useCache: false });
+      const { outputPath } = cold.jpeg[0];
+      const { width, height } = await sharp(outputPath).metadata();
+      utimesSync(outputPath, 1, 1);
+
+      const warm = await image(src, options);
+
+      expect(statSync(outputPath).mtimeMs).toBe(1000);
+      expect(warm.webp[0]).toMatchObject({ width, height });
+      expect(generateHTML(warm, { alt: "" })).toContain(
+        `width="${width}" height="${height}"`,
+      );
     }));
 
   test("reuses a queued job after processing and separates widths (#312)", () =>

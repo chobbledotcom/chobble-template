@@ -475,13 +475,7 @@ export default class Image {
 
     for(let outputFormat in fullStats) {
       for(let stat of fullStats[outputFormat]) {
-        if(this.isOutputCached(stat.outputPath, input)) {
-          stat.size = fs.statSync(stat.outputPath).size;
-          outputFilePromises.push(Promise.resolve(stat));
-          continue;
-        }
-
-        let sharpInstance = sharpInputImage.clone();
+        let sharpInstance;
         let transform = this.options.transform;
         let isTransformResize = false;
 
@@ -493,6 +487,7 @@ export default class Image {
           // Only expose the stable, target-resize fields. Other `stat` entries
           // (url, srcset, filename, outputPath) are computed from the pre-transform
           // width and would be stale here — `getStat()` is re-run after the transform.
+          sharpInstance = sharpInputImage.clone();
           await transform(sharpInstance, {
             width: stat.width,
             height: stat.height,
@@ -509,6 +504,15 @@ export default class Image {
           }
         }
 
+        // A crop can change the dimensions and filename. Resolve both before
+        // looking up the output, even when no pixels need to be written.
+        if(this.isOutputCached(stat.outputPath, input)) {
+          stat.size = fs.statSync(stat.outputPath).size;
+          outputFilePromises.push(Promise.resolve(stat));
+          continue;
+        }
+
+        sharpInstance ??= sharpInputImage.clone();
         // https://github.com/11ty/image/issues/244
         sharpInstance.keepIccProfile();
 
