@@ -92,8 +92,5 @@ export default async function (eleventyConfig) {
       data: "_data",
     },
     pathPrefix: PATH_PREFIX,
-    templateFormats: ["liquid", "md", "html"],
-    htmlTemplateEngine: "liquid",
-    markdownTemplateEngine: "liquid",
   };
 }

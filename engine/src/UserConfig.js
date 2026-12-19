@@ -4,6 +4,7 @@ import { createDebug } from "./Util/DebugLogUtil.js";
 import EventEmitter from "./Util/AsyncEventEmitter.js";
 import Compatibility from "./Util/Compatibility.js";
 import BaseError from "./Errors/BaseError.js";
+import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
 import BenchmarkManager from "./Benchmark/BenchmarkManager.js";
 import { augmentFunction } from "./Engines/Util/ContextAugmenter.js";
 
@@ -65,7 +66,6 @@ export default class UserConfig {
 		};
 
 		this.collections = {};
-		this.templateFormatsAdded = [];
 
 		/** @type {object} */
 		this.liquid = {
@@ -99,10 +99,7 @@ export default class UserConfig {
 		this.ignores = new Set(defaultIgnores);
 		this.watchIgnores = new Set(defaultIgnores);
 
-		this.extensionMap = new Set();
-		this.extensionMapClasses = {};
-		/** @type {object} */
-		this.extensionConflictMap = {};
+		this.fileCompilers = new Map();
 		this.watchJavaScriptDependencies = true;
 		this.additionalWatchTargets = [];
 		this.watchTargetsConfigReset = new Set();
@@ -270,10 +267,6 @@ export default class UserConfig {
 		return this;
 	}
 
-	addTemplateFormats(templateFormats) {
-		this.templateFormatsAdded.push(templateFormats);
-	}
-
 	amendLibrary(engineName, callback) {
 		let name = engineName.toLowerCase();
 		if (!this.libraryAmendments[name]) {
@@ -348,52 +341,14 @@ export default class UserConfig {
 		this.quietMode = !!quietMode;
 	}
 
-	addEngine(fileExtension, classInstance) {
-		if (Object.getPrototypeOf(classInstance).name !== "TemplateEngine") {
-			throw new Error(
-				`Instance of TemplateEngine expected. Received: ${Object.getPrototypeOf(classInstance).name} If you’re trying to create a custom template engine, please use the eleventyConfig.addExtension API.`,
-			);
+	addExtension(extension, compiler) {
+		if (typeof extension !== "string" || !/^[a-z0-9]+$/.test(extension) || typeof compiler?.compile !== "function") {
+			throw new UserConfigError("addExtension expects a file extension and a compiler.");
 		}
-
-		// TODO check for conflicts
-		this.extensionMapClasses[fileExtension] = classInstance;
-	}
-
-	addExtension(fileExtension, options = {}) {
-		let extensions;
-
-		// Array support 2.0.0-canary.19+
-		if (Array.isArray(fileExtension)) {
-			extensions = fileExtension;
-		} else {
-			// Comma separated support 4.0.0-alpha.7+
-			extensions = (fileExtension || "").split(",");
+		if (BUILTIN_EXTENSIONS.includes(extension) || this.fileCompilers.has(extension)) {
+			throw new UserConfigError(`Duplicate template extension: ${extension}`);
 		}
-
-		for (let extension of extensions) {
-			if (this.extensionConflictMap[extension]) {
-				throw new Error(
-					`An attempt was made to override the "${extension}" template syntax twice (via the \`addExtension\` configuration API). A maximum of one override is currently supported.`,
-				);
-			}
-			this.extensionConflictMap[extension] = true;
-
-			/** @type {object} */
-			let extensionOptions = Object.assign(
-				{
-					// Might be overridden for aliasing in options.key
-					key: extension,
-					extension: extension,
-				},
-				options,
-			);
-
-			if (extensionOptions.key !== extensionOptions.extension) {
-				extensionOptions.aliasKey = extensionOptions.extension;
-			}
-
-			this.extensionMap.add(extensionOptions);
-		}
+		this.fileCompilers.set(extension, compiler);
 	}
 
 	addDataExtension(extensionList, parser) {
@@ -548,8 +503,7 @@ export default class UserConfig {
 			watchThrottleWaitTime: this.watchThrottleWaitTime,
 			frontMatterParsingOptions: this.frontMatterParsingOptions,
 			dataExtensions: this.dataExtensions,
-			extensionMap: this.extensionMap,
-			extensionMapClasses: this.extensionMapClasses,
+			fileCompilers: this.fileCompilers,
 			quietMode: this.quietMode,
 			events: this.events,
 			benchmarkManager: this.benchmarkManager,

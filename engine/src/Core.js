@@ -407,10 +407,6 @@ export default class Core extends CoreFs {
 		// Lazy resolve isEsm only for --watch
 		this.watchTargets.setProjectUsingEsm(this.isEsm);
 
-		// Template files .11ty.js
-		let templateFiles = await this.eleventyFiles.getWatchPathCache();
-		await this.watchTargets.addDependencies(templateFiles);
-
 		// TODO use DirContains
 		let dataDir = TemplatePath.stripLeadingDotSlash(this.templateData.getDataDir());
 		function filterOutGlobalDataFiles(path) {
@@ -456,8 +452,6 @@ export default class Core extends CoreFs {
 		this.watcherBench.setMinimumThresholdMs(500);
 		this.watcherBench.reset();
 
-		// Note that watching indirectly depends on this for fetching dependencies from JS files
-		// See: TemplateWriter:pathCache and WatchTargets
 		await this.write();
 
 		let initWatchBench = this.watcherBench.get("Start up --watch");

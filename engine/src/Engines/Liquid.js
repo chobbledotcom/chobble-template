@@ -1,31 +1,29 @@
 import { Tokenizer, TokenKind, evalToken, Liquid as LiquidJs } from "liquidjs";
 import { TemplatePath } from "@11ty/eleventy-utils";
 
-import TemplateEngine from "./TemplateEngine.js";
 import { augmentObject } from "./Util/ContextAugmenter.js";
 
-export default class Liquid extends TemplateEngine {
-	constructor(name, eleventyConfig) {
-		super(name, eleventyConfig);
-		this.liquidOptions = this.config.liquidOptions;
+export default class Liquid {
+	constructor(templateConfig) {
+		const config = templateConfig.getConfig();
+		const { includes, input } = templateConfig.directories;
+		this.liquidOptions = config.liquidOptions;
 		this.liquidLib = new LiquidJs({
-			root: [this.dirs.includes, this.dirs.input],
+			root: [includes, input],
 			extname: ".liquid",
 			strictFilters: true,
 			jsTruthy: true,
 			...this.liquidOptions,
 		});
-		this.setEngineLib(this.liquidLib);
-		for (const [name, filter] of Object.entries(this.config.liquidFilters)) {
+		for (const amend of config.libraryAmendments.liquid || []) {
+			amend(this.liquidLib);
+		}
+		for (const [name, filter] of Object.entries(config.liquidFilters)) {
 			this.liquidLib.registerFilter(name, Liquid.wrapFilter(filter));
 		}
-		for (const [name, shortcode] of Object.entries(this.config.liquidShortcodes)) {
+		for (const [name, shortcode] of Object.entries(config.liquidShortcodes)) {
 			this.liquidLib.registerTag(name, Liquid.shortcode(shortcode));
 		}
-	}
-
-	get cacheable() {
-		return true;
 	}
 
 	static wrapFilter(fn) {
@@ -115,14 +113,6 @@ export default class Liquid extends TemplateEngine {
 				return token.content.split("|").map((entry) => entry.trim())[0];
 			});
 		return symbols;
-	}
-
-	// Don’t return a boolean if permalink is a function (see TemplateContent->renderPermalink)
-	/** @returns {boolean|undefined} */
-	permalinkNeedsCompilation(str) {
-		if (typeof str === "string") {
-			return this.needsCompilation(str);
-		}
 	}
 
 	needsCompilation(str) {

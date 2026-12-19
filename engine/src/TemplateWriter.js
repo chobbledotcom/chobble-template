@@ -128,14 +128,7 @@ class TemplateWriter {
 		for (let path of paths) {
 			let { template: tmpl } = this.createTemplate(path);
 
-			// Note: removed a fix here to fetch missing templateRender instances
-			// that was tested as no longer needed (Issue #3170)
-			// Related: #3870, improved configuration reset
-
 			templates.push(tmpl);
-
-			// required for tmpl.isFileRelevantToThisTemplate below
-			await tmpl.asyncTemplateInitialization();
 
 			// This must happen before data is generated for the incremental file only
 			if (
@@ -160,7 +153,6 @@ class TemplateWriter {
 		await Promise.all(promises);
 
 		// Delete incremental file from the dependency graph so we get fresh entries!
-		// This _must_ happen before any additions, the other ones are in Custom.js and GlobalDependencyMap.js (from the eleventy.layouts Event)
 		for (let p of this.#incrementalFiles) {
 			this.config.uses.resetNode(p);
 		}

@@ -7,7 +7,6 @@ import TemplateWriter from "./TemplateWriter.js";
 import ExtensionMap from "./ExtensionMap.js";
 import { ErrorHandler } from "./Errors/ErrorHandler.js";
 import TemplateConfig from "./TemplateConfig.js";
-import TemplateEngineManager from "./Engines/TemplateEngineManager.js";
 
 /* Utils */
 import { createDebug } from "./Util/DebugLogUtil.js";
@@ -20,7 +19,6 @@ import {
 	importJsonSync,
 	getWorkingProjectPackageJsonPath,
 } from "./Util/ImportJsonSync.js";
-import ProjectTemplateFormats from "./Util/ProjectTemplateFormats.js";
 import { setEnvValue } from "./Util/EnvironmentVars.cjs";
 
 const pkg = getCorePackageJson();
@@ -34,8 +32,6 @@ export class CoreMinimal {
 	#projectPackageJson;
 	/** @type {string} */
 	#projectPackageJsonPath;
-	/** @type {ProjectTemplateFormats|undefined} */
-	#templateFormats;
 	/** @type {ConsoleLogger|undefined} */
 	#logger;
 	/** @type {ProjectDirectories|undefined} */
@@ -248,7 +244,6 @@ export class CoreMinimal {
 		this.eleventyConfig.setProjectUsingEsm(this.isEsm);
 		this.eleventyConfig.setLogger(this.logger);
 		this.eleventyConfig.setDirectories(this.directories);
-		this.eleventyConfig.setTemplateFormats(this.templateFormats);
 
 		if (this.pathPrefix || this.pathPrefix === "") {
 			this.eleventyConfig.setPathPrefix(this.pathPrefix);
@@ -408,7 +403,6 @@ export class CoreMinimal {
 		debug("Restarting.");
 		this.start = this.getNewTimestamp();
 
-		this.extensionMap.reset();
 		this.bench.reset();
 	}
 
@@ -448,11 +442,7 @@ export class CoreMinimal {
 			await this.config.events.emit("buildawesome.env", this.env);
 		}
 
-		let formats = this.templateFormats.getTemplateFormats();
-		let engineManager = new TemplateEngineManager(this.eleventyConfig);
 		this.extensionMap = new ExtensionMap(this.eleventyConfig);
-		this.extensionMap.setFormats(formats);
-		this.extensionMap.engineManager = engineManager;
 		await this.config.events.emit("buildawesome.extensionmap", this.extensionMap);
 
 		this.templateData = new TemplateData(this.eleventyConfig);
@@ -485,7 +475,7 @@ export class CoreMinimal {
   Includes: ${this.directories.includes}
   Layouts: ${this.directories.layouts || false}
   Output: ${this.directories.output}
-Template Formats: ${formats.join(",")}
+Template Formats: ${this.extensionMap.extensions.join(",")}
 Verbose Output: ${this.verboseMode}`;
 		debug(debugStr);
 
@@ -600,25 +590,6 @@ Verbose Output: ${this.verboseMode}`;
 
 		// Set verbose mode in config file
 		this.eleventyConfig.verbose = isVerbose;
-	}
-
-	get templateFormats() {
-		if (!this.#templateFormats) {
-			let tf = new ProjectTemplateFormats();
-			this.#templateFormats = tf;
-		}
-
-		return this.#templateFormats;
-	}
-
-	/**
-	 * Updates the template formats.
-	 *
-	 * @method
-	 * @param {string} formats - The new template formats.
-	 */
-	setFormats(formats) {
-		this.templateFormats.setViaCommandLine(formats);
 	}
 
 	/**
@@ -784,7 +755,6 @@ Verbose Output: ${this.verboseMode}`;
 			// always reset after first build
 			this.setIgnoreInitial(false);
 			this.writer.resetIncremental();
-			this.config.events.emit("buildawesome#previousqueue", incrementalFiles);
 
 			eventsArg.uses = this.eleventyConfig.usesGraph.map;
 			await this.config.events.emit("buildawesome.after", eventsArg);

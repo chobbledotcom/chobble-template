@@ -1,14 +1,18 @@
+interface FileCompiler {
+    outputFileExtension: string;
+    useLayouts: boolean;
+    compile(source: string, path: string): (data: unknown) => Promise<string> | undefined;
+}
+
 /**
  * Eleventy’s user-land Configuration API
  * @module 11ty/eleventy/UserConfig
  */
 export default class UserConfig {
     plugins: Array<(config: UserConfig) => unknown>;
-    templateFormatsAdded: any[];
     additionalWatchTargets: any[];
     watchTargetsConfigReset: Set<any>;
-    extensionMap: Set<any>;
-    extensionMapClasses: {};
+    fileCompilers: Map<string, FileCompiler>;
     dataExtensions: Map<any, any>;
     ignores: Set<any>;
     events: EventEmitter;
@@ -41,8 +45,6 @@ export default class UserConfig {
     dynamicPermalinks: boolean | undefined;
     useGitIgnore: boolean | undefined;
     watchIgnores: Set<any> | undefined;
-    /** @type {object} */
-    extensionConflictMap: object;
     watchJavaScriptDependencies: boolean | undefined;
     /** @type {object} */
     serverOptions: object;
@@ -85,7 +87,6 @@ export default class UserConfig {
      * @returns {any} a reference to the `EleventyConfig` object.
      */
     addPassthroughCopy(fileOrDir: string | object, copyOptions?: object): any;
-    addTemplateFormats(templateFormats: any): void;
     amendLibrary(engineName: any, callback: any): void;
     setLiquidOptions(options: any): void;
     setDynamicPermalinks(enabled: any): void;
@@ -98,8 +99,7 @@ export default class UserConfig {
     setFrontMatterParsingOptions(options?: {}): void;
     _setQuietModeOverride(quietMode: any): void;
     setQuietMode(quietMode: any): void;
-    addEngine(fileExtension: any, classInstance: any): void;
-    addExtension(fileExtension: any, options?: {}): void;
+    addExtension(extension: string, compiler: FileCompiler): void;
     addDataExtension(extensionList: any, parser: any): void;
     setUseTemplateCache(bypass: any): void;
     setServerPassthroughCopyBehavior(behavior: any): void;
@@ -139,8 +139,7 @@ export default class UserConfig {
         watchThrottleWaitTime: number | undefined;
         frontMatterParsingOptions: any;
         dataExtensions: Map<any, any>;
-        extensionMap: Set<any>;
-        extensionMapClasses: {};
+        fileCompilers: Map<string, FileCompiler>;
         quietMode: boolean | undefined;
         events: EventEmitter;
         benchmarkManager: BenchmarkManager | undefined;

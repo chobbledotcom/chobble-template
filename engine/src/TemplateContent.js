@@ -20,10 +20,8 @@ class TemplateContentCompileError extends BaseError {}
 class TemplateContentRenderError extends BaseError {}
 
 class TemplateContent {
-	#initialized = false;
 	#config;
 	#templateRender;
-	#renderPreprocessorEngine;
 	#extensionMap;
 	#configOptions;
 	#frontMatterOptions;
@@ -34,23 +32,6 @@ class TemplateContent {
 		}
 		this.eleventyConfig = templateConfig;
 		this.inputPath = inputPath;
-	}
-
-	async asyncTemplateInitialization() {
-		if (!this.hasTemplateRender()) {
-			await this.getTemplateRender();
-		}
-
-		if (this.#initialized) {
-			return;
-		}
-		this.#initialized = true;
-
-		let preprocessorEngineName = this.templateRender.getPreprocessorEngineName();
-		if (preprocessorEngineName && this.templateRender.engine.getName() !== preprocessorEngineName) {
-			let engine = await this.templateRender.getEngineByName(preprocessorEngineName);
-			this.#renderPreprocessorEngine = engine;
-		}
 	}
 
 	resetCachedTemplate({ eleventyConfig }) {
@@ -111,6 +92,7 @@ class TemplateContent {
 
 	set extensionMap(map) {
 		this.#extensionMap = map;
+		this.#templateRender = undefined;
 	}
 
 	set eleventyConfig(config) {
@@ -142,33 +124,8 @@ class TemplateContent {
 		return this.config.benchmarkManager.get("Aggregate");
 	}
 
-	get engine() {
-		return this.templateRender.engine;
-	}
-
 	get templateRender() {
-		if (!this.hasTemplateRender()) {
-			throw new Error(`\`templateRender\` has not yet initialized on ${this.inputPath}`);
-		}
-
-		return this.#templateRender;
-	}
-
-	hasTemplateRender() {
-		return !!this.#templateRender;
-	}
-
-	async getTemplateRender() {
-		if (!this.#templateRender) {
-			this.#templateRender = new TemplateRender(this.inputPath, this.eleventyConfig);
-			this.#templateRender.extensionMap = this.extensionMap;
-
-			return this.#templateRender.init().then(() => {
-				return this.#templateRender;
-			});
-		}
-
-		return this.#templateRender;
+		return (this.#templateRender ??= new TemplateRender(this.inputPath, this.extensionMap));
 	}
 
 	// For monkey patchers
@@ -232,14 +189,6 @@ class TemplateContent {
 		let content = await this.inputContent;
 
 		if (content || content === "") {
-			let tr = await this.getTemplateRender();
-			if (tr.engine.useJavaScriptImport()) {
-				return {
-					data: {},
-					content,
-				};
-			}
-
 			let options = this.getFrontMatterParsingOptions();
 			let fm;
 			try {
@@ -324,20 +273,7 @@ class TemplateContent {
 		this.inputContent = content;
 	}
 
-	async getInputContent() {
-		let tr = await this.getTemplateRender();
-
-		if (
-			tr.engine.useJavaScriptImport() &&
-			typeof tr.engine.getInstanceFromInputPath === "function"
-		) {
-			return tr.engine.getInstanceFromInputPath(this.inputPath);
-		}
-
-		if (!tr.engine.needsToReadFileContents()) {
-			return "";
-		}
-
+	getInputContent() {
 		let templateBenchmark = this.bench.get("Template Read");
 		templateBenchmark.before();
 
@@ -348,9 +284,7 @@ class TemplateContent {
 		}
 
 		if (!content && content !== "") {
-			let contentBuffer = readFileSync(this.inputPath);
-
-			content = contentBuffer.toString("utf8");
+			content = readFileSync(this.inputPath, "utf8");
 
 			if (this.config.useTemplateCache) {
 				TemplateContent.cache(this.inputPath, content);
@@ -386,15 +320,8 @@ class TemplateContent {
 
 		TemplateData.cleanupData(frontMatterData, { file: this.inputPath });
 
-		let tr = await this.getTemplateRender();
-		let extraData = await tr.engine.getExtraDataFromFile(this.inputPath);
-
-		TemplateData.cleanupData(extraData, { file: this.inputPath });
-
-		let data = Object.assign(frontMatterData, extraData);
-
 		return {
-			data,
+			data: frontMatterData,
 			excerpt: fm.excerpt,
 		};
 	}
@@ -412,133 +339,56 @@ class TemplateContent {
 		return this.templateRender.getEnginesList(engineOverride);
 	}
 
-	async getEngineOverride() {
-		return this.getFrontMatterData().then((data) => {
-			return data[this.config.keys.engineOverride];
-		});
-	}
-
-	// checks engines
-	isTemplateCacheable() {
-		if (this.#renderPreprocessorEngine) {
-			return this.#renderPreprocessorEngine.cacheable;
-		}
-		return this.engine.cacheable;
-	}
-
-	_getCompileCache(str) {
-		// Caches used to be bifurcated based on engine name, now they’re based on inputPath
-		// TODO does `cacheable` need to help inform whether a cache is used here?
-		let inputPathMap = TemplateContent._compileCache.get(this.inputPath);
-		if (!inputPathMap) {
-			inputPathMap = new Map();
-			TemplateContent._compileCache.set(this.inputPath, inputPathMap);
+	async compile(str, { type, bypassMarkdown = false, engineOverride } = {}) {
+		const renderer = this.templateRender;
+		const syntax = renderer.getEnginesList(engineOverride);
+		let cache;
+		let key;
+		if (this.config.useTemplateCache) {
+			cache = TemplateContent._compileCache.get(this.inputPath);
+			if (!cache) {
+				cache = new Map();
+				TemplateContent._compileCache.set(this.inputPath, cache);
+			}
+			// The same text may be a page body, a permalink or a computed value.
+			key = `${this.eleventyConfig.userConfig._getUniqueId()}:${syntax}:${bypassMarkdown}:${str}`;
+			if (cache.has(key)) {
+				this.bench.get("(count) Template Compile Cache Hit").incrementCount();
+				return cache.get(key);
+			}
+			this.bench.get("(count) Template Compile Cache Miss").incrementCount();
 		}
 
-		let cacheable = this.isTemplateCacheable();
-		let { useCache, key } = this.engine.getCompileCacheKey(str, this.inputPath);
-
-		// We also tie the compile cache key to the UserConfig instance, to alleviate issues with global template cache
-		// Better to move the cache to the Eleventy instance instead, no?
-		// (This specifically failed I18nPluginTest cases with filters being cached across tests and not having access to each plugin’s options)
-		key = this.eleventyConfig.userConfig._getUniqueId() + key;
-
-		return [cacheable, key, inputPathMap, useCache];
-	}
-
-	async compile(str, options = {}) {
-		let { type, bypassMarkdown, engineOverride } = options;
-
-		// Must happen before cacheable fetch below
-		// Likely only necessary for Eleventy Layouts, see TemplateMap->initDependencyMap
-		await this.asyncTemplateInitialization();
-
-		// this.templateRender is guaranteed here
-		let tr = await this.getTemplateRender();
-		if (engineOverride !== undefined) {
-			await tr.setEngineOverride(engineOverride, bypassMarkdown);
-		} else {
-			tr.setUseMarkdown(!bypassMarkdown);
-		}
-		if (bypassMarkdown && !this.engine.needsCompilation(str)) {
-			return function () {
-				return str;
-			};
-		}
-
+		const typeStr = type ? ` ${type}` : "";
+		const templateBenchmark = this.bench.get(`Template Compile${typeStr}`);
+		const inputPathBenchmark = this.bench.get(`> Compile${typeStr} > ${this.inputPath}`);
+		templateBenchmark.before();
+		inputPathBenchmark.before();
 		try {
-			let res;
-			if (this.config.useTemplateCache) {
-				let [cacheable, key, cache, useCache] = this._getCompileCache(str);
-				if (cacheable && key) {
-					if (useCache && cache.has(key)) {
-						this.bench.get("(count) Template Compile Cache Hit").incrementCount();
-						return cache.get(key);
-					}
-
-					this.bench.get("(count) Template Compile Cache Miss").incrementCount();
-
-					// Compile cache is cleared when the resource is modified (below)
-
-					// Compilation is async, so we eagerly cache a Promise that eventually
-					// resolves to the compiled function
-					let withRes = Promise.withResolvers();
-					res = withRes.resolve;
-
-					cache.set(key, withRes.promise);
-				}
-			}
-
-			let typeStr = type ? ` ${type}` : "";
-			let templateBenchmark = this.bench.get(`Template Compile${typeStr}`);
-			let inputPathBenchmark = this.bench.get(`> Compile${typeStr} > ${this.inputPath}`);
-			templateBenchmark.before();
-			inputPathBenchmark.before();
-
-			let fn = await tr.getCompiledTemplate(str);
-			inputPathBenchmark.after();
-			templateBenchmark.after();
-
-			if (this.config.useTemplateCache && res) {
-				res(fn);
-			}
-			return fn;
-		} catch (e) {
-			let [cacheable, key, cache] = this._getCompileCache(str);
-			if (cacheable && key) {
-				cache.delete(key);
-			}
-			debug(`Having trouble compiling template ${this.inputPath}: %O`, str);
+			const result = renderer.compile(str, syntax, bypassMarkdown);
+			cache?.set(key, result);
+			return await result;
+		} catch (error) {
+			cache?.delete(key);
 			throw new TemplateContentCompileError(
 				`Having trouble compiling template ${this.inputPath}`,
-				e,
+				error,
 			);
+		} finally {
+			inputPathBenchmark.after();
+			templateBenchmark.after();
 		}
 	}
 
 	getParseForSymbolsFunction(str) {
-		let engine = this.engine;
-
-		// Don’t use markdown as the engine to parse for symbols
-		// TODO pass in engineOverride here
-		if (this.#renderPreprocessorEngine) {
-			engine = this.#renderPreprocessorEngine;
-		}
-
-		if ("parseForSymbols" in engine) {
-			return () => {
-				if (Array.isArray(str)) {
-					return str
-						.filter((entry) => typeof entry === "string")
-						.map((entry) => engine.parseForSymbols(entry))
-						.flat();
-				}
-				if (typeof str === "string") {
-					return engine.parseForSymbols(str);
-				}
-				return [];
-			};
-		}
+		if (this.templateRender.compiler) return;
+		return () => {
+			const liquid = this.extensionMap.liquid;
+			if (Array.isArray(str)) {
+				return str.flatMap((entry) => typeof entry === "string" ? liquid.parseForSymbols(entry) : []);
+			}
+			return typeof str === "string" ? liquid.parseForSymbols(str) : [];
+		};
 	}
 
 	// used by computed data or for permalink functions
@@ -566,35 +416,12 @@ class TemplateContent {
 	}
 
 	async renderPermalink(permalink, data) {
-		let tr = await this.getTemplateRender();
-		let permalinkCompilation = tr.engine.permalinkNeedsCompilation(permalink);
-
-		// No string compilation:
-		//    ({ compileOptions: { permalink: "raw" }})
-		// These mean `permalink: false`, which is no file system writing:
-		//    ({ compileOptions: { permalink: false }})
-		//    ({ compileOptions: { permalink: () => false }})
-		//    ({ compileOptions: { permalink: () => (() = > false) }})
-		if (permalinkCompilation === false && typeof permalink !== "function") {
-			return permalink;
-		}
-
-		/* Custom `compile` function for permalinks, usage:
-		permalink: function(permalinkString, inputPath) {
-			return async function(data) {
-				return "THIS IS MY RENDERED PERMALINK";
-			}
-		}
-		*/
-		if (permalinkCompilation && typeof permalinkCompilation === "function") {
-			permalink = await this._renderFunction(permalinkCompilation, permalink, this.inputPath);
-		}
-
-		// Raw permalink function (in the app code data cascade)
 		if (typeof permalink === "function") {
 			return this._renderFunction(permalink, data);
 		}
-
+		if (this.templateRender.compiler || typeof permalink !== "string") {
+			return permalink;
+		}
 		return this._render(permalink, data, {
 			type: "Permalink",
 			bypassMarkdown: true,
@@ -628,7 +455,7 @@ class TemplateContent {
 		let { bypassMarkdown, type } = options;
 
 		try {
-			if (bypassMarkdown && !this.engine.needsCompilation(str)) {
+			if (bypassMarkdown && !this.extensionMap.liquid.needsCompilation(str)) {
 				return str;
 			}
 
@@ -667,8 +494,7 @@ class TemplateContent {
 			if (ErrorUtil.isPrematureTemplateContentError(e)) {
 				return Promise.reject(e);
 			} else {
-				let tr = await this.getTemplateRender();
-				let engine = tr.getReadableEnginesList();
+				const engine = this.templateRender.getEnginesList();
 				debug(`Having trouble rendering ${engine} template ${this.inputPath}: %O`, str);
 				return Promise.reject(
 					new TemplateContentRenderError(
@@ -680,63 +506,17 @@ class TemplateContent {
 		}
 	}
 
-	getExtensionEntries() {
-		return this.engine.extensionEntries;
-	}
+	isFileRelevantToThisTemplate(incrementalFile, { isFullTemplate } = {}) {
+		if (!incrementalFile) return true;
+		const { uses } = this.config;
+		if (uses.isFileRelevantTo(this.inputPath, incrementalFile)) return true;
 
-	isFileRelevantToThisTemplate(incrementalFile, metadata = {}) {
-		// always relevant if incremental file not set (build everything)
-		if (!incrementalFile) {
-			return true;
-		}
+		// A partial can change the output of another file compiled by the same compiler.
+		const { compiler, extension } = this.templateRender;
+		if (compiler && incrementalFile.endsWith(`.${extension}`)) return true;
 
-		let hasDependencies = this.engine.hasDependencies(incrementalFile);
-
-		let isRelevant = this.engine.isFileRelevantTo(this.inputPath, incrementalFile);
-
-		debug(
-			"Test dependencies to see if %o is relevant to %o: %o",
-			this.inputPath,
-			incrementalFile,
-			isRelevant,
-		);
-
-		let extensionEntries = this.getExtensionEntries().filter((entry) => !!entry.isIncrementalMatch);
-		if (extensionEntries.length) {
-			for (let entry of extensionEntries) {
-				if (
-					entry.isIncrementalMatch.call(
-						{
-							inputPath: this.inputPath,
-							isFullTemplate: metadata.isFullTemplate,
-							isFileRelevantToInputPath: isRelevant,
-							doesFileHaveDependencies: hasDependencies,
-						},
-						incrementalFile,
-					)
-				) {
-					return true;
-				}
-			}
-
-			return false;
-		} else {
-			// Not great way of building all templates if this is a layout, include, JS dependency.
-			// TODO improve this for default template syntaxes
-
-			// This is the fallback way of determining if something is incremental (no isIncrementalMatch available)
-			// This will be true if the inputPath and incrementalFile are the same
-			if (isRelevant) {
-				return true;
-			}
-
-			// only return true here if dependencies are not known
-			if (!hasDependencies && !metadata.isFullTemplate) {
-				return true;
-			}
-		}
-
-		return false;
+		// Includes and other untracked inputs require a full rebuild.
+		return !isFullTemplate && uses.getDependencies(incrementalFile) === false;
 	}
 }
 

@@ -51,10 +51,6 @@ class Template extends TemplateContent {
 		this.isDryRun = false;
 		this.writeCount = 0;
 
-		this.fileSlug = new TemplateFileSlug(this.inputPath, this.extensionMap, this.eleventyConfig);
-		this.fileSlugStr = this.fileSlug.getSlug();
-		this.filePathStem = this.fileSlug.getFullPathWithoutExtension();
-
 		this.behavior = new TemplateBehavior(this.config);
 	}
 
@@ -157,12 +153,7 @@ class Template extends TemplateContent {
 	}
 
 	templateUsesLayouts(pageData) {
-		if (this.hasTemplateRender()) {
-			return pageData?.[this.config.keys.layout] && this.templateRender.engine.useLayouts();
-		}
-
-		// If `layout` prop is set, default to true when engine is unknown
-		return Boolean(pageData?.[this.config.keys.layout]);
+		return this.templateRender.useLayouts && Boolean(pageData[this.config.keys.layout]);
 	}
 
 	getLayout(layoutKey) {
@@ -240,24 +231,6 @@ class Template extends TemplateContent {
 			debug("Rendering permalink for %o: %s becomes %o", this.inputPath, permalink, permalinkValue);
 		}
 
-		// Override default permalink behavior. Only do this if permalink was _not_ in the data cascade
-		if (!permalink && isDynamicPermalinkEnabled) {
-			let tr = await this.getTemplateRender();
-			let permalinkCompilation = tr.engine.permalinkNeedsCompilation("");
-			if (typeof permalinkCompilation === "function") {
-				let ret = await this._renderFunction(permalinkCompilation, permalinkValue, this.inputPath);
-				if (ret !== undefined) {
-					if (typeof ret === "function") {
-						// function
-						permalinkValue = await this._renderFunction(ret, data);
-					} else {
-						// scalar
-						permalinkValue = ret;
-					}
-				}
-			}
-		}
-
 		if (permalinkValue !== undefined) {
 			let p = new TemplatePermalink(
 				permalinkValue,
@@ -273,7 +246,7 @@ class Template extends TemplateContent {
 			this.getTemplateSubfolder(),
 			this.baseFile,
 			this.extraOutputSubdirectory,
-			this.engine.defaultTemplateFileExtension,
+			this.templateRender.outputFileExtension,
 			isDynamicPermalinkEnabled,
 		);
 	}
@@ -357,8 +330,7 @@ class Template extends TemplateContent {
 		let { data: frontMatterData } = await this.getFrontMatterData();
 
 		let mergedLayoutData = {};
-		let tr = await this.getTemplateRender();
-		if (tr.engine.useLayouts()) {
+		if (this.templateRender.useLayouts) {
 			let layoutKey =
 				frontMatterData[this.config.keys.layout] ||
 				localData[this.config.keys.layout] ||
@@ -408,7 +380,7 @@ class Template extends TemplateContent {
 			inputPath: this.inputPath,
 			fileSlug: this.fileSlugStr,
 			filePathStem: this.filePathStem,
-			outputFileExtension: this.engine.defaultTemplateFileExtension,
+			outputFileExtension: this.templateRender.outputFileExtension,
 			templateSyntax: this.templateRender.getEnginesList(data[this.config.keys.engineOverride]),
 		};
 
@@ -725,8 +697,7 @@ class Template extends TemplateContent {
 
 		if (!this.isDryRun) {
 			if (this.logger.isLoggingEnabled()) {
-				let tr = await this.getTemplateRender();
-				let engineList = tr.getReadableEnginesListDifferingFromFileExtension();
+				let engineList = this.templateRender.getReadableEnginesListDifferingFromFileExtension();
 				let suffix = engineList ? ` (${engineList})` : "";
 				this.logger.log(
 					`${lang.start} ${outputPath} ${chalk.gray(`from ${this.inputPath}${suffix}`)}`,
@@ -745,7 +716,7 @@ class Template extends TemplateContent {
 
 		if (!Buffer.isBuffer(finalContent) && typeof finalContent !== "string") {
 			throw new Error(
-				`The return value from the render function for the ${this.engine.name} template was not a String or Buffer. Received ${finalContent}`,
+				`The return value from the render function for the ${this.templateRender.extension} template was not a String or Buffer. Received ${finalContent}`,
 			);
 		}
 
@@ -775,7 +746,7 @@ class Template extends TemplateContent {
 
 		let content;
 		let layoutKey = pageEntry.data[this.config.keys.layout];
-		if (this.engine.useLayouts() && layoutKey) {
+		if (this.templateRender.useLayouts && layoutKey) {
 			let layout = pageEntry.template.getLayout(layoutKey);
 			content = await layout.renderLayoutPageEntry(pageEntry);
 		} else {

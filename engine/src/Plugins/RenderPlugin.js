@@ -16,16 +16,8 @@ export default function RenderPlugin(config) {
 		templateLang ||= this.page.templateSyntax;
 
 		// An explicit "md" uses the site's amended Markdown engine without Liquid preprocessing.
-		const renderer = new TemplateRender(templateLang, extensionMap.templateConfig);
-		renderer.extensionMap = extensionMap;
-		await renderer.setEngineOverride(templateLang);
-		const render = await renderer.getCompiledTemplate(content);
-		if (render === undefined) {
-			return;
-		}
-		if (typeof render !== "function") {
-			throw new Error(`The \`compile\` function did not return a function. Received ${render}`);
-		}
+		const renderer = new TemplateRender(templateLang, extensionMap);
+		const render = await renderer.compile(content, renderer.getEnginesList(templateLang));
 
 		if (!isPlainObject(data)) {
 			data = { _: data };

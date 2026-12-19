@@ -23,8 +23,7 @@ export class CoreFs extends CoreMinimal {
 		this.passthroughManager.extensionMap = this.extensionMap;
 		this.passthroughManager.setFileSystemSearch(this.fileSystemSearch);
 
-		let formats = this.templateFormats.getTemplateFormats();
-		this.eleventyFiles = new Files(formats, this.eleventyConfig);
+		this.eleventyFiles = new Files(this.eleventyConfig);
 		this.eleventyFiles.setPassthroughManager(this.passthroughManager);
 		this.eleventyFiles.setFileSystemSearch(this.fileSystemSearch);
 		this.eleventyFiles.setRunMode(this.runMode);

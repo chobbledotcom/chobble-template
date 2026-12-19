@@ -11,9 +11,8 @@ const debug = createDebug("Files");
 
 export class Files {
 	#extensionMap;
-	#watcherGlobs;
 
-	constructor(formats, templateConfig) {
+	constructor(templateConfig) {
 		if (!templateConfig) {
 			throw new Error("Internal error: Missing `templateConfig`` argument.");
 		}
@@ -22,7 +21,6 @@ export class Files {
 		this.config = templateConfig.getConfig();
 		this.aggregateBench = this.config.benchmarkManager.get("Aggregate");
 
-		this.formats = formats;
 		this.eleventyIgnoreContent = false;
 	}
 
@@ -70,33 +68,8 @@ export class Files {
 		this.setupGlobs();
 	}
 
-	#getWatcherGlobs() {
-		if (!this.#watcherGlobs) {
-			let globs;
-			// Input is a file
-			if (this.inputFile) {
-				globs = this.templateGlobs;
-			} else {
-				// input is a directory
-				globs = this.extensionMap.getValidGlobs(this.inputDir);
-			}
-			this.#watcherGlobs = globs;
-		}
-
-		return this.#watcherGlobs;
-	}
-
 	get passthroughGlobs() {
-		let paths = new Set();
-		// stuff added in addPassthroughCopy()
-		for (let path of this.passthroughManager.getConfigPathGlobs()) {
-			paths.add(path);
-		}
-		// non-template language extensions
-		for (let path of this.extensionMap.getPassthroughCopyGlobs(this.inputDir)) {
-			paths.add(path);
-		}
-		return Array.from(paths);
+		return this.passthroughManager.getConfigPathGlobs();
 	}
 
 	restart() {
@@ -317,25 +290,6 @@ export class Files {
 		return this.templateGlobs;
 	}
 
-	async getWatchPathCache() {
-		// Issue #1325: make sure passthrough copy files are not included here
-		if (!this.pathCache) {
-			throw new Error("Watching requires `.getFiles()` to be called first in EleventyFiles");
-		}
-
-		let ret = [];
-		// Filter out the passthrough copy paths.
-		for (let path of this.pathCache) {
-			if (
-				this.extensionMap.isFullTemplateFilePath(path) &&
-				(await this.extensionMap.shouldSpiderJavaScriptDependencies(path))
-			) {
-				ret.push(path);
-			}
-		}
-		return ret;
-	}
-
 	_globSearch() {
 		let globs = this.getFileGlobs();
 
@@ -352,9 +306,6 @@ export class Files {
 		let globResults = await this._globSearch();
 		let paths = TemplatePath.addLeadingDotSlashArray(globResults);
 		bench.after();
-
-		// Note 2.0.0-canary.19 removed a `filter` option for custom template syntax here that was unpublished and unused.
-		this.pathCache = paths;
 
 		return paths;
 	}
@@ -386,7 +337,7 @@ export class Files {
 	getGlobWatcherFiles() {
 		let directoryGlobs = this.getIncludesAndDataDirs();
 
-		let globs = this.#getWatcherGlobs();
+		let globs = this.templateGlobs;
 
 		if (checkPassthroughCopyBehavior(this.config, this.runMode)) {
 			return globs.concat(directoryGlobs);

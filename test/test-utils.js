@@ -240,7 +240,6 @@ const createMockEleventyConfig = () => ({
   addTransform: createMapMethod("transforms"),
   addGlobalData: createMapMethod("globalData"),
   on: createMapMethod("eventHandlers"),
-  addTemplateFormats: createArrayMethod("templateFormats"),
   addWatchTarget: createArrayMethod("watchTargets"),
   addPassthroughCopy: createArrayMethod("passthroughCopies"),
   pathPrefix: "/",

@@ -9,7 +9,6 @@ import UserConfig from "./UserConfig.js";
 import GlobalDependencyMap from "./GlobalDependencyMap.js";
 import ExistsCache from "./Util/ExistsCache.js";
 import eventBus from "./EventBus.js";
-import ProjectTemplateFormats from "./Util/ProjectTemplateFormats.js";
 
 const debug = createDebug("TemplateConfig");
 
@@ -42,7 +41,6 @@ class PluginError extends BaseError {}
  * @param {String} projectConfigPath - Path to local project config.
  */
 class TemplateConfig {
-	#templateFormats;
 	#runMode;
 	/** @type {UserConfig} */
 	#userConfig = new UserConfig();
@@ -99,18 +97,6 @@ class TemplateConfig {
 	setDirectories(directories) {
 		this.directories = directories;
 		this.userConfig.directories = directories.getUserspaceInstance();
-	}
-
-	/* Setter for TemplateFormats instance */
-	setTemplateFormats(templateFormats) {
-		this.#templateFormats = templateFormats;
-	}
-
-	get templateFormats() {
-		if (!this.#templateFormats) {
-			this.#templateFormats = new ProjectTemplateFormats();
-		}
-		return this.#templateFormats;
 	}
 
 	/* Backwards compat */
@@ -403,7 +389,6 @@ class TemplateConfig {
 		}
 
 		const mergedConfig = Merge({}, this.rootConfig, localConfig);
-		this.templateFormats.setViaConfig(localConfig?.templateFormats || this.rootConfig.templateFormats);
 
 		// Setup pathPrefix set via command line for plugin consumption
 		if (this.overrides.pathPrefix) {
@@ -432,8 +417,6 @@ class TemplateConfig {
 		await this.processPlugins(mergedConfig.pathPrefix);
 		pluginsBench.after();
 
-		this.templateFormats.addViaConfig(this.userConfig.templateFormatsAdded);
-		mergedConfig.templateFormats = Object.freeze(this.templateFormats.getTemplateFormats());
 		Merge(mergedConfig, this.userConfig.getMergingConfigObject(), this.overrides);
 
 		debug("Current configuration: %o", mergedConfig);

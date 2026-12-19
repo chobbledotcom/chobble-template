@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { configureScss } from "#build/scss.js";
 import * as configModule from "#data/config.js";
 import {
   compileScss,
-  createMockEleventyConfig,
   fs,
   path,
   srcDir,
@@ -87,40 +85,6 @@ describe("scss", () => {
     ).toBe(true);
   });
 
-  test("Configures SCSS compilation in Eleventy", () => {
-    const mockConfig = createMockEleventyConfig();
-
-    configureScss(mockConfig);
-
-    expect(mockConfig.templateFormats).toHaveLength(1);
-    expect(mockConfig.templateFormats[0]).toBe("scss");
-
-    expect(mockConfig.extensions.scss !== undefined).toBe(true);
-
-    const scssExtension = mockConfig.extensions.scss;
-    expect(scssExtension.outputFileExtension).toBe("css");
-    expect(scssExtension.useLayouts).toBe(false);
-    expect(typeof scssExtension.compile).toBe("function");
-    expect(mockConfig.watchTargets).toContain("./src/css/");
-  });
-
-  test("SCSS extension compile function works correctly", async () => {
-    const mockConfig = createMockEleventyConfig();
-    configureScss(mockConfig);
-
-    const scssExtension = mockConfig.extensions.scss;
-    expect(typeof scssExtension.compile).toBe("function");
-
-    const result = await scssExtension.compile(
-      "$color: green; .test { color: $color; }",
-      "/project/design-system-bundle.scss",
-    )({});
-    expect(result).toContain(".test");
-    expect(
-      result.includes("color: green") || result.includes("color:green"),
-    ).toBe(true);
-  });
-
   test("Uses correct load paths for imports", async () => {
     await withTempDirAsync("scss-load-path", async (dir) => {
       fs.writeFileSync(path.join(dir, "_palette.scss"), "$color: blue;");
@@ -144,19 +108,10 @@ describe("scss", () => {
     "style.scss",
     "_partial.scss",
     "design-system-bundle.scss.bak",
-  ])("SCSS extension skips %s even when its syntax is invalid", (filename) => {
-    const mockConfig = createMockEleventyConfig();
-    configureScss(mockConfig);
-
-    const scssExtension = mockConfig.extensions.scss;
-    const inputContent = ".test { color: ; }";
-    const inputPath = `/project/src/css/${filename}`;
-
-    const compileFn = scssExtension.compile(inputContent, inputPath);
-    expect(typeof compileFn).toBe("function");
-
-    const result = compileFn({});
-    expect(result).toBeUndefined();
+  ])("skips invalid SCSS outside a bundle: %s", async (filename) => {
+    await expect(
+      compileScss(".test { color: ; }", `/project/src/css/${filename}`),
+    ).resolves.toBeUndefined();
   });
 
   test("Bundle compilation fails when CSS variables are undefined", async () => {

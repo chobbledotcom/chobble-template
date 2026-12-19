@@ -2,6 +2,33 @@ import { describe, expect, test, vi } from "vitest";
 import ComputedData from "#engine/Data/ComputedData.js";
 import { ErrorHandler } from "#engine/Errors/ErrorHandler.js";
 import TemplatePermalink from "#engine/TemplatePermalink.js";
+import { useSharedSite } from "#test/test-site-factory.js";
+
+describe("template syntax", () => {
+  const getSite = useSharedSite({
+    files: [
+      {
+        path: "example.md",
+        frontmatter: {
+          layout: false,
+          name: "Example",
+          snippet: "**{{ name }}**",
+        },
+        content: '# {{ name }}\n\n{{ snippet | renderContent: "md" }}',
+      },
+    ],
+  });
+
+  test("evaluates Liquid before rendering a Markdown file", async () => {
+    const doc = await getSite().getDoc("example/index.html");
+    expect(doc.querySelector("h1").textContent).toBe("Example");
+  });
+
+  test("leaves Liquid literal in explicitly rendered Markdown", async () => {
+    const doc = await getSite().getDoc("example/index.html");
+    expect(doc.querySelector("strong").textContent).toBe("{{ name }}");
+  });
+});
 
 // Adapted from Eleventy's ComputedDataTest and TemplatePermalinkTest (engine/LICENSE).
 describe("Chobble engine", () => {

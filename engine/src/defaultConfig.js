@@ -19,12 +19,9 @@ import TransformsUtil from "./Util/TransformsUtil.js";
 
 /**
  * @typedef {object} defaultConfig
- * @property {Array<string>} templateFormats - An array of accepted template formats.
  * @property {Array<string>} dataFileSuffixes - Array of file suffixes for data files in the Data Cascade.
  * @property {boolean} [dataFileDirBaseNameOverride=false] - Use index.* instead of dirname.* for Directory Data File names
  * @property {string} [pathPrefix='/'] - The directory under which all output files should be written to.
- * @property {string} [markdownTemplateEngine='liquid'] - Template engine to process markdown files with.
- * @property {string} [htmlTemplateEngine='liquid'] - Template engine to process html files with.
  * @property {boolean} [dataTemplateEngine=false] - Changed in v1.0
  * @property {object} keys
  * @property {string} [keys.package='pkg'] - Global data property for package.json data
@@ -68,12 +65,8 @@ export default function (config) {
 	);
 
 	return {
-		templateFormats: ["liquid", "md", "html"],
-
 		// to add a parent directory structure to URLs (not reflected on the file system), change this
 		pathPrefix: "/",
-		markdownTemplateEngine: "liquid",
-		htmlTemplateEngine: "liquid",
 
 		// Renamed from `jsDataFileSuffix` in 2.0 (and swapped to an Array)
 		// If you remove "" we won’t look for dir/dir.json or file.json
