@@ -236,7 +236,6 @@ const createMockEleventyConfig = () => ({
   addAsyncFilter: createMapMethod("asyncFilters"),
   addShortcode: createMapMethod("shortcodes"),
   addAsyncShortcode: createMapMethod("asyncShortcodes"),
-  addPairedShortcode: createMapMethod("pairedShortcodes"),
   addExtension: createMapMethod("extensions"),
   addTransform: createMapMethod("transforms"),
   addGlobalData: createMapMethod("globalData"),
@@ -244,9 +243,6 @@ const createMockEleventyConfig = () => ({
   addTemplateFormats: createArrayMethod("templateFormats"),
   addWatchTarget: createArrayMethod("watchTargets"),
   addPassthroughCopy: createArrayMethod("passthroughCopies"),
-  resolvePlugin: () => () => {
-    // no-op: stub for plugin resolution
-  },
   pathPrefix: "/",
 });
 

@@ -64,14 +64,6 @@ class TemplatePermalink {
 		this.extraPaginationSubdir = extraSubdir || "";
 	}
 
-	setUrlTransforms(transforms) {
-		this._urlTransforms = transforms;
-	}
-
-	get urlTransforms() {
-		return this._urlTransforms || [];
-	}
-
 	_addDefaultLinkFilename(link) {
 		return link + (link.slice(-1) === "/" ? "index.html" : "");
 	}
@@ -85,15 +77,6 @@ class TemplatePermalink {
 		let parsed = path.parse(cleanLink);
 
 		return TemplatePath.join(parsed.dir, this.extraPaginationSubdir, parsed.base);
-	}
-
-	// Used in url transforms feature
-	static getUrlStem(original) {
-		let subject = original;
-		if (original.endsWith(".html")) {
-			subject = original.slice(0, -1 * ".html".length);
-		}
-		return TemplatePermalink.normalizePathToUrl(subject);
 	}
 
 	static normalizePathToUrl(original) {
@@ -124,19 +107,8 @@ class TemplatePermalink {
 			return false;
 		}
 
-		let transformedLink = this.toOutputPath();
-		let original = (transformedLink.charAt(0) !== "/" ? "/" : "") + transformedLink;
-
-		let normalized = TemplatePermalink.normalizePathToUrl(original) || "";
-		for (let transform of this.urlTransforms) {
-			original =
-				transform({
-					url: normalized,
-					urlStem: TemplatePermalink.getUrlStem(original),
-				}) ?? original;
-		}
-
-		return TemplatePermalink.normalizePathToUrl(original);
+		const link = this.toOutputPath();
+		return TemplatePermalink.normalizePathToUrl(link.startsWith("/") ? link : "/" + link);
 	}
 
 	toPath(outputDir) {

@@ -46,7 +46,6 @@ class Template extends TemplateContent {
 		this.templateData = templateData;
 		this.#initFileSlug();
 
-		this.linters = [];
 		this.transforms = {};
 
 		this.isDryRun = false;
@@ -265,21 +264,18 @@ class Template extends TemplateContent {
 				this.extraOutputSubdirectory,
 				isDynamicPermalinkEnabled,
 			);
-			p.setUrlTransforms(this.config.urlTransforms);
 			this.behavior.setFromPermalink(p);
 			return p;
 		}
 
 		// No `permalink` specified in data cascade, do the default
-		let p = TemplatePermalink.generate(
+		return TemplatePermalink.generate(
 			this.getTemplateSubfolder(),
 			this.baseFile,
 			this.extraOutputSubdirectory,
 			this.engine.defaultTemplateFileExtension,
 			isDynamicPermalinkEnabled,
 		);
-		p.setUrlTransforms(this.config.urlTransforms);
-		return p;
 	}
 
 	async usePermalinkRoot() {
@@ -416,7 +412,7 @@ class Template extends TemplateContent {
 			templateSyntax: this.templateRender.getEnginesList(data[this.config.keys.engineOverride]),
 		};
 
-		let newDate = await this.getMappedDate(data?.date, page);
+		let newDate = await this.getMappedDate(data?.date);
 		// Skip date assignment if custom date is falsy.
 		if (newDate) {
 			page.date = newDate;
@@ -458,41 +454,6 @@ class Template extends TemplateContent {
 		}
 
 		return this.#cacheRenderedPromise;
-	}
-
-	setLinters(linters) {
-		if (!isPlainObject(linters)) {
-			throw new Error("Object expected in setLinters");
-		}
-		// this acts as a reset
-		this.linters = [];
-		for (let linter of Object.values(linters).filter((l) => typeof l === "function")) {
-			this.addLinter(linter);
-		}
-	}
-
-	addLinter(callback) {
-		this.linters.push(callback);
-	}
-
-	async runLinters(str, page) {
-		let { inputPath, outputPath, url } = page;
-		let pageData = page.data.page;
-
-		for (let linter of this.linters) {
-			// these can be asynchronous but no guarantee of order when they run
-			linter.call(
-				{
-					inputPath,
-					outputPath,
-					url,
-					page: pageData,
-				},
-				str,
-				inputPath,
-				outputPath,
-			);
-		}
 	}
 
 	setTransforms(transforms) {
@@ -807,7 +768,7 @@ class Template extends TemplateContent {
 	}
 
 	async #renderPageEntryWithLayoutsAndTransforms(pageEntry) {
-		// Don’t run linters/transforms/layouts if we didn’t render (via incremental)!
+		// Skip layouts and transforms for unchanged pages during incremental builds.
 		if (pageEntry.template.isDryRun && pageEntry.template.isIncremental) {
 			return pageEntry.templateContent;
 		}
@@ -821,10 +782,7 @@ class Template extends TemplateContent {
 			content = pageEntry.templateContent;
 		}
 
-		await this.runLinters(content, pageEntry);
-
-		content = await this.runTransforms(content, pageEntry);
-		return content;
+		return this.runTransforms(content, pageEntry);
 	}
 
 	// This could be `static`
@@ -928,23 +886,7 @@ class Template extends TemplateContent {
 		return newDate;
 	}
 
-	async getMappedDate(dateValue, pageData) {
-		// These can return a Date object, or a string.
-		// Already type checked to be functions in UserConfig
-		for (let fn of this.config.customDateParsing) {
-			let ret = fn.call(
-				{
-					page: pageData,
-				},
-				dateValue,
-			);
-
-			if (ret) {
-				debug("getMappedDate: date value override via `addDateParsing` callback to %o", ret);
-				dateValue = ret;
-			}
-		}
-
+	async getMappedDate(dateValue) {
 		if (dateValue) {
 			debug("getMappedDate: using a date in the data for %o of %o", this.inputPath, dateValue);
 			if (dateValue?.constructor?.name === "DateTime") {

@@ -1,4 +1,3 @@
-import { DeepCopy } from "@11ty/eleventy-utils";
 import urlFilter from "../Filters/Url.js";
 import PathPrefixer from "../Util/PathPrefixer.js";
 import { HtmlTransformer } from "../Util/HtmlTransformer.js";
@@ -51,31 +50,8 @@ function transformUrl(url, base, opts = {}) {
 	return urlFilter(url, base);
 }
 
-function HtmlBasePlugin(eleventyConfig, defaultOptions = {}) {
-	let opts = DeepCopy(
-		{
-			// eleventyConfig.pathPrefix is new in Eleventy 2.0.0-canary.15
-			// `base` can be a directory (for path prefix transformations)
-			//    OR a full URL with origin and pathname
-			baseHref: eleventyConfig.pathPrefix,
-
-			extensions: "html",
-		},
-		defaultOptions,
-	);
-
-	// `filters` option to rename filters was removed in 3.0.0-alpha.13
-	// Renaming these would cause issues in other plugins (e.g. RSS)
-	if (opts.filters !== undefined) {
-		throw new Error(
-			"The `filters` option in the HTML Base plugin was removed to prevent future cross-plugin compatibility issues.",
-		);
-	}
-
-	if (opts.baseHref === undefined) {
-		throw new Error("The `baseHref` option is required in the HTML Base plugin.");
-	}
-
+export default function HtmlBasePlugin(eleventyConfig) {
+	const { pathPrefix } = eleventyConfig;
 	eleventyConfig.addFilter("addPathPrefixToFullUrl", function (url) {
 		return addPathPrefixToUrl(url, eleventyConfig.pathPrefix);
 	});
@@ -86,7 +62,7 @@ function HtmlBasePlugin(eleventyConfig, defaultOptions = {}) {
 
 		/** @this {object} */
 		function (url, baseOverride, pageUrlOverride) {
-			let base = baseOverride || opts.baseHref;
+			let base = baseOverride || pathPrefix;
 
 			// Do nothing with a default base
 			if (base === "/") {
@@ -106,7 +82,7 @@ function HtmlBasePlugin(eleventyConfig, defaultOptions = {}) {
 
 		/** @this {object} */
 		function (content, baseOverride, pageUrlOverride) {
-			let base = baseOverride || opts.baseHref;
+			let base = baseOverride || pathPrefix;
 
 			// Do nothing with a default base
 			if (base === "/") {
@@ -125,12 +101,12 @@ function HtmlBasePlugin(eleventyConfig, defaultOptions = {}) {
 
 	// Apply to all HTML output in your project
 	eleventyConfig.htmlTransformer.addUrlTransform(
-		opts.extensions,
+		"html",
 
 		/** @this {object} */
 		function (urlInMarkup, htmlContext) {
 			// baseHref override is via renderTransforms filter for adding the absolute URL (e.g. https://example.com/pathPrefix/) for RSS/Atom/JSON feeds
-			return transformUrl(urlInMarkup.trim(), this.baseHref || opts.baseHref, {
+			return transformUrl(urlInMarkup.trim(), this.baseHref || pathPrefix, {
 				pathPrefix: eleventyConfig.pathPrefix,
 				pageUrl: this.url,
 				htmlContext,
@@ -140,27 +116,8 @@ function HtmlBasePlugin(eleventyConfig, defaultOptions = {}) {
 			priority: -2, // priority is descending, so this runs last (especially after AutoCopy and InputPathToUrl transform)
 			enabled: function (context) {
 				// Enabled when pathPrefix is non-default or via renderTransforms
-				return Boolean(context.baseHref) || opts.baseHref !== "/";
+				return Boolean(context.baseHref) || pathPrefix !== "/";
 			},
 		},
 	);
 }
-
-Object.defineProperty(HtmlBasePlugin, "eleventyPackage", {
-	value: "@11ty/eleventy/html-base-plugin",
-});
-
-Object.defineProperty(HtmlBasePlugin, "eleventyPluginOptions", {
-	value: {
-		unique: true,
-	},
-});
-
-// CommonJS friendly exports on .default
-Object.assign(HtmlBasePlugin, {
-	applyBaseToUrl: transformUrl,
-});
-
-export default HtmlBasePlugin;
-
-export { transformUrl as applyBaseToUrl };

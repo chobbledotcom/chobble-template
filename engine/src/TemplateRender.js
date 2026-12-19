@@ -22,7 +22,7 @@ export default class TemplateRender {
 		if (this.parseMarkdownWith === "md") {
 			this.parseMarkdownWith = false;
 			debugConfiguration(
-				"Misconfiguration warning: the preprocessing template syntax for Markdown files cannot be Markdown, we’re assuming you meant `false` to skip preprocessing altogether (via the `markdownTemplateEngine` configuration property or the `setMarkdownTemplateEngine` configuration method). Read more: https://www.11ty.dev/docs/config/#default-template-engine-for-markdown-files",
+				"Markdown cannot preprocess itself. Set markdownTemplateEngine to false to skip preprocessing.",
 			);
 		}
 		this.parseHtmlWith = this.config.htmlTemplateEngine;

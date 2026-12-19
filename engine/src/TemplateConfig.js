@@ -306,42 +306,15 @@ class TemplateConfig {
 		Object.assign(this.rootConfig, obj);
 	}
 
-	/*
-	 * Process the userland plugins from the Config
-	 *
-	 * @param {object} - the return Object from the user’s config file.
-	 */
-	async processPlugins({ dir, pathPrefix }) {
-		this.userConfig.dir = dir;
+	async processPlugins(pathPrefix) {
 		this.userConfig.pathPrefix = pathPrefix;
-
-		// for Nested addPlugin calls, Issue #1925
-		this.userConfig._enablePluginExecution();
-
-		let storedActiveNamespace = this.userConfig.activeNamespace;
-		for (let { plugin, options, pluginNamespace } of this.userConfig.plugins) {
+		for (const plugin of this.userConfig.plugins) {
 			try {
-				this.userConfig.activeNamespace = pluginNamespace;
-				await this.userConfig._executePlugin(plugin, options);
-			} catch (e) {
-				let name = this.userConfig._getPluginName(plugin);
-				let namespaces = [storedActiveNamespace, pluginNamespace].filter((entry) => !!entry);
-
-				let namespaceStr = "";
-				if (namespaces.length) {
-					namespaceStr = ` (namespace: ${namespaces.join(".")})`;
-				}
-
-				throw new PluginError(
-					`Error processing ${name ? `the \`${name}\`` : "a"} plugin${namespaceStr}`,
-					e,
-				);
+				await plugin(this.userConfig);
+			} catch (error) {
+				throw new PluginError(`Error processing ${plugin.name || "anonymous"} plugin`, error);
 			}
 		}
-
-		this.userConfig.activeNamespace = storedActiveNamespace;
-
-		this.userConfig._disablePluginExecution();
 	}
 
 	/**
@@ -425,55 +398,12 @@ class TemplateConfig {
 			localConfig = Merge(localConfig || {}, exportedConfig);
 		}
 
-		if (this.directories) {
-			if (Object.keys(this.userConfig.directoryAssignments || {}).length > 0) {
-				debug(
-					"Setting directories via set*Directory configuration APIs %o",
-					this.userConfig.directoryAssignments,
-				);
-				this.directories.setViaConfigObject(this.userConfig.directoryAssignments);
-			}
-
-			if (localConfig && Object.keys(localConfig?.dir || {}).length > 0) {
-				debug(
-					"Setting directories via `dir` object return from configuration file: %o",
-					localConfig.dir,
-				);
-				this.directories.setViaConfigObject(localConfig.dir);
-			}
+		if (this.directories && localConfig?.dir) {
+			this.directories.setViaConfigObject(localConfig.dir);
 		}
 
-		// `templateFormats` is an override via `setTemplateFormats`
-		if (this.userConfig?.templateFormats) {
-			this.templateFormats.setViaConfig(this.userConfig.templateFormats);
-		} else if (localConfig?.templateFormats || this.rootConfig?.templateFormats) {
-			// Local project config or defaultConfig.js
-			this.templateFormats.setViaConfig(
-				localConfig.templateFormats || this.rootConfig?.templateFormats,
-			);
-		}
-
-		// `templateFormatsAdded` is additive via `addTemplateFormats`
-		if (this.userConfig?.templateFormatsAdded) {
-			this.templateFormats.addViaConfig(this.userConfig.templateFormatsAdded);
-		}
-
-		// prefer Configuration API methods over return object
-		if (this.userConfig?.htmlTemplateEngine !== undefined) {
-			localConfig.htmlTemplateEngine = this.userConfig?.htmlTemplateEngine;
-		}
-
-		// prefer Configuration API methods over return object
-		if (this.userConfig?.markdownTemplateEngine !== undefined) {
-			localConfig.markdownTemplateEngine = this.userConfig?.markdownTemplateEngine;
-		}
-
-		let mergedConfig = Merge({}, this.rootConfig, localConfig);
-
-		// Setup a few properties for plugins:
-
-		// Set frozen templateFormats
-		mergedConfig.templateFormats = Object.freeze(this.templateFormats.getTemplateFormats());
+		const mergedConfig = Merge({}, this.rootConfig, localConfig);
+		this.templateFormats.setViaConfig(localConfig?.templateFormats || this.rootConfig.templateFormats);
 
 		// Setup pathPrefix set via command line for plugin consumption
 		if (this.overrides.pathPrefix) {
@@ -499,26 +429,12 @@ class TemplateConfig {
 
 		let pluginsBench = this.aggregateBenchmark.get("Processing plugins in config");
 		pluginsBench.before();
-		await this.processPlugins(mergedConfig);
+		await this.processPlugins(mergedConfig.pathPrefix);
 		pluginsBench.after();
 
-		// Template formats added via plugins
-		if (this.userConfig?.templateFormatsAdded) {
-			this.templateFormats.addViaConfig(this.userConfig.templateFormatsAdded);
-			mergedConfig.templateFormats = Object.freeze(this.templateFormats.getTemplateFormats());
-		}
-
-		let eleventyConfigApiMergingObject = this.userConfig.getMergingConfigObject();
-
-		if ("templateFormats" in eleventyConfigApiMergingObject) {
-			throw new Error(
-				"Internal error: templateFormats should not return from `getMergingConfigObject`",
-			);
-		}
-
-		// Overrides are only used by pathPrefix
-		debug("Configuration overrides: %o", this.overrides);
-		Merge(mergedConfig, eleventyConfigApiMergingObject, this.overrides);
+		this.templateFormats.addViaConfig(this.userConfig.templateFormatsAdded);
+		mergedConfig.templateFormats = Object.freeze(this.templateFormats.getTemplateFormats());
+		Merge(mergedConfig, this.userConfig.getMergingConfigObject(), this.overrides);
 
 		debug("Current configuration: %o", mergedConfig);
 

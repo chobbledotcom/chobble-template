@@ -124,10 +124,7 @@ class ProjectTemplateFormats {
 		}
 
 		let v = this.getAllTemplateFormats();
-		debug(
-			"Using configuration `templateFormats`, `setTemplateFormats()`, `addTemplateFormats()`: %o",
-			v,
-		);
+		debug("Using configured template formats: %o", v);
 		return v;
 	}
 }

@@ -107,7 +107,6 @@ class TemplateWriter {
 		}
 
 		tmpl.setTransforms(this.config.transforms);
-		tmpl.setLinters(this.config.linters);
 		tmpl.setDryRun(this.isDryRun);
 		tmpl.reset();
 

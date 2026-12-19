@@ -5,8 +5,6 @@ class TemplateEngineConfigError extends BaseError {}
 
 const debug = createDebug("TemplateEngine");
 
-const AMENDED_INSTANCES = new Set();
-
 export default class TemplateEngine {
 	#extensionMap;
 	#engineManager;
@@ -101,18 +99,8 @@ export default class TemplateEngine {
 	/**
 	 * @protected
 	 */
-	setEngineLib(engineLib, isOverrideViaSetLibrary = false) {
+	setEngineLib(engineLib) {
 		this.engineLib = engineLib;
-
-		// Run engine amendments (via issue #2438)
-		// Issue #3816: this isn’t ideal but there is no other way to reset a markdown instance if it was also overridden by addLibrary
-		if (AMENDED_INSTANCES.has(engineLib)) {
-			return;
-		}
-
-		if (isOverrideViaSetLibrary) {
-			AMENDED_INSTANCES.add(engineLib);
-		}
 		debug(
 			"Running amendLibrary for %o (number of amendments: %o)",
 			this.name,

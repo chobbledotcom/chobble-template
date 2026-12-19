@@ -1,8 +1,6 @@
 import { DeepCopy, isPlainObject } from "@11ty/eleventy-utils";
 
 import { createDebug } from "./Util/DebugLogUtil.js";
-import { resolvePlugin } from "./Util/ResolvePlugin.js";
-import objectFilter from "./Util/Objects/ObjectFilter.js";
 import EventEmitter from "./Util/AsyncEventEmitter.js";
 import Compatibility from "./Util/Compatibility.js";
 import BaseError from "./Errors/BaseError.js";
@@ -24,36 +22,16 @@ class UserConfigError extends BaseError {
  */
 export default class UserConfig {
 	/** @type {boolean} */
-	#pluginExecution = false;
-	/** @type {boolean} */
 	#quietModeLocked = false;
 	/** @type {number|undefined} */
 	#uniqueId;
 	/** @type {number} */
 	#concurrency = 1;
-	// Before using os.availableParallelism(); see https://github.com/11ty/eleventy/issues/3596
-	#experimentalFlags = [];
 
 	constructor() {
-		// These are completely unnecessary lines to satisfy TypeScript
-		this.plugins = [];
-		this.templateFormatsAdded = [];
-		this.additionalWatchTargets = [];
-		this.watchTargetsConfigReset = new Set();
-		this.extensionMap = new Set();
-		this.extensionMapClasses = {};
-		this.dataExtensions = new Map();
-		this.urlTransforms = [];
-		this.customDateParsingCallbacks = new Set();
-		this.ignores = new Set();
-		this.events = new EventEmitter();
-
-		/** @type {object} */
 		this.directories = {};
 		/** @type {undefined} */
 		this.logger;
-		/** @type {string} */
-		this.dir;
 		/** @type {string} */
 		this.pathPrefix;
 		/** @type {object} */
@@ -86,41 +64,20 @@ export default class UserConfig {
 			aggregate: this.benchmarkManager.get("Aggregate"),
 		};
 
-		/** @type {object} */
-		this.directoryAssignments = {};
-		/** @type {object} */
 		this.collections = {};
-		/** @type {object} */
-		this.precompiledCollections = {};
-		this.templateFormats = undefined;
 		this.templateFormatsAdded = [];
-
-		/** @type {object} */
-		this.universal = {
-			filters: {},
-			shortcodes: {},
-			pairedShortcodes: {},
-		};
 
 		/** @type {object} */
 		this.liquid = {
 			options: {},
-			tags: {},
 			filters: {},
 			shortcodes: {},
-			pairedShortcodes: {},
-			parameterParsing: "builtin", // or legacy (Breaking: default swapped in v4.0.0)
 		};
 
 		/** @type {object} */
 		this.javascript = {
 			functions: {},
 		};
-
-		this.markdownHighlighter = null;
-
-		/** @type {object} */
-		this.libraryOverrides = {};
 
 		/** @type {object} */
 		this.passthroughCopies = {};
@@ -130,11 +87,8 @@ export default class UserConfig {
 		this.layoutResolution = true; // extension-less layout files
 
 		/** @type {object} */
-		this.linters = {};
-		/** @type {object} */
 		this.transforms = {};
 
-		this.activeNamespace = "";
 		this.dynamicPermalinks = true;
 
 		this.useGitIgnore = true;
@@ -172,7 +126,6 @@ export default class UserConfig {
 		/** @type {object} */
 		this.libraryAmendments = {};
 		this.serverPassthroughCopyBehavior = "copy"; // or "passthrough"
-		this.urlTransforms = [];
 
 		// Defaults in `defaultConfig.js`
 		this.dataFileSuffixesOverride = false;
@@ -183,7 +136,6 @@ export default class UserConfig {
 		this.frontMatterParsingOptions = {};
 
 		this.freezeReservedData = true;
-		this.customDateParsingCallbacks = new Set();
 
 		/** @type {object} */
 		this.errorReporting = {};
@@ -223,77 +175,17 @@ export default class UserConfig {
 		this.events.setHandlerMode(mode);
 	}
 
-	/*
-	 * Universal getters
-	 */
 	getFilter(name) {
-		// JavaScript functions are included here for backwards compatibility https://github.com/11ty/eleventy/issues/3365
-		return this.universal.filters[name] || this.javascript.functions[name];
+		return this.liquid.filters[name] || this.javascript.functions[name];
 	}
 
-	getFilters(options = {}) {
-		if (options.type) {
-			return objectFilter(
-				this.universal.filters,
-				(entry) => entry.__eleventyInternal?.type === options.type,
-			);
-		}
-
-		return this.universal.filters;
-	}
-
-	getShortcode(name) {
-		return this.universal.shortcodes[name];
-	}
-
-	getShortcodes(options = {}) {
-		if (options.type) {
-			return objectFilter(
-				this.universal.shortcodes,
-				(entry) => entry.__eleventyInternal?.type === options.type,
-			);
-		}
-
-		return this.universal.shortcodes;
-	}
-
-	getPairedShortcode(name) {
-		return this.universal.pairedShortcodes[name];
-	}
-
-	getPairedShortcodes(options = {}) {
-		if (options.type) {
-			return objectFilter(
-				this.universal.pairedShortcodes,
-				(entry) => entry.__eleventyInternal?.type === options.type,
-			);
-		}
-		return this.universal.pairedShortcodes;
-	}
-
-	/*
-	 * Private utilities
-	 */
-	#add(target, originalName, callback, options) {
-		let { description, functionName } = options;
-
+	#add(target, name, callback, { description, functionName }) {
 		if (typeof callback !== "function") {
-			throw new Error(`Invalid definition for "${originalName}" ${description}.`);
+			throw new Error(`Invalid definition for "${name}" ${description}.`);
 		}
-
-		let name = this.getNamespacedName(originalName);
-
 		if (target[name]) {
-			debug(
-				`Warning, overwriting previous ${description} "%o" via \`%o(%o)\``,
-				name,
-				functionName,
-				originalName,
-			);
-		} else {
-			debug(`Adding new ${description} "%o" via \`%o(%o)\``, name, functionName, originalName);
+			debug(`Overwriting ${description} "%o" via %o`, name, functionName);
 		}
-
 		target[name] = this.#decorateCallback(`"${name}" ${description}`, callback);
 	}
 
@@ -302,42 +194,14 @@ export default class UserConfig {
 	}
 
 	/*
-	 * Markdown
-	 */
-
-	// Don’t use this, projects should use `amendLibrary` as documented here:
-	// https://www.11ty.dev/docs/languages/markdown/#optional-amend-the-library-instance
-	// Warning: this is in use by the Syntax Highlighting plugin (as of v5.0.2)
-	addMarkdownHighlighter(highlightFn) {
-		this.markdownHighlighter = highlightFn;
-	}
-
-	setMarkdownTemplateEngine(engineName) {
-		this.markdownTemplateEngine = engineName;
-	}
-
-	setHtmlTemplateEngine(engineName) {
-		this.htmlTemplateEngine = engineName;
-	}
-
-	/*
 	 * Filters
 	 */
 
-	addLiquidFilter(name, callback) {
-		this.#add(this.liquid.filters, name, callback, {
-			description: "Liquid Filter",
-			functionName: "addLiquidFilter",
-		});
-	}
-
 	addFilter(name, callback) {
-		this.#add(this.universal.filters, name, callback, {
-			description: "Universal Filter",
+		this.#add(this.liquid.filters, name, callback, {
+			description: "Filter",
 			functionName: "addFilter",
 		});
-
-		this.addLiquidFilter(name, callback);
 		this.addJavaScriptFunction(name, callback);
 	}
 
@@ -350,45 +214,15 @@ export default class UserConfig {
 	 */
 
 	addShortcode(name, callback) {
-		this.#add(this.universal.shortcodes, name, callback, {
-			description: "Universal Shortcode",
+		this.#add(this.liquid.shortcodes, name, callback, {
+			description: "Shortcode",
 			functionName: "addShortcode",
 		});
-
-		this.addLiquidShortcode(name, callback);
 		this.addJavaScriptFunction(name, callback);
 	}
 
 	addAsyncShortcode(name, callback) {
 		this.addShortcode(name, callback);
-	}
-
-	addLiquidShortcode(name, callback) {
-		this.#add(this.liquid.shortcodes, name, callback, {
-			description: "Liquid Shortcode",
-			functionName: "addLiquidShortcode",
-		});
-	}
-
-	addPairedShortcode(name, callback) {
-		this.#add(this.universal.pairedShortcodes, name, callback, {
-			description: "Universal Paired Shortcode",
-			functionName: "addPairedShortcode",
-		});
-
-		this.addPairedLiquidShortcode(name, callback);
-		this.addJavaScriptFunction(name, callback);
-	}
-
-	addPairedAsyncShortcode(name, callback) {
-		this.addPairedShortcode(name, callback);
-	}
-
-	addPairedLiquidShortcode(name, callback) {
-		this.#add(this.liquid.pairedShortcodes, name, callback, {
-			description: "Liquid Paired Shortcode",
-			functionName: "addPairedLiquidShortcode",
-		});
 	}
 
 	// Filters and shortcodes are also available to computed data and permalinks.
@@ -399,153 +233,12 @@ export default class UserConfig {
 		});
 	}
 
-	/*
-	 * Custom Tags
-	 */
-
-	// tagCallback: function(liquidEngine) { return { parse: …, render: … }} };
-	addLiquidTag(name, tagFn) {
-		if (typeof tagFn !== "function") {
-			throw new UserConfigError(
-				`EleventyConfig.addLiquidTag expects a callback function to be passed in for ${name}: addLiquidTag(name, function(liquidEngine) { return { parse: …, render: … } })`,
-			);
+	// Run plugins in registration order once the project's path prefix is known.
+	addPlugin(plugin) {
+		if (typeof plugin !== "function") {
+			throw new UserConfigError("addPlugin expects a function.");
 		}
-
-		this.#add(this.liquid.tags, name, tagFn, {
-			description: "Liquid Custom Tag",
-			functionName: "addLiquidTag",
-		});
-	}
-
-	/*
-	 * Plugins
-	 */
-
-	// Internal method
-	_enablePluginExecution() {
-		this.#pluginExecution = true;
-	}
-
-	// Internal method
-	_disablePluginExecution() {
-		this.#pluginExecution = false;
-	}
-
-	/* Config is executed in two stages and plugins are the second stage—are we in the plugins stage? */
-	isPluginExecution() {
-		return this.#pluginExecution;
-	}
-
-	/**
-	 * @typedef {function|Promise<function>|object} PluginDefinition
-	 * @property {Function} [configFunction]
-	 * @property {string} [eleventyPackage]
-	 * @property {object} [eleventyPluginOptions={}]
-	 * @property {boolean} [eleventyPluginOptions.unique]
-	 */
-
-	/**
-	 * addPlugin: async friendly in 3.0
-	 *
-	 * @param {PluginDefinition} plugin
-	 */
-	addPlugin(plugin, options = {}) {
-		// First addPlugin of a unique plugin wins
-		if (plugin?.eleventyPluginOptions?.unique && this.hasPlugin(plugin)) {
-			debug("Skipping duplicate unique addPlugin for %o", this._getPluginName(plugin));
-			return;
-		}
-
-		if (this.isPluginExecution() || options?.immediate) {
-			// this might return a promise
-			return this._executePlugin(plugin, options);
-		} else {
-			this.plugins.push({
-				plugin,
-				options,
-				pluginNamespace: this.activeNamespace,
-			});
-		}
-	}
-
-	/** @param {string} name */
-	resolvePlugin(name) {
-		return resolvePlugin(name);
-	}
-
-	/** @param {string|PluginDefinition} plugin */
-	hasPlugin(plugin) {
-		let pluginName;
-		if (typeof plugin === "string") {
-			pluginName = plugin;
-		} else {
-			pluginName = this._getPluginName(plugin);
-		}
-
-		return this.plugins.some((entry) => this._getPluginName(entry.plugin) === pluginName);
-	}
-
-	// Using Function.name https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/name#examples
-	/** @param {PluginDefinition} plugin */
-	_getPluginName(plugin) {
-		if (plugin?.eleventyPackage) {
-			return plugin.eleventyPackage;
-		}
-		if (typeof plugin === "function") {
-			return plugin.name;
-		}
-		if (plugin?.configFunction && typeof plugin.configFunction === "function") {
-			return plugin.configFunction.name;
-		}
-	}
-
-	// Starting in 3.0 the plugin callback might be asynchronous!
-	_executePlugin(plugin, options) {
-		let name = this._getPluginName(plugin);
-		let ret;
-		debug(`Adding %o plugin`, name || "anonymous");
-		let pluginBenchmark = this.benchmarks.aggregate.get("Configuration addPlugin");
-
-		if (typeof plugin === "function") {
-			pluginBenchmark.before();
-			this.benchmarks.config;
-			let configFunction = plugin;
-			ret = configFunction(this, options);
-			pluginBenchmark.after();
-		} else if (plugin?.configFunction) {
-			pluginBenchmark.before();
-
-			if (options && typeof options.init === "function") {
-				// init is not yet async-friendly but it’s also barely used
-				options.init.call(this, plugin.initArguments || {});
-			}
-
-			ret = plugin.configFunction(this, options);
-			pluginBenchmark.after();
-		} else {
-			throw new UserConfigError(
-				"Invalid eleventyConfig.addPlugin() signature. Should be a function or a valid Eleventy plugin object.",
-			);
-		}
-		return ret;
-	}
-
-	/** @param {string} name */
-	getNamespacedName(name) {
-		return this.activeNamespace + name;
-	}
-
-	async namespace(pluginNamespace, callback) {
-		let validNamespace = pluginNamespace && typeof pluginNamespace === "string";
-		if (validNamespace) {
-			this.activeNamespace = pluginNamespace || "";
-		}
-
-		await callback(this);
-
-		if (validNamespace) {
-			this.activeNamespace = "";
-		}
+		this.plugins.push(plugin);
 	}
 
 	/**
@@ -577,32 +270,10 @@ export default class UserConfig {
 		return this;
 	}
 
-	/*
-	 * Template Formats
-	 */
-	setTemplateFormats(templateFormats) {
-		this.templateFormats = templateFormats;
-	}
-
-	// additive, usually for plugins
 	addTemplateFormats(templateFormats) {
 		this.templateFormatsAdded.push(templateFormats);
 	}
 
-	/*
-	 * Library Overrides and Options
-	 */
-	setLibrary(engineName, libraryInstance) {
-		if (engineName === "liquid" && Object.keys(this.liquid.options).length) {
-			debug(
-				"WARNING: using `eleventyConfig.setLibrary` will override any configuration set using `.setLiquidOptions` via the config API. You’ll need to pass these options to the library yourself.",
-			);
-		}
-
-		this.libraryOverrides[engineName.toLowerCase()] = libraryInstance;
-	}
-
-	/* These callbacks run on both libraryOverrides and default library instances */
 	amendLibrary(engineName, callback) {
 		let name = engineName.toLowerCase();
 		if (!this.libraryAmendments[name]) {
@@ -614,15 +285,6 @@ export default class UserConfig {
 
 	setLiquidOptions(options) {
 		this.liquid.options = options;
-	}
-
-	setLiquidParameterParsing(behavior) {
-		if (behavior !== "legacy" && behavior !== "builtin") {
-			throw new Error(
-				`Invalid argument passed to \`setLiquidParameterParsing\`. Expected one of "legacy" or "builtin".`,
-			);
-		}
-		this.liquid.parameterParsing = behavior;
 	}
 
 	setDynamicPermalinks(enabled) {
@@ -762,19 +424,10 @@ export default class UserConfig {
 		this.useTemplateCache = !!bypass;
 	}
 
-	setPrecompiledCollections(collections) {
-		this.precompiledCollections = collections;
-	}
-
 	// "passthrough" is the default, no other value is explicitly required in code
 	// but opt-out via "copy" is suggested
 	setServerPassthroughCopyBehavior(behavior) {
 		this.serverPassthroughCopyBehavior = behavior;
-	}
-
-	// Url transforms change page.url and work good with server side content-negotiation (e.g. i18n plugin)
-	addUrlTransform(callback) {
-		this.urlTransforms.push(callback);
 	}
 
 	setDataFileSuffixes(suffixArray) {
@@ -785,51 +438,12 @@ export default class UserConfig {
 		this.dataFileDirBaseNameOverride = baseName;
 	}
 
-	#setDirectory(key, dir) {
-		if (this.isPluginExecution()) {
-			throw new Error(
-				"The `set*Directory` configuration API methods are not yet allowed in plugins.",
-			);
-		}
-		this.directoryAssignments[key] = dir;
-	}
-
-	setInputDirectory(dir) {
-		this.#setDirectory("input", dir);
-	}
-
-	setOutputDirectory(dir) {
-		this.#setDirectory("output", dir);
-	}
-
-	setDataDirectory(dir) {
-		this.#setDirectory("data", dir);
-	}
-
-	setIncludesDirectory(dir) {
-		this.#setDirectory("includes", dir);
-	}
-
-	setLayoutsDirectory(dir) {
-		this.#setDirectory("layouts", dir);
-	}
-
 	// Some data keywords in Eleventy are reserved, throw an error if an application tries to set these.
 	setFreezeReservedData(bool) {
 		this.freezeReservedData = !!bool;
 	}
 
-	addDateParsing(callback) {
-		if (typeof callback === "function") {
-			this.customDateParsingCallbacks.add(callback);
-		} else {
-			throw new Error("addDateParsing expects a function argument.");
-		}
-	}
-
-	// 3.0.0-alpha.18 started merging conflicts here (when possible), issue #3389
 	addGlobalData(name, data) {
-		name = this.getNamespacedName(name);
 		if (this.globalData[name]) {
 			if (isPlainObject(this.globalData[name]) && isPlainObject(data)) {
 				DeepCopy(this.globalData[name], data);
@@ -844,15 +458,7 @@ export default class UserConfig {
 	}
 
 	addTransform(name, callback) {
-		name = this.getNamespacedName(name);
-
 		this.transforms[name] = this.#decorateCallback(`"${name}" Transform`, callback);
-	}
-
-	addLinter(name, callback) {
-		name = this.getNamespacedName(name);
-
-		this.linters[name] = this.#decorateCallback(`"${name}" Linter`, callback);
 	}
 
 	addLayoutAlias(from, to) {
@@ -883,8 +489,6 @@ export default class UserConfig {
 	}
 
 	addCollection(name, callback) {
-		name = this.getNamespacedName(name);
-
 		if (this.collections[name]) {
 			throw new UserConfigError(
 				`config.addCollection(${name}) already exists. Try a different name for your collection.`,
@@ -917,15 +521,9 @@ export default class UserConfig {
 		return this.#concurrency;
 	}
 
-	addExperimentalBehavior(flag) {
-		this.#experimentalFlags.push(flag);
-	}
-
 	getMergingConfigObject() {
 		let obj = {
-			// filters removed in 1.0 (use addTransform instead)
 			transforms: this.transforms,
-			linters: this.linters,
 			globalData: this.globalData,
 			layoutAliases: this.layoutAliases,
 			layoutResolution: this.layoutResolution,
@@ -933,18 +531,11 @@ export default class UserConfig {
 
 			// Liquid
 			liquidOptions: this.liquid.options,
-			liquidTags: this.liquid.tags,
 			liquidFilters: this.liquid.filters,
 			liquidShortcodes: this.liquid.shortcodes,
-			liquidPairedShortcodes: this.liquid.pairedShortcodes,
-			liquidParameterParsing: this.liquid.parameterParsing,
 
 			javascriptFunctions: this.javascript.functions,
 
-			// Markdown
-			markdownHighlighter: this.markdownHighlighter,
-
-			libraryOverrides: this.libraryOverrides,
 			dynamicPermalinks: this.dynamicPermalinks,
 			useGitIgnore: this.useGitIgnore,
 			ignores: this.ignores,
@@ -962,17 +553,11 @@ export default class UserConfig {
 			quietMode: this.quietMode,
 			events: this.events,
 			benchmarkManager: this.benchmarkManager,
-			plugins: this.plugins,
 			useTemplateCache: this.useTemplateCache,
-			precompiledCollections: this.precompiledCollections,
 			libraryAmendments: this.libraryAmendments,
 			serverPassthroughCopyBehavior: this.serverPassthroughCopyBehavior,
-			urlTransforms: this.urlTransforms,
-			// `directories` and `directoryAssignments` are merged manually prior to plugin processing
 			freezeReservedData: this.freezeReservedData,
-			customDateParsing: this.customDateParsingCallbacks,
 			errorReporting: this.errorReporting,
-			experimentalFlags: this.#experimentalFlags,
 		};
 
 		if (Array.isArray(this.dataFileSuffixesOverride)) {
@@ -984,47 +569,6 @@ export default class UserConfig {
 			obj.dataFileDirBaseNameOverride = this.dataFileDirBaseNameOverride;
 		}
 
-		// htmlTemplateEngine and markdownTemplateEngine are merged manually in TemplateConfig for config() ordering
-
 		return obj;
 	}
-
-	// Throws an error (no backwards compat)
-	get DateTime() {
-		// this.DateTime removed in v4
-		throw new Error(
-			'Luxon’s DateTime property in configuration was removed in Eleventy v4. Please `import { DateTime } from "luxon"` directly.',
-		);
-	}
-
-	_normalizeTemplateFormats() {
-		throw new Error("The internal _normalizeTemplateFormats() method was removed in Eleventy v3");
-	}
-
-	configureTemplateHandling() {
-		// Was used for sync/async swapping on file write operations
-		throw new Error("Internal configuration API method `configureTemplateHandling` was removed.");
-	}
-
-	setDataDeepMerge(deepMerge) {
-		if (Boolean(deepMerge) === false) {
-			throw new Error(
-				"The `setDataDeepMerge(false)` Configuration API feature was removed in Eleventy v4. Read more at https://github.com/11ty/eleventy/issues/3937",
-			);
-		}
-	}
-
-	// No-op functions for backwards compat
-	addHandlebarsHelper() {}
-	setPugOptions() {}
-	setEjsOptions() {}
-	addHandlebarsShortcode() {}
-	addPairedHandlebarsShortcode() {}
-
-	// Used by the Upgrade Helper Plugin v1 (no longer relevant)
-	// https://github.com/11ty/eleventy-upgrade-help/blob/v1.x/src/data-deep-merge.js#L5-L9
-	isDataDeepMergeModified() {}
-
-	// No-op from v2
-	setBrowserSyncConfig() {}
 }

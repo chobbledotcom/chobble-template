@@ -142,17 +142,6 @@ class TemplateMap {
 		} else {
 			this.collectionsData[tagName] = this.getTaggedCollection(tagName);
 		}
-
-		let precompiled = this.config.precompiledCollections;
-		if (precompiled?.[tagName]) {
-			if (
-				tagName === "all" ||
-				!Array.isArray(this.collectionsData[tagName]) ||
-				this.collectionsData[tagName].length === 0
-			) {
-				this.collectionsData[tagName] = precompiled[tagName];
-			}
-		}
 	}
 
 	// TODO(slightlyoff): major bottleneck
@@ -486,7 +475,6 @@ class TemplateMap {
 				}
 
 				let entry = this.getMapEntryForInputPath(item.inputPath);
-				// This check skips precompiled collections
 				if (entry) {
 					let index = item.pageNumber || 0;
 					let content = entry._pages[index]._templateContent;

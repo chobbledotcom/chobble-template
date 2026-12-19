@@ -14,7 +14,6 @@ import TransformsUtil from "./Util/TransformsUtil.js";
 /**
  * @typedef {object} config
  * @property {addFilter} addFilter - Register a new global filter.
- * @property {addPlugin} addPlugin - Execute or defer a plugin’s execution.
  * @property {addTransform} addTransform - Add an Eleventy transform to postprocess template output
  */
 
@@ -40,7 +39,6 @@ import TransformsUtil from "./Util/TransformsUtil.js";
  * @property {string} [dir.includes='_includes']
  * @property {string} [dir.data='_data']
  * @property {string} [dir.output='_site']
- * @deprecated handlebarsHelpers
  */
 
 /**

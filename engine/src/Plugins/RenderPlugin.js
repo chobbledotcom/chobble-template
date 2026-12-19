@@ -39,11 +39,3 @@ export default function RenderPlugin(config) {
 		return render(data);
 	});
 }
-
-Object.defineProperty(RenderPlugin, "eleventyPackage", {
-	value: "@11ty/eleventy/render-plugin",
-});
-
-Object.defineProperty(RenderPlugin, "eleventyPluginOptions", {
-	value: { unique: true },
-});
