@@ -89,8 +89,6 @@ export default class UserConfig {
 		/** @type {object} */
 		this.transforms = {};
 
-		this.dynamicPermalinks = true;
-
 		this.useGitIgnore = true;
 
 		let defaultIgnores = new Set();
@@ -267,10 +265,6 @@ export default class UserConfig {
 		this.liquid.options = options;
 	}
 
-	setDynamicPermalinks(enabled) {
-		this.dynamicPermalinks = !!enabled;
-	}
-
 	setUseGitIgnore(enabled) {
 		this.useGitIgnore = !!enabled;
 	}
@@ -436,7 +430,6 @@ export default class UserConfig {
 
 			javascriptFunctions: this.javascript.functions,
 
-			dynamicPermalinks: this.dynamicPermalinks,
 			useGitIgnore: this.useGitIgnore,
 			ignores: this.ignores,
 			watchIgnores: this.watchIgnores,

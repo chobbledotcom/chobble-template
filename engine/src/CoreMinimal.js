@@ -169,13 +169,6 @@ export class CoreMinimal {
 		this.programmaticApiIncrementalFile = undefined;
 
 		/**
-		 * @type {boolean}
-		 * @description Should we process files on first run? (The --ignore-initial feature)
-		 * @default true
-		 */
-		this.isRunInitialBuild = true;
-
-		/**
 		 * @type {Number}
 		 * @description Number of builds run on this instance.
 		 * @default 0
@@ -373,20 +366,6 @@ export class CoreMinimal {
 	}
 
 	/**
-	 * Set whether or not to do an initial build
-	 *
-	 * @param {boolean} ignoreInitialBuild - Shall Eleventy ignore the default initial build before watching in watch/serve mode?
-	 * @default true
-	 */
-	setIgnoreInitial(ignoreInitialBuild) {
-		this.isRunInitialBuild = !ignoreInitialBuild;
-
-		if (this.writer) {
-			this.writer.setRunInitialBuild(this.isRunInitialBuild);
-		}
-	}
-
-	/**
 	 * Updates the path prefix used in the config.
 	 *
 	 * @param {string} pathPrefix - The new path prefix.
@@ -459,7 +438,6 @@ export class CoreMinimal {
 		}
 
 		this.writer.extensionMap = this.extensionMap;
-		this.writer.setRunInitialBuild(this.isRunInitialBuild);
 
 		let debugStr = `Directories:
   Input:
@@ -609,7 +587,6 @@ Verbose Output: ${this.verboseMode}`;
 			return;
 		}
 
-		// This used to also setIgnoreInitial(true) but was changed in 3.0.0-alpha.14
 		this.setIncrementalBuild(true);
 
 		let files;
@@ -747,8 +724,6 @@ Verbose Output: ${this.verboseMode}`;
 			let { passthroughCopy, templates } = await this.writer.write();
 			eventsArg.results = templates;
 
-			// always reset after first build
-			this.setIgnoreInitial(false);
 			this.writer.resetIncremental();
 
 			eventsArg.uses = this.eleventyConfig.usesGraph.map;

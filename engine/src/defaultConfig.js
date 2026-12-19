@@ -22,8 +22,6 @@ import TransformsUtil from "./Util/TransformsUtil.js";
  * @property {string} [pathPrefix='/'] - The directory under which all output files should be written to.
  * @property {object} keys
  * @property {string} [keys.layout='layout']
- * @property {string} [keys.permalink='permalink']
- * @property {string} [keys.permalinkRoot='permalinkBypassOutputDir']
  * @property {string} [keys.engineOverride='templateEngineOverride']
  * @property {object} dir
  * @property {string} [dir.input='.']
@@ -64,8 +62,6 @@ export default function (config) {
 
 		keys: {
 			layout: "layout",
-			permalink: "permalink",
-			permalinkRoot: "permalinkBypassOutputDir",
 			engineOverride: "templateEngineOverride",
 		},
 

@@ -59,12 +59,7 @@ class TemplateMap {
 	}
 
 	async add(template) {
-		if (!template) {
-			return;
-		}
-
-		let data = await template.getData();
-		let map = await template.getTemplateMapEntry(data);
+		const map = { template, inputPath: template.inputPath, data: await template.getData() };
 
 		this.map.push(map);
 		this.#addToInputPathMap(map); // NEW: Add to lookup Map for O(1) access
@@ -162,37 +157,10 @@ class TemplateMap {
 			throw new Error("Error generating template page(s) for " + map.inputPath + ".", { cause: e });
 		}
 
-		if (map._pages.length === 0) {
-			// Reminder: a serverless code path was removed here.
-		} else {
-			let counter = 0;
-			for (let page of map._pages) {
-				// Copy outputPath to map entry
-				// This is no longer used internally, just for backwards compatibility
-				// Error added in v3 for https://github.com/11ty/eleventy/issues/3183
-				if (map.data.pagination) {
-					if (!Object.prototype.hasOwnProperty.call(map, "outputPath")) {
-						Object.defineProperty(map, "outputPath", {
-							get() {
-								throw new Error(
-									"Internal error: `.outputPath` on a paginated map entry is not consistent. Use `_pages[…].outputPath` instead.",
-								);
-							},
-						});
-					}
-				} else if (!map.outputPath) {
-					map.outputPath = page.outputPath;
-				}
-
-				if (counter === 0 || map.data.pagination?.addAllPagesToCollections) {
-					if (map.data.eleventyExcludeFromCollections !== true) {
-						// is in *some* collections
-						this.collection.add(page);
-					}
-				}
-
-				counter++;
-			}
+		if (map.data.eleventyExcludeFromCollections === true) return;
+		for (const page of map._pages) {
+			this.collection.add(page);
+			if (!map.data.pagination?.addAllPagesToCollections) break;
 		}
 	}
 
@@ -278,7 +246,6 @@ class TemplateMap {
 				// duplicate urls throw an error, so we can return non array here
 				entries[page.url] = {
 					inputPath: entry.inputPath,
-					groupNumber: page.groupNumber,
 				};
 			}
 		}
@@ -301,8 +268,7 @@ class TemplateMap {
 	async populateContentDataInMap(orderedMap) {
 		let usedTemplateContentTooEarlyMap = [];
 
-		// Note that empty pagination templates will be skipped here as not renderable
-		let filteredMap = orderedMap.filter((entry) => entry.template.isRenderable());
+		const filteredMap = orderedMap.filter((entry) => entry.template.renderMode !== "skip");
 
 		// Get concurrency level from user config
 		const concurrency = this.userConfig.getConcurrency();

@@ -1,173 +1,29 @@
 import path from "node:path";
-import { TemplatePath, isPlainObject } from "@11ty/eleventy-utils";
+import { TemplatePath } from "@11ty/eleventy-utils";
 
-class TemplatePermalink {
-	#dynamicPermalinkEnabled;
+// Only default routes need a numbered directory. Authored permalinks already
+// have access to the pagination alias and page number.
+export function defaultPermalink(dir, name, pageNumber, extension = "html") {
+	const part = pageNumber ? String(pageNumber) : "";
+	if (extension !== "html") return TemplatePath.join(dir, part, `${name}.${extension}`);
 
-	// `link` with template syntax should have already been rendered in Template.js
-	constructor(link, extraSubdir, isDynamicPermalinkEnabled = true) {
-		let isLinkAnObject = isPlainObject(link);
-
-		this._isRendered = true;
-		this._writeToFileSystem = true;
-		this.#dynamicPermalinkEnabled = isDynamicPermalinkEnabled;
-
-		let buildLink;
-
-		if (isLinkAnObject) {
-			if ("build" in link) {
-				buildLink = link.build;
-			}
-
-			// find the first string key
-			for (let key in link) {
-				if (typeof key !== "string") {
-					continue;
-				}
-				break;
-			}
-		} else {
-			buildLink = link;
-		}
-
-		// permalink: false and permalink: build: false
-		if (typeof buildLink === "boolean") {
-			if (buildLink === false) {
-				this._writeToFileSystem = false;
-			} else {
-				throw new Error(
-					`\`permalink: ${
-						isLinkAnObject ? "build: " : ""
-					}true\` is not a supported feature in Eleventy. Did you mean \`permalink: ${
-						isLinkAnObject ? "build: " : ""
-					}false\`?`,
-				);
-			}
-		} else if (buildLink) {
-			if (typeof buildLink !== "string") {
-				let stringToString = "toString" in buildLink ? `:\n\n${buildLink.toString()}` : "";
-				throw new Error(
-					`Expected permalink value to be a string. Received \`${typeof buildLink}\` (dynamicPermalink: ${this.#dynamicPermalinkEnabled})${stringToString}`,
-				);
-			}
-			this.buildLink = buildLink;
-		}
-
-		if (isLinkAnObject) {
-			// default if permalink is an Object but does not have a `build` prop
-			if (!("build" in link)) {
-				this._writeToFileSystem = false;
-				this._isRendered = false;
-			}
-		}
-
-		this.extraPaginationSubdir = extraSubdir || "";
-	}
-
-	_addDefaultLinkFilename(link) {
-		return link + (link.slice(-1) === "/" ? "index.html" : "");
-	}
-
-	toOutputPath() {
-		if (!this.buildLink) {
-			// empty or false
-			return false;
-		}
-		let cleanLink = this._addDefaultLinkFilename(this.buildLink);
-		let parsed = path.parse(cleanLink);
-
-		return TemplatePath.join(parsed.dir, this.extraPaginationSubdir, parsed.base);
-	}
-
-	static normalizePathToUrl(original) {
-		let compare = original || "";
-
-		let needleHtml = "/index.html";
-		let needleBareTrailingSlash = "/index/";
-		let needleBare = "/index";
-		if (compare.endsWith(needleHtml)) {
-			return compare.slice(0, compare.length - needleHtml.length) + "/";
-		} else if (compare.endsWith(needleBareTrailingSlash)) {
-			return compare.slice(0, compare.length - needleBareTrailingSlash.length) + "/";
-		} else if (compare.endsWith(needleBare)) {
-			return compare.slice(0, compare.length - needleBare.length) + "/";
-		}
-
-		return original;
-	}
-
-	// This method is used to generate the `page.url` variable.
-
-	// remove all index.html’s from links
-	// index.html becomes /
-	// test/index.html becomes test/
-	toHref() {
-		if (!this.buildLink) {
-			// empty or false
-			return false;
-		}
-
-		const link = this.toOutputPath();
-		return TemplatePermalink.normalizePathToUrl(link.startsWith("/") ? link : "/" + link);
-	}
-
-	toPath(outputDir) {
-		if (!this.buildLink) {
-			return false;
-		}
-
-		let uri = this.toOutputPath();
-
-		if (uri === false) {
-			return false;
-		}
-
-		return TemplatePath.addLeadingDotSlash(TemplatePath.normalize(outputDir + "/" + uri));
-	}
-
-	toPathFromRoot() {
-		if (!this.buildLink) {
-			return false;
-		}
-
-		let uri = this.toOutputPath();
-
-		if (uri === false) {
-			return false;
-		}
-
-		return TemplatePath.addLeadingDotSlash(TemplatePath.normalize(uri));
-	}
-
-	static _hasDuplicateFolder(dir, base) {
-		let folders = dir.split("/");
-		if (!folders[folders.length - 1]) {
-			folders.pop();
-		}
-		return folders[folders.length - 1] === base;
-	}
-
-	static generate(
-		dir,
-		filenameNoExt,
-		extraSubdir,
-		fileExtension = "html",
-		isDynamicPermalinkEnabled,
-	) {
-		let path;
-		if (fileExtension === "html") {
-			let hasDupeFolder = TemplatePermalink._hasDuplicateFolder(dir, filenameNoExt);
-
-			path =
-				(dir ? dir + "/" : "") +
-				(filenameNoExt !== "index" && !hasDupeFolder ? filenameNoExt + "/" : "") +
-				"index.html";
-		} else {
-			path = (dir ? dir + "/" : "") + filenameNoExt + "." + fileExtension;
-		}
-
-		return new TemplatePermalink(path, extraSubdir, isDynamicPermalinkEnabled);
-	}
+	const folder = name === "index" || name === path.basename(dir) ? "" : name;
+	return TemplatePath.join(dir, folder, part, "index.html");
 }
 
-export default TemplatePermalink;
+export function outputLocations(permalink, outputDir) {
+	if (permalink === false) return { url: false, outputPath: false };
+	if (typeof permalink !== "string" || !permalink) {
+		throw new Error("Expected a non-empty permalink string or false.");
+	}
+
+	const link = permalink.endsWith("/") ? `${permalink}index.html` : permalink;
+	const file = TemplatePath.normalize(link.replace(/^\/+/, ""));
+	if (file === ".." || file.startsWith("../") || path.isAbsolute(file)) {
+		throw new Error(`Permalink must stay inside the output directory: ${permalink}`);
+	}
+	return {
+		url: `/${file}`.replace(/\/index(?:\.html)?$/, "/"),
+		outputPath: TemplatePath.addLeadingDotSlash(TemplatePath.join(outputDir, file)),
+	};
+}

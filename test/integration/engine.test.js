@@ -1,7 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 import ComputedData from "#engine/Data/ComputedData.js";
 import { ErrorHandler } from "#engine/Errors/ErrorHandler.js";
-import TemplatePermalink from "#engine/TemplatePermalink.js";
+import {
+  defaultPermalink,
+  outputLocations,
+} from "#engine/TemplatePermalink.js";
 import { useSharedSite } from "#test/test-site-factory.js";
 
 describe("template rendering", () => {
@@ -38,6 +41,21 @@ describe("template rendering", () => {
           '{{ trail | join: "/" }}: {{ label }} ({{ theme.color }}, {{ theme.size }})',
       },
       {
+        path: "pages/implicit.liquid",
+        frontmatter: { name: "Implicit", layout: false },
+        content: "{{ page.url }}",
+      },
+      {
+        path: "routes.liquid",
+        frontmatter: {
+          layout: false,
+          entries: ["alpha", "beta"],
+          pagination: { data: "entries", size: 1, alias: "entry" },
+          permalink: "/catalog/{{ entry }}/",
+        },
+        content: "{{ entry }}: {{ page.url }}",
+      },
+      {
         path: "example.md",
         frontmatter: {
           layout: false,
@@ -58,6 +76,21 @@ describe("template rendering", () => {
   test("merges JS over JSON and front matter over the page sidecar", () => {
     expect(getSite().getOutput("docs/api/item/index.html").trim()).toBe(
       "docs/api/item: Detail (green, large)",
+    );
+  });
+
+  test("uses the computed permalink before resolving the page URL", () => {
+    const site = getSite();
+    expect(site.getOutput("implicit/index.html").trim()).toBe("/implicit/");
+  });
+
+  test("each pagination alias determines its own URL and output", () => {
+    const site = getSite();
+    expect(site.getOutput("catalog/alpha/index.html").trim()).toBe(
+      "alpha: /catalog/alpha/",
+    );
+    expect(site.getOutput("catalog/beta/index.html").trim()).toBe(
+      "beta: /catalog/beta/",
     );
   });
 
@@ -88,9 +121,11 @@ describe("Chobble engine", () => {
     ["guide/", "guide", undefined, "/guide/", "guide/index.html"],
     ["news", "index", "2", "/news/2/", "news/2/index.html"],
   ])("publishes %s/%s at its clean URL", (dir, name, part, url, file) => {
-    const route = TemplatePermalink.generate(dir, name, part);
-    expect(route.toHref()).toBe(url);
-    expect(route.toOutputPath()).toBe(file);
+    const link = defaultPermalink(dir, name, part);
+    expect(outputLocations(link, "_site")).toEqual({
+      url,
+      outputPath: `./_site/${file}`,
+    });
   });
 
   test("watch errors report the page and the underlying validation failure", () => {
@@ -105,8 +140,15 @@ describe("Chobble engine", () => {
   });
 
   test("collection-only items have neither a URL nor an output file", () => {
-    const route = new TemplatePermalink(false);
-    expect(route.toHref()).toBe(false);
-    expect(route.toOutputPath()).toBe(false);
+    expect(outputLocations(false, "_site")).toEqual({
+      url: false,
+      outputPath: false,
+    });
+  });
+
+  test("rejects a permalink that escapes the output directory", () => {
+    expect(() => outputLocations("../outside.html", "_site")).toThrow(
+      /inside the output directory/,
+    );
   });
 });

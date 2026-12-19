@@ -274,7 +274,7 @@ class TemplateContent {
 		if (typeof permalink === "function") {
 			return this._renderFunction(permalink, data);
 		}
-		if (this.templateRender.compiler || typeof permalink !== "string") {
+		if (this.templateRender.compiler || typeof permalink !== "string" || !permalink.includes("{")) {
 			return permalink;
 		}
 		return this._render(permalink, data, {

@@ -39,7 +39,8 @@ class ComputedData {
 
 		lodashSet(this.computed, key, renderFn);
 
-		if (symbolParseFn) {
+		// false means the dependencies are explicit: never execute this field to discover them.
+		if (symbolParseFn !== undefined) {
 			lodashSet(this.symbolParseFunctions, key, symbolParseFn);
 		}
 	}

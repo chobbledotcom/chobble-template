@@ -31,7 +31,6 @@ class TemplateWriter {
 		this.writeCount = 0;
 		this.renderCount = 0;
 		this.skippedCount = 0;
-		this.isRunInitialBuild = true;
 
 		this._templatePathCache = new Map();
 	}
@@ -93,6 +92,7 @@ class TemplateWriter {
 
 		if (tmpl) {
 			wasCached = true;
+			tmpl.reset();
 			// Update config for https://github.com/11ty/eleventy/issues/3468
 			// TODO reset other constructor things here like inputDir/outputDir
 			tmpl.resetCachedTemplate({
@@ -107,8 +107,6 @@ class TemplateWriter {
 		}
 
 		tmpl.setTransforms(this.config.transforms);
-		tmpl.setDryRun(this.isDryRun);
-		tmpl.reset();
 
 		return {
 			template: tmpl,
@@ -118,39 +116,17 @@ class TemplateWriter {
 
 	// incrementalFileShape is `template` or `copy` (for passthrough file copy)
 	async #addToTemplateMapIncrementalBuild(incrementalFileShapes, paths) {
-		// Render overrides are only used when `--ignore-initial` is in play and an initial build is not run
-		let ignoreInitialBuild = !this.isRunInitialBuild;
-		let secondOrderRelevantLookup = {};
-		let templates = [];
-		let cacheResetTracker = new Set();
+		const templates = paths.map((path) => this.createTemplate(path).template);
+		const isRelevant = (template) => this.#incrementalFiles.some((file) =>
+			template.isFileRelevantToThisTemplate(file, {
+				isFullTemplate: incrementalFileShapes[file] === "template",
+			}),
+		);
 
-		let promises = [];
-		for (let path of paths) {
-			let { template: tmpl } = this.createTemplate(path);
-
-			templates.push(tmpl);
-
-			// This must happen before data is generated for the incremental file only
-			if (
-				(incrementalFileShapes[path] === "template" &&
-					this.#incrementalFiles.includes(tmpl.inputPath)) ||
-				// Issue #3824 #3870
-				this.#incrementalFiles.find((p) =>
-					tmpl.isFileRelevantToThisTemplate(p, {
-						isFullTemplate: incrementalFileShapes[p] === "template",
-					}),
-				)
-			) {
-				cacheResetTracker.add(tmpl.inputPath);
-				tmpl.resetCaches();
-			}
-
-			// IMPORTANT: This is where the data is first generated for the template
-			promises.push(this.templateMap.add(tmpl));
-		}
-
-		// Important to set up template dependency relationships first
-		await Promise.all(promises);
+		// Invalidate reads using the old graph, before rebuilding the data cascade.
+		const invalidated = new Set(templates.filter(isRelevant));
+		for (const template of invalidated) template.resetCaches();
+		await Promise.all(templates.map((template) => this.templateMap.add(template)));
 
 		// Delete incremental file from the dependency graph so we get fresh entries!
 		for (let p of this.#incrementalFiles) {
@@ -160,79 +136,25 @@ class TemplateWriter {
 		// write new template relationships to the global dependency graph for next time
 		this.templateMap.addAllToGlobalDependencyGraph();
 
-		// Always disable render for --ignore-initial
-		if (ignoreInitialBuild) {
-			for (let tmpl of templates) {
-				tmpl.setRenderableOverride(false); // disable render
-			}
-			return;
-		}
-
-		for (let tmpl of templates) {
-			if (
-				incrementalFileShapes[tmpl.inputPath] === "template" &&
-				this.#incrementalFiles.includes(tmpl.inputPath)
-			) {
-				tmpl.setRenderableOverride(undefined); // unset, probably render
-			} else if (
-				this.#incrementalFiles.find((p) =>
-					tmpl.isFileRelevantToThisTemplate(p, {
-						isFullTemplate: incrementalFileShapes[p] === "template",
-					}),
-				)
-			) {
-				// changed file is used by template
-				// template uses the changed file
-				tmpl.setRenderableOverride(undefined); // unset, probably render
-				secondOrderRelevantLookup[tmpl.inputPath] = true;
-			} else if (this.config.uses.areFilesUsedBy(this.#incrementalFiles, tmpl.inputPath)) {
-				// changed file uses this template
-				tmpl.setRenderableOverride("optional");
-			} else {
-				// For incremental, always disable render on irrelevant templates
-				tmpl.setRenderableOverride(false); // disable render
-			}
-		}
-
-		let secondOrderRelevantArray = this.config.uses
-			.getTemplatesRelevantToTemplateList(Object.keys(secondOrderRelevantLookup))
-			.map((entry) => TemplatePath.addLeadingDotSlash(entry));
-		let secondOrderTemplates = Object.fromEntries(
-			Object.entries(secondOrderRelevantArray).map(([index, value]) => [value, true]),
+		// Re-evaluate after a changed template has joined or left a collection.
+		const affected = new Set(templates.filter(isRelevant));
+		const consumers = Array.from(affected, (template) => template.inputPath)
+			.filter((path) => !this.#incrementalFiles.includes(path));
+		const dependencies = new Set(
+			this.config.uses.getTemplatesRelevantToTemplateList(consumers)
+				.map((path) => TemplatePath.addLeadingDotSlash(path)),
 		);
 
-		for (let tmpl of templates) {
-			// second order templates must also be rendered if not yet already rendered at least once and available in cache.
-			if (secondOrderTemplates[tmpl.inputPath]) {
-				if (tmpl.isRenderableDisabled()) {
-					tmpl.setRenderableOverride("optional");
-				}
+		for (const template of templates) {
+			if (affected.has(template)) {
+				if (!invalidated.has(template)) template.resetCaches({ render: true });
+				continue;
 			}
-		}
-
-		// Order of templates does not matter here, they’re reordered later based on dependencies in TemplateMap.js
-		for (let tmpl of templates) {
-			if (
-				incrementalFileShapes[tmpl.inputPath] === "template" &&
-				this.#incrementalFiles.includes(tmpl.inputPath)
-			) {
-				// Cache is reset above (to invalidate data cache at the right time)
-				tmpl.setDryRunViaIncremental(false);
-			} else if (!tmpl.isRenderableDisabled() && !tmpl.isRenderableOptional()) {
-				if (!cacheResetTracker.has(tmpl.inputPath)) {
-					// Related to the template but not the template (reset the render cache, not the read cache)
-					tmpl.resetCaches({
-						render: true,
-					});
-				}
-
-				tmpl.setDryRunViaIncremental(false);
-			} else {
-				// During incremental we don’t reset cache here, keep cache for read/reader (data cache is always reset elsewhere), see https://github.com/11ty/eleventy/issues/2710
-				tmpl.setDryRunViaIncremental(true);
-
-				this.skippedCount++;
-			}
+			// Unchanged dependencies can supply content without writing another file.
+			const needsContent = dependencies.has(template.inputPath) ||
+				this.config.uses.areFilesUsedBy(this.#incrementalFiles, template.inputPath);
+			template.renderMode = needsContent ? "content" : "skip";
+			this.skippedCount++;
 		}
 	}
 
@@ -241,17 +163,9 @@ class TemplateWriter {
 			throw new Error("Internal error: improper mixing of full build and incremental builds.");
 		}
 
-		let ignoreInitialBuild = !this.isRunInitialBuild;
 		let promises = [];
 		for (let path of paths) {
 			let { template: tmpl, wasCached } = this.createTemplate(path);
-			// Render overrides are only used when `--ignore-initial` is in play and an initial build is not run
-			if (ignoreInitialBuild) {
-				tmpl.setRenderableOverride(false); // disable render
-			} else {
-				tmpl.setRenderableOverride(undefined); // unset, render
-			}
-
 			if (wasCached) {
 				tmpl.resetCaches();
 			}
@@ -266,22 +180,8 @@ class TemplateWriter {
 		this.templateMap.addAllToGlobalDependencyGraph();
 	}
 
-	getIncrementalFileShapes(paths) {
-		// browser-based fork
-		if (!this.#eleventyFiles) {
-			let shapes = {};
-			for (let incFile of this.#incrementalFiles) {
-				// this is an assumption for browser-based Eleventy only
-				shapes[incFile] = "template";
-			}
-			return shapes;
-		}
-
-		return this.#eleventyFiles?.getIncrementalFileShapes(paths, this.#incrementalFiles);
-	}
-
 	async #addToTemplateMap(paths) {
-		let incrementalFileShapes = this.getIncrementalFileShapes(paths);
+		const incrementalFileShapes = this.#eleventyFiles.getIncrementalFileShapes(paths, this.#incrementalFiles);
 
 		// Filter out passthrough copy files
 		paths = paths.filter((path) => {
@@ -316,13 +216,10 @@ class TemplateWriter {
 	}
 
 	async #generateTemplate(mapEntry) {
-		let tmpl = mapEntry.template;
-
-		return tmpl.generateMapEntry(mapEntry).then((pages) => {
-			this.renderCount += tmpl.getRenderCount();
-			this.writeCount += tmpl.getWriteCount();
-			return pages;
-		});
+		const pages = await mapEntry.template.generateMapEntry(mapEntry, this.isDryRun);
+		for (const page of mapEntry._pages) this.renderCount += page.template.renderCount;
+		this.writeCount += pages.length;
+		return pages;
 	}
 
 	async writePassthroughCopy(templateExtensionPaths) {
@@ -368,7 +265,7 @@ class TemplateWriter {
 				this.#generateTemplate(mapEntry).catch(function (e) {
 					return Promise.reject(
 						new TemplateError(
-							`Having trouble writing to (second pass) "${mapEntry.outputPath}" from "${mapEntry.inputPath}"`,
+							`Having trouble writing pages from "${mapEntry.inputPath}" (second pass)`,
 							e,
 						),
 					);
@@ -409,10 +306,6 @@ class TemplateWriter {
 
 	setDryRun(isDryRun) {
 		this.isDryRun = Boolean(isDryRun);
-	}
-
-	setRunInitialBuild(runInitialBuild) {
-		this.isRunInitialBuild = runInitialBuild;
 	}
 
 	setIncrementalFiles(files = []) {

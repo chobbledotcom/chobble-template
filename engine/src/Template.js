@@ -1,18 +1,16 @@
-import { parse } from "node:path";
 import { statSync } from "node:fs";
 
-import { Merge, TemplatePath, isPlainObject } from "@11ty/eleventy-utils";
+import { Merge, isPlainObject } from "@11ty/eleventy-utils";
 
 import chalk from "./Adapters/Packages/chalk.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import { getCreatedTimestamp, getUpdatedTimestamp } from "./Util/Git.js";
 import TemplateContent from "./TemplateContent.js";
-import TemplatePermalink from "./TemplatePermalink.js";
+import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import TemplateLayout from "./TemplateLayout.js";
 import TemplateFileSlug from "./TemplateFileSlug.js";
 import ComputedData from "./Data/ComputedData.js";
-import Pagination from "./Plugins/Pagination.js";
-import TemplateBehavior from "./TemplateBehavior.js";
+import { paginate } from "./Plugins/Pagination.js";
 import TemplateContentPrematureUseError from "./Errors/TemplateContentPrematureUseError.js";
 import TemplateContentUnrenderedTemplateError from "./Errors/TemplateContentUnrenderedTemplateError.js";
 import BaseError from "./Errors/BaseError.js";
@@ -20,7 +18,6 @@ import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import ReservedData from "./Util/ReservedData.js";
 import TransformsUtil from "./Util/TransformsUtil.js";
 import { FileSystemUtilities } from "./Util/FileSystemUtilities.js";
-import { getDirectoryFromUrl } from "./Util/UrlUtil.js";
 
 const debug = createDebug("Template");
 
@@ -31,26 +28,14 @@ class Template extends TemplateContent {
 	#dataCache;
 
 	#cacheRenderedPromise;
-	#cacheRenderedTransformsAndLayoutsPromise;
 
 	constructor(templatePath, templateData, extensionMap, config) {
 		super(templatePath, config);
 
-		this.parsed = parse(templatePath);
-
-		// for pagination
-		this.extraOutputSubdirectory = "";
-
 		this.extensionMap = extensionMap;
 		this.templateData = templateData;
 		this.#initFileSlug();
-
-		this.transforms = {};
-
-		this.isDryRun = false;
-		this.writeCount = 0;
-
-		this.behavior = new TemplateBehavior(this.config);
+		this.reset();
 	}
 
 	#initFileSlug() {
@@ -87,31 +72,12 @@ class Template extends TemplateContent {
 		this.#logger = logger;
 	}
 
-	isRenderable() {
-		return this.behavior.isRenderable();
-	}
-
-	isRenderableDisabled() {
-		return this.behavior.isRenderableDisabled();
-	}
-
-	isRenderableOptional() {
-		// A template that is lazily rendered once if used by a second order dependency of another template dependency.
-		// e.g. You change firstpost.md, which is used by feed.xml, but secondpost.md (also used by feed.xml)
-		// has not yet rendered and needs to be rendered once to populate the cache.
-		return this.behavior.isRenderableOptional();
-	}
-
-	setRenderableOverride(renderableOverride) {
-		this.behavior.setRenderableOverride(renderableOverride);
-	}
-
 	reset() {
-		// *always* runs once per build
+		// Incremental builds can request just the content of a dependency, or skip it entirely.
+		this.renderMode = "write";
 		this.#dataCache = undefined;
 
 		this.renderCount = 0;
-		this.writeCount = 0;
 	}
 
 	resetCaches(types) {
@@ -121,34 +87,7 @@ class Template extends TemplateContent {
 
 		if (types.render) {
 			this.#cacheRenderedPromise = undefined;
-			this.#cacheRenderedTransformsAndLayoutsPromise = undefined;
 		}
-	}
-
-	setDryRunViaIncremental(isIncremental) {
-		this.isDryRun = isIncremental;
-		this.isIncremental = isIncremental;
-	}
-
-	setDryRun(isDryRun) {
-		this.isDryRun = !!isDryRun;
-	}
-
-	setExtraOutputSubdirectory(dir) {
-		this.extraOutputSubdirectory = dir + "/";
-	}
-
-	getTemplateSubfolder() {
-		let dir = TemplatePath.absolutePath(this.parsed.dir);
-		let inputDir = TemplatePath.absolutePath(this.inputDir);
-
-		// Browser virtual fs uses `/` root for absolute paths
-		// Fixed in @11ty/eleventy-utils@2.0.8 or newer (can remove this later)
-		if (inputDir === "/" && dir.startsWith("/")) {
-			return dir;
-		}
-
-		return TemplatePath.stripLeadingSubPath(dir, inputDir);
 	}
 
 	templateUsesLayouts(pageData) {
@@ -167,142 +106,19 @@ class Template extends TemplateContent {
 		}
 	}
 
-	get baseFile() {
-		return this.extensionMap.removeTemplateExtension(this.parsed.base);
-	}
-
-	async _getLink(data) {
-		if (!data) {
-			throw new Error("Internal error: data argument missing in Template->_getLink");
-		}
-
-		const key = this.config.keys.permalink;
-		const permalink = data[key] ?? data.eleventyComputed?.[key];
-		let permalinkValue;
-		let isDynamicPermalinkEnabled =
-			this.config.dynamicPermalinks && data.dynamicPermalink !== false;
-
-		// `permalink: false` means render but no file system write, e.g. use in collections only)
-		// `permalink: true` throws an error
-		if (typeof permalink === "boolean") {
-			permalinkValue = permalink;
-		} else if (permalink && !isDynamicPermalinkEnabled) {
-			// Issue #838
-			permalinkValue = permalink;
-		} else if (isPlainObject(permalink)) {
-			// Empty permalink {} object should act as if no permalink was set at all
-			// and inherit the default behavior
-			let isEmptyObject = Object.keys(permalink).length === 0;
-			if (!isEmptyObject) {
-				let promises = [];
-				let keys = [];
-				for (let key in permalink) {
-					keys.push(key);
-					if (key !== "build" && Array.isArray(permalink[key])) {
-						promises.push(
-							Promise.all([...permalink[key]].map((entry) => super.renderPermalink(entry, data))),
-						);
-					} else {
-						promises.push(super.renderPermalink(permalink[key], data));
-					}
-				}
-
-				let results = await Promise.all(promises);
-
-				permalinkValue = {};
-				for (let j = 0, k = keys.length; j < k; j++) {
-					let key = keys[j];
-					permalinkValue[key] = results[j];
-					debug(
-						"Rendering permalink.%o for %o: %s becomes %o",
-						key,
-						this.inputPath,
-						permalink[key],
-						results[j],
-					);
-				}
-			}
-		} else if (permalink) {
-			// render variables inside permalink front matter, bypass markdown
-			permalinkValue = await super.renderPermalink(permalink, data);
-			debug("Rendering permalink for %o: %s becomes %o", this.inputPath, permalink, permalinkValue);
-		}
-
-		if (permalinkValue !== undefined) {
-			let p = new TemplatePermalink(
-				permalinkValue,
-				this.extraOutputSubdirectory,
-				isDynamicPermalinkEnabled,
+	async #outputLocations(data) {
+		let permalink = data.permalink;
+		if (permalink == null || permalink === "") {
+			permalink = defaultPermalink(
+				this.fileSlug.parsed.dir,
+				this.fileSlug.filenameNoExt,
+				data.pagination?.pageNumber,
+				this.templateRender.outputFileExtension,
 			);
-			this.behavior.setFromPermalink(p);
-			return p;
-		}
-
-		// No `permalink` specified in data cascade, do the default
-		return TemplatePermalink.generate(
-			this.getTemplateSubfolder(),
-			this.baseFile,
-			this.extraOutputSubdirectory,
-			this.templateRender.outputFileExtension,
-			isDynamicPermalinkEnabled,
-		);
-	}
-
-	async usePermalinkRoot() {
-		// @cachedproperty
-		if (this._usePermalinkRoot === undefined) {
-			// TODO this only works with immediate front matter and not data files
-			const { data } = await this.read();
-			this._usePermalinkRoot = data[this.config.keys.permalinkRoot];
-		}
-
-		return this._usePermalinkRoot;
-	}
-
-	async getOutputLocations(data) {
-		this.bench.get("(count) getOutputLocations").incrementCount();
-		let link = await this._getLink(data);
-
-		let path;
-		if (await this.usePermalinkRoot()) {
-			path = link.toPathFromRoot();
 		} else {
-			path = link.toPath(this.outputDir);
+			permalink = await this.renderPermalink(permalink, data);
 		}
-
-		let href = link.toHref();
-		return {
-			linkInstance: link,
-			rawPath: link.toOutputPath(), // includes output directory
-			href,
-			path: path,
-			dir: getDirectoryFromUrl(href), // for `page.dir`
-		};
-	}
-
-	// This is likely now a test-only method
-	// Preferred to use the singular `getOutputLocations` above.
-	async getRawOutputPath(data) {
-		this.bench.get("(count) getRawOutputPath").incrementCount();
-		let link = await this._getLink(data);
-		return link.toOutputPath();
-	}
-
-	// Preferred to use the singular `getOutputLocations` above.
-	async getOutputHref(data) {
-		this.bench.get("(count) getOutputHref").incrementCount();
-		let link = await this._getLink(data);
-		return link.toHref();
-	}
-
-	// Preferred to use the singular `getOutputLocations` above.
-	async getOutputPath(data) {
-		this.bench.get("(count) getOutputPath").incrementCount();
-		let link = await this._getLink(data);
-		if (await this.usePermalinkRoot()) {
-			return link.toPathFromRoot();
-		}
-		return link.toPath(this.outputDir);
+		return outputLocations(permalink, this.outputDir);
 	}
 
 	async #getData() {
@@ -372,30 +188,11 @@ class Template extends TemplateContent {
 		return page;
 	}
 
-	// Tests only
-	async render() {
-		throw new Error("Internal error: `Template->render` was removed in Eleventy 3.0.");
-	}
-
-	// Tests only
-	async renderLayout() {
-		throw new Error("Internal error: `Template->renderLayout` was removed in Eleventy 3.0.");
-	}
-
-	async renderDirect(str, data, bypassMarkdown) {
-		return super.render(str, data, bypassMarkdown);
-	}
-
-	// see also Eleventy->#resetFileInWatchQueue()
-	internalTriggerTemplateModifiedPath(changedFilePath) {
-		this.config.events.emit("buildawesome#templatemodified", changedFilePath);
-	}
-
 	// This is the primary render mechanism, called via TemplateMap->populateContentDataInMap
 	async renderPageEntryWithoutLayout(pageEntry) {
 		// @cachedproperty
 		if (!this.#cacheRenderedPromise) {
-			this.#cacheRenderedPromise = this.renderDirect(pageEntry.rawInput, pageEntry.data);
+			this.#cacheRenderedPromise = this.render(pageEntry.rawInput, pageEntry.data);
 			this.renderCount++;
 		}
 
@@ -471,30 +268,12 @@ class Template extends TemplateContent {
 		if (isPlainObject(computedData)) {
 			this.computedData = new ComputedData(this.config);
 
-			// Note that `permalink` is only a thing that gets consumed—it does not go directly into generated data
-			// this allows computed entries to use page.url or page.outputPath and they’ll be resolved properly
-
-			// TODO Room for optimization here—we don’t need to recalculate `getOutputHref` and `getOutputPath`
-			// TODO Why are these using addTemplateString instead of add
-			this.computedData.addTemplateString(
-				"page.url",
-				async function (data) {
-					return this.tmpl.getOutputHref(data);
-				},
-				data.permalink ? ["permalink"] : undefined,
-				false, // skip symbol resolution
-				this,
-			);
-
-			this.computedData.addTemplateString(
-				"page.outputPath",
-				async function (data) {
-					return this.tmpl.getOutputPath(data);
-				},
-				data.permalink ? ["permalink"] : undefined,
-				false, // skip symbol resolution
-				this,
-			);
+			// Both fields must describe the same render, even for a function-valued permalink.
+			let locations;
+			const resolve = () => (locations ??= this.#outputLocations(data));
+			const dependencies = computedData.permalink === undefined ? [] : ["permalink"];
+			this.computedData.add("page.url", async () => (await resolve()).url, dependencies, false);
+			this.computedData.add("page.outputPath", async () => (await resolve()).outputPath, dependencies, false);
 
 			ReservedData.checkSubset(computedData);
 
@@ -505,25 +284,9 @@ class Template extends TemplateContent {
 			debug("First round of computed data for %o", this.inputPath);
 			await this.computedData.setupData(data, function (entry) {
 				return !this.isUsesStartsWith(entry, "collections.");
-
-				// TODO possible improvement here is to only process page.url, page.outputPath, permalink
-				// instead of only punting on things that rely on collections.
-				// let firstPhaseComputedData = ["page.url", "page.outputPath", ...this.getOrderFor("page.url"), ...this.getOrderFor("page.outputPath")];
-				// return firstPhaseComputedData.indexOf(entry) > -1;
 			});
 		} else {
-			if (!("page" in data)) {
-				data.page = {};
-			}
-
-			// pagination will already have these set via Pagination->getPageTemplates
-			if (data.page.url && data.page.outputPath) {
-				return;
-			}
-
-			let { href, path } = await this.getOutputLocations(data);
-			data.page.url = href;
-			data.page.outputPath = path;
+			Object.assign(data.page, await this.#outputLocations(data));
 		}
 	}
 
@@ -558,7 +321,7 @@ class Template extends TemplateContent {
 				},
 				get() {
 					if (this.needsCheck && this._templateContent === undefined) {
-						if (this.template.isRenderable()) {
+						if (this.template.renderMode !== "skip") {
 							// should at least warn here
 							throw new TemplateContentPrematureUseError(
 								`Tried to use templateContent too early on ${this.inputPath}${
@@ -590,84 +353,45 @@ class Template extends TemplateContent {
 	}
 
 	async getTemplates(data) {
-		let rawInput = await this.getPreRender();
+		const rawInput = await this.getPreRender();
 		data.page.rawInput = rawInput;
-
-		if (!Pagination.hasPagination(data)) {
-			await this.addComputedData(data);
-
-			let obj = {
-				template: this, // not on the docs but folks are relying on it
+		const variants = "pagination" in data ? paginate(data, this.config, this.inputPath) : [data];
+		const pages = [];
+		for (const variant of variants) {
+			const template = variant === data ? this : this.#pageTemplate();
+			await template.addComputedData(variant);
+			const { page } = variant;
+			pages.push(Template.augmentWithTemplateContentProperty({
+				template,
 				rawInput,
-				groupNumber: 0, // i18n plugin
-				data,
-
-				page: data.page,
+				pageNumber: variant.pagination?.pageNumber,
+				data: variant,
+				page,
 				inputPath: this.inputPath,
 				fileSlug: this.fileSlugStr,
 				filePathStem: this.filePathStem,
-				date: data.page.date,
-				outputPath: data.page.outputPath,
-				url: data.page.url,
-			};
-
-			obj = Template.augmentWithTemplateContentProperty(obj);
-
-			return [obj];
-		} else {
-			// needs collections for pagination items
-			// but individual pagination entries won’t be part of a collection
-			this.paging = new Pagination(this, data, this.config);
-
-			let pageTemplates = await this.paging.getPageTemplates();
-			let objects = [];
-
-			for (let pageEntry of pageTemplates) {
-				await pageEntry.template.addComputedData(pageEntry.data);
-
-				let obj = {
-					template: pageEntry.template, // not on the docs but folks are relying on it
-					rawInput,
-					pageNumber: pageEntry.pageNumber,
-					groupNumber: pageEntry.groupNumber || 0,
-
-					data: pageEntry.data,
-
-					inputPath: this.inputPath,
-					fileSlug: this.fileSlugStr,
-					filePathStem: this.filePathStem,
-
-					page: pageEntry.data.page,
-					date: pageEntry.data.page.date,
-					outputPath: pageEntry.data.page.outputPath,
-					url: pageEntry.data.page.url,
-				};
-
-				obj = Template.augmentWithTemplateContentProperty(obj);
-
-				objects.push(obj);
-			}
-
-			return objects;
+				date: page.date,
+				outputPath: page.outputPath,
+				url: page.url,
+			}));
 		}
+		return pages;
 	}
 
-	async _write({ url, outputPath, rawInput }, finalContent) {
-		let lang = {
-			start: "Writing",
-			finished: "written",
-		};
+	// Each paginated result needs independent computed data and rendered content.
+	#pageTemplate() {
+		const template = new Template(this.inputPath, this.templateData, this.extensionMap, this.eleventyConfig);
+		template.logger = this.logger;
+		template.transforms = this.transforms;
+		template.renderMode = this.renderMode;
+		return template;
+	}
 
-		if (!this.isDryRun) {
-			if (this.logger.isLoggingEnabled()) {
-				let engineList = this.templateRender.getReadableEnginesListDifferingFromFileExtension();
-				let suffix = engineList ? ` (${engineList})` : "";
-				this.logger.log(
-					`${lang.start} ${outputPath} ${chalk.gray(`from ${this.inputPath}${suffix}`)}`,
-				);
-			}
-		} else if (this.isDryRun) {
-			return;
+	_write({ url, outputPath, rawInput }, finalContent) {
+		if (this.logger.isLoggingEnabled()) {
+			const engineList = this.templateRender.getReadableEnginesListDifferingFromFileExtension();
+			const suffix = engineList ? ` (${engineList})` : "";
+			this.logger.log(`Writing ${outputPath} ${chalk.gray(`from ${this.inputPath}${suffix}`)}`);
 		}
 
 		let templateBenchmarkDir = this.bench.get("Template make parent directory");
@@ -689,8 +413,7 @@ class Template extends TemplateContent {
 		this.fsManager.writeFileSync(outputPath, finalContent);
 
 		templateBenchmark.after();
-		this.writeCount++;
-		debug(`${outputPath} ${lang.finished}.`);
+		debug(`${outputPath} written.`);
 
 		return {
 			inputPath: this.inputPath,
@@ -701,90 +424,26 @@ class Template extends TemplateContent {
 		};
 	}
 
-	async #renderPageEntryWithLayoutsAndTransforms(pageEntry) {
-		// Skip layouts and transforms for unchanged pages during incremental builds.
-		if (pageEntry.template.isDryRun && pageEntry.template.isIncremental) {
-			return pageEntry.templateContent;
-		}
-
-		let content;
-		let layoutKey = pageEntry.data[this.config.keys.layout];
-		if (this.templateRender.useLayouts && layoutKey) {
-			let layout = pageEntry.template.getLayout(layoutKey);
+	async renderPageEntry(pageEntry) {
+		let content = pageEntry.templateContent;
+		if (this.templateUsesLayouts(pageEntry.data)) {
+			const layout = this.getLayout(pageEntry.data[this.config.keys.layout]);
 			content = await layout.renderLayoutPageEntry(pageEntry);
-		} else {
-			content = pageEntry.templateContent;
 		}
-
 		return this.runTransforms(content, pageEntry);
 	}
 
-	// This could be `static`
-	async renderPageEntry(pageEntry) {
-		// @cachedproperty
-		if (!pageEntry.template.#cacheRenderedTransformsAndLayoutsPromise) {
-			pageEntry.template.#cacheRenderedTransformsAndLayoutsPromise =
-				pageEntry.template.#renderPageEntryWithLayoutsAndTransforms(pageEntry);
+	async generateMapEntry(mapEntry, dryRun) {
+		const results = [];
+		if (this.renderMode !== "write") return results;
+
+		for (const page of mapEntry._pages) {
+			// Collection-only content was already rendered by TemplateMap.
+			if (page.outputPath === false) continue;
+			const content = await page.template.renderPageEntry(page);
+			if (!dryRun && content !== undefined) results.push(this._write(page, content));
 		}
-
-		return pageEntry.template.#cacheRenderedTransformsAndLayoutsPromise;
-	}
-
-	async generateMapEntry(mapEntry) {
-		let ret = [];
-
-		for (let page of mapEntry._pages) {
-			if (!page.template.isRenderable()) {
-				debug("Template not written %o from %o.", page.outputPath, page.template.inputPath);
-				continue;
-			}
-
-			// Collection-only pages still render even when permalink is false.
-			let content = await page.template.renderPageEntry(page);
-			if (!page.template.behavior.isWriteable()) {
-				debug(
-					"Template not written %o from %o (via permalink: false, permalink.build: false, or a permalink object without a build property).",
-					page.outputPath,
-					page.template.inputPath,
-				);
-				continue;
-			}
-
-			// compile returned undefined
-			if (content !== undefined) {
-				ret.push(this._write(page, content));
-			}
-		}
-
-		return Promise.all(ret);
-	}
-
-	async clone() {
-		// QUESTION do we need to even run the constructor here or can we simplify it even more
-		let tmpl = new Template(
-			this.inputPath,
-			this.templateData,
-			this.extensionMap,
-			this.eleventyConfig,
-		);
-
-		tmpl.logger = this.logger;
-
-		// Preserve the cached read when cloning for pagination.
-		// Does not yet include .computedData
-		for (let key in this) {
-			tmpl[key] = this[key];
-		}
-
-		return tmpl;
-	}
-
-	getWriteCount() {
-		return this.writeCount;
-	}
-
-	getRenderCount() {
-		return this.renderCount;
+		return results;
 	}
 
 	getInputFileStat() {
@@ -874,18 +533,6 @@ class Template extends TemplateContent {
 		}
 
 		return this._getDateInstance("birthtimeMs");
-	}
-
-	// Important reminder: Template data is first generated in TemplateMap
-	async getTemplateMapEntry(data) {
-		this.behavior.setRenderViaDataCascade(data);
-
-		// does not return outputPath or url, we don’t want to render permalinks yet
-		return {
-			template: this,
-			inputPath: this.inputPath,
-			data,
-		};
 	}
 }
 

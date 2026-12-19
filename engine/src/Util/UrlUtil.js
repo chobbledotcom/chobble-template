@@ -7,18 +7,3 @@ export function isValidUrl(url) {
 		return false;
 	}
 }
-
-export function getDirectoryFromUrl(url) {
-	if (url === false) {
-		return false;
-	}
-
-	// returns a url
-	if (url.endsWith("/")) {
-		return url;
-	}
-
-	let parts = url.split("/");
-	parts.pop();
-	return parts.join("/") + "/";
-}

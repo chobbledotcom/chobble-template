@@ -41,7 +41,6 @@ export default class UserConfig {
     layoutResolution: boolean | undefined;
     /** @type {object} */
     transforms: object;
-    dynamicPermalinks: boolean | undefined;
     useGitIgnore: boolean | undefined;
     watchIgnores: Set<any> | undefined;
     watchJavaScriptDependencies: boolean | undefined;
@@ -83,7 +82,6 @@ export default class UserConfig {
     addPassthroughCopy(fileOrDir: string | object, copyOptions?: object): any;
     amendLibrary(engineName: any, callback: any): void;
     setLiquidOptions(options: any): void;
-    setDynamicPermalinks(enabled: any): void;
     setUseGitIgnore(enabled: any): void;
     addWatchTarget(additionalWatchTargets: any, options?: {}): void;
     setWatchJavaScriptDependencies(watchEnabled: any): void;
@@ -116,7 +114,6 @@ export default class UserConfig {
         liquidFilters: any;
         liquidShortcodes: any;
         javascriptFunctions: any;
-        dynamicPermalinks: boolean | undefined;
         useGitIgnore: boolean | undefined;
         ignores: Set<any>;
         watchIgnores: Set<any> | undefined;
