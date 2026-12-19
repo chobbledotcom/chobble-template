@@ -1,7 +1,7 @@
 # Chobble Template
 
 A static-site template for small informational and marketing sites, built on
-[Eleventy](https://www.11ty.dev/) and Node.js. Pages are
+Node.js and Chobble's [local fork](engine/) of [Eleventy](https://www.11ty.dev/). Pages are
 assembled from composable, schema-validated content blocks written in YAML
 frontmatter, so engineering-adjacent authors (and AI assistants) can build and
 edit pages without touching templates.

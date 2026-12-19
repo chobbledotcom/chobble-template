@@ -16,7 +16,8 @@
 		"test/test-site-data-hooks.js"
 	],
 	"project": [
-		"**/*.{js,mjs}"
+		"**/*.{js,mjs}",
+		"!engine/**"
 	],
 	"ignore": [],
 	"ignoreDependencies": [

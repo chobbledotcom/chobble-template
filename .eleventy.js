@@ -1,4 +1,4 @@
-import { EleventyHtmlBasePlugin, RenderPlugin } from "@awesome.me/buildawesome";
+import { HtmlBasePlugin, RenderPlugin } from "@chobble/engine";
 import schemaPlugin from "@quasibit/eleventy-plugin-schema";
 import getConfig from "#data/config.js";
 
@@ -75,7 +75,7 @@ export default async function (eleventyConfig) {
 
   eleventyConfig.addPlugin(schemaPlugin);
   eleventyConfig.addPlugin(RenderPlugin);
-  eleventyConfig.addPlugin(EleventyHtmlBasePlugin);
+  eleventyConfig.addPlugin(HtmlBasePlugin);
   eleventyConfig.addGlobalData("pathPrefix", PATH_PREFIX);
 
   eleventyConfig.amendLibrary("md", amendMarkdown);

@@ -287,10 +287,6 @@ const createTestSite = async (options = {}) => {
     path.join(rootDir, "node_modules"),
     path.join(siteDir, "node_modules"),
   );
-  fs.symlinkSync(
-    path.join(rootDir, "packages"),
-    path.join(siteDir, "packages"),
-  );
 
   // Create the site object with all methods
   const inDir =
@@ -328,7 +324,7 @@ const createTestSite = async (options = {}) => {
           [
             "--import",
             pathToFileURL(SITE_DATA_REGISTER).href,
-            "./node_modules/@11ty/eleventy/cmd.cjs",
+            path.join(rootDir, "engine", "cli.js"),
             "--quiet",
           ],
           {
@@ -352,7 +348,7 @@ const createTestSite = async (options = {}) => {
         ]);
 
         if (status !== 0) {
-          const error = new Error(`Eleventy build failed:\n${stdout}${stderr}`);
+          const error = new Error(`Chobble build failed:\n${stdout}${stderr}`);
           error.stdout = stdout;
           error.stderr = stderr;
           throw error;

@@ -21,8 +21,8 @@ export type {
 // Eleventy Types
 // =============================================================================
 
-/** Build Awesome's official configuration API (Eleventy v4 UserConfig). */
-export type UserConfig = import("@awesome.me/buildawesome/UserConfig").default;
+/** Configuration shared by the local engine and site configurators. */
+export type { default as UserConfig } from "@chobble/engine/UserConfig";
 
 export type {
   // Page data

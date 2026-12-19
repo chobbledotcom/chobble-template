@@ -1,0 +1,51 @@
+{
+	"name": "@chobble/engine",
+	"version": "4.0.0-alpha.10+chobble.1",
+	"private": true,
+	"description": "Chobble's Node-only fork of Eleventy",
+	"license": "MIT",
+	"upstream": {
+		"package": "@11ty/eleventy@4.0.0-alpha.10",
+		"source": "https://github.com/11ty/buildawesome/tree/f77b4cb34e54848d1a606485a462d077c646a20b",
+		"integrity": "sha512-yAJ3L9l+5GtFZ9c4Zu9dJEUGbxSKGwK7mQDeaZNlNewny9APUHdW8xaPIip5140xvlL7QRFRct1GdPNg93kVGg=="
+	},
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./types/index.d.ts",
+			"default": "./src/Core.js"
+		},
+		"./cli": {
+			"types": "./types/cli.d.ts",
+			"default": "./cli.js"
+		},
+		"./UserConfig": { "types": "./types/UserConfig.d.ts" }
+	},
+	"engines": { "node": ">=22.15" },
+	"dependencies": {
+		"@11ty/dependency-tree": "^4.0.2",
+		"@11ty/dependency-tree-esm": "^2.0.4",
+		"@11ty/dependency-tree-typescript": "^1.0.0",
+		"@11ty/eleventy-dev-server": "^3.0.0-alpha.10",
+		"@11ty/eleventy-utils": "^2.0.7",
+		"@11ty/gray-matter": "^2.1.0",
+		"@11ty/lodash-custom": "^4.17.21",
+		"@11ty/parse-date-strings": "^2.0.6",
+		"@11ty/posthtml-urls": "^1.0.3",
+		"@11ty/recursive-copy": "^5.0.2",
+		"@sindresorhus/slugify": "^3.0.0",
+		"chokidar": "^5.0.0",
+		"dependency-graph": "^1.0.0",
+		"import-module-string": "^2.0.3",
+		"kleur": "^4.1.5",
+		"liquidjs": "^10.27.1",
+		"markdown-it": "^14.2.0",
+		"moo": "0.5.2",
+		"node-retrieve-globals": "^6.0.1",
+		"obug": "^2.1.3",
+		"picomatch": "^4.0.4",
+		"posthtml": "^0.16.7",
+		"semver": "^7.8.5",
+		"tinyglobby": "^0.2.17"
+	}
+}

@@ -84,13 +84,16 @@ disagree with reality, regenerate rather than trusting either.
 | `skills/chobble-template-site-builder/` | The Agent Skill: workflow, references, and evals |
 | `.github/workflows/` | CI and the deployment workflows |
 | `.pages.yml` | Generated PagesCMS editing config |
-| `.eleventy.js` | Eleventy entry point: plugin and subsystem registration |
+| `engine/` | Chobble's Node-only fork of Eleventy; [upstream revision](engine/package.json) and [MIT notice](engine/LICENSE) |
+| `.eleventy.js` | Site configuration: plugin and subsystem registration |
 | `CLAUDE.md` | Handwritten engineering policy for agents and maintainers |
 
 ## What Happens During A Build
 
-`npm run build` runs `scripts/eleventy-build.js`, a fail-fast wrapper around
-the Eleventy CLI, then checks every internal link. In order:
+`npm run build` runs `scripts/eleventy-build.js` with the local `@chobble/engine`
+package, then checks every internal link. The engine supports Liquid, HTML,
+Markdown and the site's SCSS extension. It does not aim to run arbitrary
+Eleventy projects. In order:
 
 1. **Site data validation.** `validateSiteData()` scans the identity files
    for placeholder values before Eleventy starts; then, as Eleventy loads its
@@ -140,10 +143,9 @@ the Eleventy CLI, then checks every internal link. In order:
    including `hreflang` targets, against the routes that were actually
    written.
 
-`npm run serve` runs the same wrapper with Eleventy's dev server and
-incremental rebuilds. Both commands fail loudly — the wrapper scans build
-output for error patterns and prints a failure banner rather than exiting
-cleanly on a broken build.
+`npm run serve` starts the local engine with the Eleventy dev server and
+incremental rebuilds. Pagefind runs after the initial build succeeds.
+Build failures propagate directly from the engine, without parsing CLI logs.
 
 ## The Content Model
 

@@ -33,6 +33,9 @@
       "#eleventy/*": [
         "./src/_lib/eleventy/*"
       ],
+      "#engine/*": [
+        "./engine/src/*"
+      ],
       "#build/*": [
         "./src/_lib/build/*"
       ],
