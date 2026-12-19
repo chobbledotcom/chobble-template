@@ -103,7 +103,7 @@ export const buildImageWrapperStyles = ({
 export const JPEG_FALLBACK_WIDTH = 1300;
 
 /**
- * Default options for eleventy-img processing.
+ * Default options for @chobble/image.
  * Shared between local and external image processing — the single source of
  * truth for the cache directory and URL path. The cache directory resolves
  * through getImageCacheDir at import time, after test setup has had its say.
@@ -118,7 +118,7 @@ export const DEFAULT_IMAGE_OPTIONS = frozenObject({
    * @param {string} src - Source path
    * @param {number} width - Output width
    * @param {string} format - Output format
-   * @param {{manualCacheKey?: string | number}} [options] - Eleventy Image options
+   * @param {{manualCacheKey?: string | number}} [options] - Image options
    * @returns {string} Generated filename
    */
   filenameFormat: (_id, src, width, format, options = {}) => {

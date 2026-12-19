@@ -1,0 +1,229 @@
+import { escapeAttribute } from "entities";
+
+const LOWSRC_FORMAT_PREFERENCE = ["jpeg", "png", "gif", "svg", "webp", "avif"];
+
+const CHILDREN_OBJECT_KEY = "@children";
+
+function generateSrcset(metadataFormatEntry) {
+  if(!Array.isArray(metadataFormatEntry)) {
+    return "";
+  }
+
+  // A single candidate needs no `w` descriptor (a bare URL defaults to 1x density),
+  // which also means it doesn’t require a `sizes` attribute to be valid HTML. See #298.
+  // https://html.spec.whatwg.org/multipage/images.html#srcset-attributes
+  if(metadataFormatEntry.length === 1) {
+    return metadataFormatEntry[0].url;
+  }
+
+  return metadataFormatEntry.map(entry => entry.srcset).join(", ");
+}
+
+/*
+  Returns:
+  e.g. { img: { alt: "", src: "" }
+  e.g. { img: { alt: "", src: "", srcset: "", sizes: "" } }
+  e.g. { picture: {
+    class: "",
+    @children: [
+      { source: { srcset: "", sizes: "" } },
+      { source: { srcset: "", sizes: "" } },
+      { img: { alt: "", src: "", srcset: "", sizes: "" } },
+    ]
+  }
+ */
+function generateObject(metadata, userDefinedImgAttributes = {}, userDefinedPictureAttributes = {}, options = {}) {
+  let htmlOptions = options?.htmlOptions || {};
+  let imgAttributes = Object.assign({}, options?.defaultAttributes, htmlOptions?.imgAttributes, userDefinedImgAttributes);
+  let pictureAttributes = Object.assign({}, htmlOptions?.pictureAttributes, userDefinedPictureAttributes);
+
+  // The attributes.src gets overwritten later on. Save it here to make the error outputs less cryptic.
+  let originalSrc = imgAttributes.src;
+
+  if(imgAttributes.alt === undefined) {
+    // You bet we throw an error on missing alt (alt="" works okay)
+    throw new Error(`Missing \`alt\` attribute on image: ${originalSrc}`);
+  }
+
+  let formats = Object.keys(metadata);
+  let values = Object.values(metadata);
+  let entryCount = 0;
+  for(let imageFormat of values) {
+    entryCount += imageFormat.length;
+  }
+
+  if(entryCount === 0) {
+    throw new Error("No image results found in generateHTML.");
+  }
+
+  let lowsrc;
+  let lowsrcFormat;
+  for(let format of LOWSRC_FORMAT_PREFERENCE) {
+    if((format in metadata) && metadata[format].length) {
+      lowsrcFormat = format;
+      lowsrc = metadata[lowsrcFormat];
+      break;
+    }
+  }
+
+  // Handle if empty intersection between format and LOWSRC_FORMAT_PREFERENCE (e.g. gif)
+  // If there’s only one format in the results, use that
+  if(!lowsrc && formats.length === 1) {
+    lowsrcFormat = formats[0];
+    lowsrc = metadata[lowsrcFormat];
+  }
+
+  if(!lowsrc || !lowsrc.length) {
+    throw new Error(`Could not find the lowest <img> source for responsive markup for ${originalSrc}`);
+  }
+
+  imgAttributes.src = lowsrc[0].url;
+
+  if(htmlOptions.fallback === "largest" || htmlOptions.fallback === undefined) {
+    imgAttributes.width = lowsrc[lowsrc.length - 1].width;
+    imgAttributes.height = lowsrc[lowsrc.length - 1].height;
+  } else if(htmlOptions.fallback === "smallest") {
+    imgAttributes.width = lowsrc[0].width;
+    imgAttributes.height = lowsrc[0].height;
+  } else {
+    throw new Error("Invalid `fallback` option specified. 'largest' and 'smallest' are supported. Received: " + htmlOptions.fallback);
+  }
+
+  let imgAttributesWithoutSizes = Object.assign({}, imgAttributes);
+  delete imgAttributesWithoutSizes.sizes;
+
+  // <img>: one format and one size
+  if(entryCount === 1) {
+    return {
+      img: imgAttributesWithoutSizes
+    };
+  }
+
+  // Per the HTML specification sizes is required srcset is using the `w` unit
+  // https://html.spec.whatwg.org/dev/semantics.html#the-link-element:attr-link-imagesrcset-4
+  // Using the default "100vw" is okay
+  let missingSizesErrorMessage = `Missing \`sizes\` attribute on image optimization from: ${originalSrc}. Workarounds: 1. Use a single output width for this image 2. Use \`loading="lazy"\` which will add \`sizes="auto"\` (browser support may vary)`;
+
+  // Only a multi-candidate srcset uses a `w` descriptor, which requires `sizes`. When
+  // `loading="lazy"` is set (and `sizes` isn’t already specified), default to `sizes="auto"`
+  // (browser support varies) instead of throwing. A single candidate drops the descriptor
+  // (see `generateSrcset`) and needs no `sizes`, so don’t add one in that case (see #298).
+  if(lowsrc.length > 1 && !imgAttributes.sizes && imgAttributes.loading === "lazy") {
+    imgAttributes.sizes = "auto";
+  }
+
+  // <img srcset>: one format and multiple sizes
+  if(formats.length === 1) { // implied entryCount > 1
+    if(entryCount > 1 && !imgAttributes.sizes) {
+      throw new Error(missingSizesErrorMessage);
+    }
+
+    let imgAttributesCopy = Object.assign({}, imgAttributesWithoutSizes);
+    imgAttributesCopy.srcset = generateSrcset(lowsrc);
+    imgAttributesCopy.sizes = imgAttributes.sizes;
+
+    return {
+      img: imgAttributesCopy
+    };
+  }
+
+  let children = [];
+  values.filter(imageFormat => {
+    return imageFormat.length > 0 && (lowsrcFormat !== imageFormat[0].format);
+  }).forEach(imageFormat => {
+    if(imageFormat.length > 1 && !imgAttributes.sizes) {
+      throw new Error(missingSizesErrorMessage);
+    }
+
+    let sourceAttrs = {
+      type: imageFormat[0].sourceType,
+      srcset: generateSrcset(imageFormat),
+    };
+
+    if(imgAttributes.sizes) {
+      sourceAttrs.sizes = imgAttributes.sizes;
+    }
+
+    children.push({
+      "source": sourceAttrs
+    });
+  });
+
+  /*
+  Add lowsrc as an img, for browsers that don’t support picture or the formats provided in source
+
+  If we have more than one size, we can use srcset and sizes.
+  If the browser doesn't support those attributes, it should ignore them.
+   */
+  let imgAttributesForPicture = Object.assign({}, imgAttributesWithoutSizes);
+  if (lowsrc.length > 1) {
+    if (!imgAttributes.sizes) {
+      // Per the HTML specification sizes is required srcset is using the `w` unit
+      // https://html.spec.whatwg.org/dev/semantics.html#the-link-element:attr-link-imagesrcset-4
+      // Using the default "100vw" is okay
+      throw new Error(missingSizesErrorMessage);
+    }
+
+    imgAttributesForPicture.srcset = generateSrcset(lowsrc);
+    imgAttributesForPicture.sizes = imgAttributes.sizes;
+  }
+
+  // Auto-sized sources need a lazy fallback that also opts in. A single
+  // JPEG without srcset can only have the bare sizes="auto" keyword.
+  if(lowsrc.length === 1 && imgAttributes.loading === "lazy" && metadata.webp?.length > 1) {
+    imgAttributesForPicture = { sizes: "auto", ...imgAttributesForPicture };
+  }
+
+  children.push({
+    "img": imgAttributesForPicture
+  });
+
+  return {
+    "picture": {
+      ...pictureAttributes,
+      [CHILDREN_OBJECT_KEY]: children,
+    }
+  };
+}
+
+function mapObjectToHTML(tagName, attrs = {}) {
+  let attrHtml = Object.entries(attrs).map(entry => {
+    let [key, value] = entry;
+    if(key === CHILDREN_OBJECT_KEY) {
+      return false;
+    }
+
+    // Issue #82
+    if(key === "alt") {
+      return `${key}="${value ? escapeAttribute(value) : ""}"`;
+    }
+
+    return `${key}="${value}"`;
+  }).filter(keyPair => Boolean(keyPair)).join(" ");
+
+  return `<${tagName}${attrHtml ? ` ${attrHtml}` : ""}>`;
+}
+
+export function generateHTML(metadata, attributes = {}, htmlOptionsOverride = {}) {
+  let htmlOptions = htmlOptionsOverride;
+
+  let isInline = htmlOptions.whitespaceMode !== "block";
+  let markup = [];
+
+  // htmlOptions.imgAttributes and htmlOptions.pictureAttributes are merged in generateObject
+  let obj = generateObject(metadata, attributes, {}, { htmlOptions });
+  for(let tag in obj) {
+    markup.push(mapObjectToHTML(tag, obj[tag]));
+
+    // <picture>
+    if(Array.isArray(obj[tag]?.[CHILDREN_OBJECT_KEY])) {
+      for(let child of obj[tag][CHILDREN_OBJECT_KEY]) {
+        let childTagName = Object.keys(child)[0];
+        markup.push((!isInline ? "  " : "") + mapObjectToHTML(childTagName, child[childTagName]));
+      }
+
+      markup.push(`</${tag}>`);
+    }
+  }
+  return markup.join(!isInline ? "\n" : "");
+}

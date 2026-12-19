@@ -6,6 +6,7 @@
       "**/*.mjs",
       "!_site",
       "!engine",
+      "!image",
       "!coverage",
       "!result",
       "!test/temp-*",

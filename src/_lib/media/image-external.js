@@ -1,7 +1,7 @@
 /**
  * External image processing - handles images from external URLs.
  *
- * External images are fetched and processed through eleventy-img, which
+ * External images are fetched and processed through @chobble/image, which
  * downloads and caches them locally. This provides:
  * - Local caching for faster builds and reduced external requests
  * - Responsive image generation with multiple widths
@@ -9,7 +9,7 @@
  * - LQIP (Low Quality Image Placeholder) generation
  */
 import crypto from "node:crypto";
-import { getEleventyImg, LQIP_WIDTH } from "#media/image-lqip.js";
+import { LQIP_WIDTH } from "#media/image-lqip.js";
 import * as pipeline from "#media/image-pipeline.js";
 import {
   buildImageWrapperStyles,
@@ -34,11 +34,11 @@ const EXTERNAL_IMAGE_OPTIONS = {
 };
 
 /**
- * Process an external image URL through eleventy-img into wrapped HTML.
+ * Process an external image URL through @chobble/image into wrapped HTML.
  * Downloads and caches the image locally; throws if it cannot be fetched.
  *
  * Deduplicated to avoid duplicate concurrent work for the same URL/options tuple.
- * While eleventy-img disk-caches downloaded images, this still prevents
+ * While @chobble/image disk-caches downloaded images, this still prevents
  * overlapping fetch/processing work without retaining every settled result in memory.
  */
 const processExternal = dedupeAsync(
@@ -56,7 +56,7 @@ const processExternal = dedupeAsync(
     } = props;
     const requestedWidths = parseWidths(widths);
     const webpWidths = [LQIP_WIDTH, ...requestedWidths];
-    const { default: imageFn } = await getEleventyImg();
+    const { default: imageFn } = await import("@chobble/image");
     const attrs = prepareImageAttributes(props);
 
     const urlHash = crypto

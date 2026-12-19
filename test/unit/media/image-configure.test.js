@@ -8,16 +8,8 @@ import {
   withTempDirAsync,
 } from "#test/test-utils.js";
 
-const servePlugin = { name: "serve-plugin" };
-vi.mock("#media/image-lqip.js", async (importOriginal) => {
-  const actual = await importOriginal();
-  const stubEleventyImg = () =>
-    Promise.resolve({ eleventyImageOnRequestDuringServePlugin: servePlugin });
-  return { ...actual, getEleventyImg: stubEleventyImg };
-});
-
 describe("configureImages", () => {
-  test("registers the shortcode, filter, plugin, and image collection", async () => {
+  test("registers the shortcode, filter and image collection", async () => {
     await withTempDirAsync("image-configure-collection", async (dir) => {
       // The collection globs src/images relative to the working directory
       mkdirSync(join(dir, "src/images"), { recursive: true });
@@ -31,7 +23,6 @@ describe("configureImages", () => {
 
         expect(typeof mockConfig.asyncShortcodes.image).toBe("function");
         expect(typeof mockConfig.filters.normalizeImageUrl).toBe("function");
-        expect(mockConfig.pluginCalls[0].plugin).toBe(servePlugin);
         expect(mockConfig.collections.images().toSorted()).toEqual([
           "alpha.jpg",
           "beta.jpg",

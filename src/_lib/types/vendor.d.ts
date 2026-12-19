@@ -4,7 +4,6 @@
  * (like eleventy-dev-server.d.ts does) when a typed surface earns its keep.
  */
 
-declare module "@11ty/eleventy-img";
 declare module "@11ty/eleventy-plugin-rss";
 declare module "@quasibit/eleventy-plugin-schema";
 declare module "markdown-it";
