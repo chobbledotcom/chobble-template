@@ -703,7 +703,7 @@ class TemplateData {
 				tags = data.tags;
 			} else if (data.tags) {
 				throw new Error(
-					`String or Array expected for \`tags\`${options.file ? ` in ${options.isVirtualTemplate ? "virtual " : ""}template: ${options.file}` : ""}. Received: ${inspect(data.tags)}`,
+					`String or Array expected for \`tags\`${options.file ? ` in template: ${options.file}` : ""}. Received: ${inspect(data.tags)}`,
 				);
 			}
 

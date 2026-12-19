@@ -1,7 +1,6 @@
 import { parse } from "node:path";
 import { statSync } from "node:fs";
 
-import lodash from "@11ty/lodash-custom";
 import { Merge, TemplatePath, isPlainObject } from "@11ty/eleventy-utils";
 
 import chalk from "./Adapters/Packages/chalk.js";
@@ -21,11 +20,8 @@ import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import ReservedData from "./Util/ReservedData.js";
 import TransformsUtil from "./Util/TransformsUtil.js";
 import { FileSystemUtilities } from "./Util/FileSystemUtilities.js";
-import { TemplatePreprocessors } from "./TemplatePreprocessors.js";
 import { getDirectoryFromUrl } from "./Util/UrlUtil.js";
 import { ResolveConfigurationData } from "./Data/ResolveConfigurationData.js";
-
-const { set: lodashSet, get: lodashGet } = lodash;
 
 const debug = createDebug("Template");
 
@@ -37,8 +33,6 @@ class Template extends TemplateContent {
 
 	#cacheRenderedPromise;
 	#cacheRenderedTransformsAndLayoutsPromise;
-	#preprocessors;
-	#preprocessorCache;
 
 	constructor(templatePath, templateData, extensionMap, config) {
 		super(templatePath, config);
@@ -62,10 +56,7 @@ class Template extends TemplateContent {
 		this.fileSlugStr = this.fileSlug.getSlug();
 		this.filePathStem = this.fileSlug.getFullPathWithoutExtension();
 
-		this.outputFormat = "fs";
-
 		this.behavior = new TemplateBehavior(this.config);
-		this.behavior.setOutputFormat(this.outputFormat);
 	}
 
 	#initFileSlug() {
@@ -122,9 +113,6 @@ class Template extends TemplateContent {
 	}
 
 	reset() {
-		// *always* runs once per build (even though it’s called twice internally)
-		this.#preprocessorCache = undefined;
-
 		// *always* runs once per build
 		this.#dataCache = undefined;
 
@@ -141,11 +129,6 @@ class Template extends TemplateContent {
 			this.#cacheRenderedPromise = undefined;
 			this.#cacheRenderedTransformsAndLayoutsPromise = undefined;
 		}
-	}
-
-	setOutputFormat(to) {
-		this.outputFormat = to;
-		this.behavior.setOutputFormat(to);
 	}
 
 	setDryRunViaIncremental(isIncremental) {
@@ -710,35 +693,8 @@ class Template extends TemplateContent {
 		});
 	}
 
-	// via TemplateWriter->createTemplate #4292 #3933
-	setPreprocessors(preprocessors) {
-		this.#preprocessors = preprocessors;
-	}
-
-	async runPreprocessors(data) {
-		// @cachedproperty
-		if (!this.#preprocessorCache) {
-			this.#preprocessorCache = TemplatePreprocessors.runAll(this.#preprocessors, this, data);
-		}
-
-		return this.#preprocessorCache;
-	}
-
 	async getTemplates(data) {
-		let { skippedVia: skippedViaPreprocessorName, content: rawInput } =
-			await this.runPreprocessors(data);
-
-		if (skippedViaPreprocessorName) {
-			debug(
-				"Skipping %o, the %o preprocessor returned an explicit `false`",
-				this.inputPath,
-				skippedViaPreprocessorName,
-			);
-			return [];
-		}
-
-		// Raw Input *includes* preprocessor modifications
-		// https://github.com/11ty/eleventy/issues/1206
+		let rawInput = await this.getPreRender();
 		data.page.rawInput = rawInput;
 
 		if (!Pagination.hasPagination(data)) {
@@ -800,7 +756,7 @@ class Template extends TemplateContent {
 		}
 	}
 
-	async _write({ url, outputPath, data, rawInput }, finalContent) {
+	async _write({ url, outputPath, rawInput }, finalContent) {
 		let lang = {
 			start: "Writing",
 			finished: "written",
@@ -808,10 +764,9 @@ class Template extends TemplateContent {
 
 		if (!this.isDryRun) {
 			if (this.logger.isLoggingEnabled()) {
-				let isVirtual = this.isVirtualTemplate();
 				let tr = await this.getTemplateRender();
 				let engineList = tr.getReadableEnginesListDifferingFromFileExtension();
-				let suffix = `${isVirtual ? " (virtual)" : ""}${engineList ? ` (${engineList})` : ""}`;
+				let suffix = engineList ? ` (${engineList})` : "";
 				this.logger.log(
 					`${lang.start} ${outputPath} ${chalk.gray(`from ${this.inputPath}${suffix}`)}`,
 				);
@@ -842,19 +797,13 @@ class Template extends TemplateContent {
 		this.writeCount++;
 		debug(`${outputPath} ${lang.finished}.`);
 
-		let ret = {
+		return {
 			inputPath: this.inputPath,
-			outputPath: outputPath,
+			outputPath,
 			url,
 			content: finalContent,
 			rawInput,
 		};
-
-		if (data && this.config.dataFilterSelectors?.size > 0) {
-			ret.data = this.retrieveDataForJsonOutput(data, this.config.dataFilterSelectors);
-		}
-
-		return ret;
 	}
 
 	async #renderPageEntryWithLayoutsAndTransforms(pageEntry) {
@@ -889,55 +838,17 @@ class Template extends TemplateContent {
 		return pageEntry.template.#cacheRenderedTransformsAndLayoutsPromise;
 	}
 
-	retrieveDataForJsonOutput(data, selectors) {
-		// if "*" is in the selectors, return all data unfiltered.
-		if (selectors.has("*")) {
-			return data;
-		}
-
-		let filtered = {};
-		for (let selector of selectors) {
-			let value = lodashGet(data, selector);
-			lodashSet(filtered, selector, value);
-		}
-		return filtered;
-	}
-
-	async generateMapEntry(mapEntry, to) {
+	async generateMapEntry(mapEntry) {
 		let ret = [];
 
 		for (let page of mapEntry._pages) {
-			let content;
-
-			// Note that behavior.render is overridden when using json output
-			if (page.template.isRenderable()) {
-				// this reuses page.templateContent, it doesn’t render it
-				content = await page.template.renderPageEntry(page);
-			}
-
-			if (to === "json") {
-				let obj = {
-					url: page.url,
-					inputPath: page.inputPath,
-					outputPath: page.outputPath,
-					rawInput: page.rawInput,
-					content,
-				};
-
-				if (this.config.dataFilterSelectors?.size > 0) {
-					obj.data = this.retrieveDataForJsonOutput(page.data, this.config.dataFilterSelectors);
-				}
-
-				// json
-				ret.push(obj);
-				continue;
-			}
-
 			if (!page.template.isRenderable()) {
 				debug("Template not written %o from %o.", page.outputPath, page.template.inputPath);
 				continue;
 			}
 
+			// Collection-only pages still render even when permalink is false.
+			let content = await page.template.renderPageEntry(page);
 			if (!page.template.behavior.isWriteable()) {
 				debug(
 					"Template not written %o from %o (via permalink: false, permalink.build: false, or a permalink object without a build property).",
@@ -1054,40 +965,18 @@ class Template extends TemplateContent {
 				);
 			}
 
-			// special strings
-			if (!this.isVirtualTemplate()) {
-				if (dateValue.toLowerCase() === "git last modified") {
-					let timestamp = await getUpdatedTimestamp(this.inputPath);
-					if (timestamp) {
-						debug(
-							`getMappedDate: found git last modified timestamp for ${this.inputPath}: %o`,
-							timestamp,
-						);
-						return new Date(timestamp);
-					}
-
-					// return now if this file is not yet available in `git`
-					return new Date();
-				}
-				if (dateValue.toLowerCase() === "last modified") {
-					return this._getDateInstance("ctimeMs");
-				}
-				if (dateValue.toLowerCase() === "git created") {
-					let timestamp = await getCreatedTimestamp(this.inputPath);
-					if (timestamp) {
-						debug(
-							`getMappedDate: found git created timestamp for ${this.inputPath}: %o`,
-							timestamp,
-						);
-						return new Date(timestamp);
-					}
-
-					// return now if this file is not yet available in `git`
-					return new Date();
-				}
-				if (dateValue.toLowerCase() === "created") {
-					return this._getDateInstance("birthtimeMs");
-				}
+			const mode = dateValue.toLowerCase();
+			if (mode === "git last modified" || mode === "git created") {
+				const getTimestamp = mode === "git created" ? getCreatedTimestamp : getUpdatedTimestamp;
+				const timestamp = await getTimestamp(this.inputPath);
+				// Files not yet in git use the build time.
+				return timestamp ? new Date(timestamp) : new Date();
+			}
+			if (mode === "last modified") {
+				return this._getDateInstance("ctimeMs");
+			}
+			if (mode === "created") {
+				return this._getDateInstance("birthtimeMs");
 			}
 
 			// try to parse with Luxon
@@ -1106,11 +995,6 @@ class Template extends TemplateContent {
 				dateObj,
 			);
 			return dateObj;
-		}
-
-		// No Date supplied in the Data Cascade
-		if (this.isVirtualTemplate()) {
-			return new Date();
 		}
 
 		return this._getDateInstance("birthtimeMs");

@@ -67,11 +67,6 @@ class TemplateMap {
 
 		let data = await template.getData();
 		let map = await template.getTemplateMapEntry(data);
-		let { skippedVia } = await template.runPreprocessors(data);
-
-		if (!map || skippedVia) {
-			return;
-		}
 
 		this.map.push(map);
 		this.#addToInputPathMap(map); // NEW: Add to lookup Map for O(1) access

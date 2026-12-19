@@ -1,4 +1,4 @@
-import { DeepCopy, TemplatePath, isPlainObject } from "@11ty/eleventy-utils";
+import { DeepCopy, isPlainObject } from "@11ty/eleventy-utils";
 
 import { createDebug } from "./Util/DebugLogUtil.js";
 import { resolvePlugin } from "./Util/ResolvePlugin.js";
@@ -133,8 +133,6 @@ export default class UserConfig {
 		this.linters = {};
 		/** @type {object} */
 		this.transforms = {};
-		/** @type {object} */
-		this.preprocessors = {};
 
 		this.activeNamespace = "";
 		this.dynamicPermalinks = true;
@@ -170,7 +168,6 @@ export default class UserConfig {
 		this.plugins = [];
 
 		this.useTemplateCache = true;
-		this.dataFilterSelectors = new Set();
 
 		/** @type {object} */
 		this.libraryAmendments = {};
@@ -185,8 +182,6 @@ export default class UserConfig {
 		// Moved into TemplateContent->getFrontMatterParsingOptions
 		this.frontMatterParsingOptions = {};
 
-		/** @type {object} */
-		this.virtualTemplates = {};
 		this.freezeReservedData = true;
 		this.customDateParsingCallbacks = new Set();
 
@@ -790,29 +785,6 @@ export default class UserConfig {
 		this.dataFileDirBaseNameOverride = baseName;
 	}
 
-	addTemplate(virtualInputPath, content, data) {
-		// Lookups keys must be normalized
-		virtualInputPath = TemplatePath.stripLeadingDotSlash(
-			TemplatePath.standardizeFilePath(virtualInputPath),
-		);
-		if (this.virtualTemplates[virtualInputPath]) {
-			throw new Error(
-				"Virtual template conflict: you can’t add multiple virtual templates that have the same inputPath: " +
-					virtualInputPath,
-			);
-		}
-
-		this.virtualTemplates[virtualInputPath] = {
-			inputPath: virtualInputPath,
-			data,
-			content,
-		};
-	}
-
-	isVirtualTemplate(virtualInputPath) {
-		return Boolean(this.virtualTemplates[virtualInputPath]);
-	}
-
 	#setDirectory(key, dir) {
 		if (this.isPluginExecution()) {
 			throw new Error(
@@ -875,15 +847,6 @@ export default class UserConfig {
 		name = this.getNamespacedName(name);
 
 		this.transforms[name] = this.#decorateCallback(`"${name}" Transform`, callback);
-	}
-
-	addPreprocessor(name, fileExtensions, callback) {
-		name = this.getNamespacedName(name);
-
-		this.preprocessors[name] = {
-			filter: fileExtensions,
-			callback: this.#decorateCallback(`"${name}" Preprocessor`, callback),
-		};
 	}
 
 	addLinter(name, callback) {
@@ -963,7 +926,6 @@ export default class UserConfig {
 			// filters removed in 1.0 (use addTransform instead)
 			transforms: this.transforms,
 			linters: this.linters,
-			preprocessors: this.preprocessors,
 			globalData: this.globalData,
 			layoutAliases: this.layoutAliases,
 			layoutResolution: this.layoutResolution,
@@ -1003,11 +965,9 @@ export default class UserConfig {
 			plugins: this.plugins,
 			useTemplateCache: this.useTemplateCache,
 			precompiledCollections: this.precompiledCollections,
-			dataFilterSelectors: this.dataFilterSelectors,
 			libraryAmendments: this.libraryAmendments,
 			serverPassthroughCopyBehavior: this.serverPassthroughCopyBehavior,
 			urlTransforms: this.urlTransforms,
-			virtualTemplates: this.virtualTemplates,
 			// `directories` and `directoryAssignments` are merged manually prior to plugin processing
 			freezeReservedData: this.freezeReservedData,
 			customDateParsing: this.customDateParsingCallbacks,

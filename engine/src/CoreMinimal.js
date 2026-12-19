@@ -465,7 +465,7 @@ export class CoreMinimal {
 		// Note these directories are all project root relative
 		this.config.events.emit("buildawesome.directories", this.directories.getUserspaceInstance());
 
-		this.writer = new TemplateWriter(formats, this.templateData, this.eleventyConfig);
+		this.writer = new TemplateWriter(this.templateData, this.eleventyConfig);
 		this.writer.logger = this.logger;
 
 		if (!viaConfigReset) {
@@ -720,40 +720,6 @@ Verbose Output: ${this.verboseMode}`;
 		return this.#isEsm;
 	}
 
-	/**
-	 * Writes templates to the file system.
-	 *
-	 * @async
-	 * @method
-	 * @param {String} subtype - (optional) or "templates" (skips passthrough copy) or "copy" (skips templates)
-	 * @returns {Promise<{Array}>}
-	 */
-	async write(subtype) {
-		if (subtype) {
-			if (subtype !== "fs" && !subtype?.startsWith("fs:")) {
-				subtype = `fs:${subtype}`;
-			}
-			return this.executeBuild(subtype);
-		}
-
-		return this.executeBuild("fs");
-	}
-
-	/**
-	 * Renders templates to a JSON object.
-	 *
-	 * @async
-	 * @method
-	 * @returns {Promise<{Array}>}
-	 */
-	async toJSON() {
-		return this.executeBuild("json");
-	}
-
-	toNDJSON() {
-		throw new Error("Feature removed in v4: https://github.com/11ty/eleventy/issues/3382");
-	}
-
 	/*
 	 * If the active queue has a mix of template/non-template files (includes, etc), swap to run a full build
 	 */
@@ -768,14 +734,7 @@ Verbose Output: ${this.verboseMode}`;
 		return true;
 	}
 
-	/**
-	 * tbd.
-	 *
-	 * @async
-	 * @method
-	 * @returns {Promise<{Array}>} ret - tbd.
-	 */
-	async executeBuild(to = "fs") {
+	async write() {
 		if (this.#needsInit) {
 			if (!this.#initPromise) {
 				this.#initPromise = this.init();
@@ -799,13 +758,7 @@ Verbose Output: ${this.verboseMode}`;
 			this.writer.setIncrementalFiles(incrementalFiles);
 		}
 
-		let returnObj;
 		let hasError = false;
-		let outputMode = String(to);
-		// normalize fs:templates or fs:copy to `fs`
-		if (outputMode.includes(":")) {
-			outputMode = outputMode.split(":").shift();
-		}
 
 		try {
 			let directories = this.directories.getUserspaceInstance();
@@ -819,37 +772,14 @@ Verbose Output: ${this.verboseMode}`;
 				dir: this.config.dir,
 
 				runMode: this.runMode,
-				outputMode,
+				outputMode: "fs",
 				incremental: this.isIncremental,
 			};
 
 			await this.config.events.emit("buildawesome.before", eventsArg);
 
-			let promise;
-			if (to === "fs") {
-				promise = this.writer.write();
-			} else if (to === "fs:templates") {
-				promise = this.writer.writeTemplates();
-			} else if (to === "json") {
-				promise = this.writer.getJSON("json");
-			} else {
-				throw new Error(
-					`Invalid argument for \`Eleventy->executeBuild(${to})\`, expected "json", "fs", or "fs:templates".`,
-				);
-			}
-
-			let resolved = await promise;
-
-			// Passing the processed output to the buildawesome.after event (2.0+)
-			eventsArg.results = resolved.templates;
-
-			if (to === "json" || to === "fs:templates") {
-				// Backwards compat
-				returnObj = resolved.templates;
-			} else {
-				// Backwards compat
-				returnObj = [resolved.passthroughCopy, resolved.templates];
-			}
+			let { passthroughCopy, templates } = await this.writer.write();
+			eventsArg.results = templates;
 
 			// always reset after first build
 			this.setIgnoreInitial(false);
@@ -860,6 +790,7 @@ Verbose Output: ${this.verboseMode}`;
 			await this.config.events.emit("buildawesome.after", eventsArg);
 
 			this.buildCount++;
+			return [passthroughCopy, templates];
 		} catch (error) {
 			hasError = true;
 
@@ -871,22 +802,12 @@ Verbose Output: ${this.verboseMode}`;
 		} finally {
 			this.bench.finish();
 
-			if (outputMode === "fs") {
-				this.logger.logWithOptions({
-					message: this.logFinished(),
-					color: hasError ? "red" : "green",
-					force: true,
-				});
-			}
-
-			debug("Finished.");
-
-			debug(`
-Have a suggestion/feature request/feedback? Feeling frustrated? I want to hear it!
-Open an issue: https://github.com/11ty/buildawesome/issues/new`);
+			this.logger.logWithOptions({
+				message: this.logFinished(),
+				color: hasError ? "red" : "green",
+				force: true,
+			});
 		}
-
-		return returnObj;
 	}
 
 	/**

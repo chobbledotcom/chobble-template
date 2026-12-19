@@ -55,8 +55,6 @@ export default class UserConfig {
     linters: object;
     /** @type {object} */
     transforms: object;
-    /** @type {object} */
-    preprocessors: object;
     activeNamespace: any;
     dynamicPermalinks: boolean | undefined;
     useGitIgnore: boolean | undefined;
@@ -73,7 +71,6 @@ export default class UserConfig {
     watchThrottleWaitTime: number | undefined;
     quietMode: boolean | undefined;
     useTemplateCache: boolean | undefined;
-    dataFilterSelectors: Set<any> | undefined;
     /** @type {object} */
     libraryAmendments: object;
     serverPassthroughCopyBehavior: any;
@@ -81,8 +78,6 @@ export default class UserConfig {
     dataFileDirBaseNameOverride: any;
     /** @type {object} */
     frontMatterParsingOptions: object;
-    /** @type {object} */
-    virtualTemplates: object;
     freezeReservedData: boolean | undefined;
     versionCheck(compatibleRange: any): void;
     on(eventName: any, callback: any): EventEmitter;
@@ -174,8 +169,6 @@ export default class UserConfig {
     addUrlTransform(callback: any): void;
     setDataFileSuffixes(suffixArray: any): void;
     setDataFileBaseName(baseName: any): void;
-    addTemplate(virtualInputPath: any, content: any, data: any): void;
-    isVirtualTemplate(virtualInputPath: any): boolean;
     setInputDirectory(dir: any): void;
     setOutputDirectory(dir: any): void;
     setDataDirectory(dir: any): void;
@@ -185,7 +178,6 @@ export default class UserConfig {
     addDateParsing(callback: any): void;
     addGlobalData(name: any, data: any): this;
     addTransform(name: any, callback: any): void;
-    addPreprocessor(name: any, fileExtensions: any, callback: any): void;
     addLinter(name: any, callback: any): void;
     addLayoutAlias(from: any, to: any): void;
     setLayoutResolution(resolution: any): void;
@@ -200,7 +192,6 @@ export default class UserConfig {
     getMergingConfigObject(): {
         transforms: any;
         linters: any;
-        preprocessors: any;
         globalData: any;
         layoutAliases: any;
         layoutResolution: boolean | undefined;
@@ -234,11 +225,9 @@ export default class UserConfig {
         plugins: any[];
         useTemplateCache: boolean | undefined;
         precompiledCollections: any;
-        dataFilterSelectors: Set<any> | undefined;
         libraryAmendments: any;
         serverPassthroughCopyBehavior: any;
         urlTransforms: any[];
-        virtualTemplates: any;
         freezeReservedData: boolean | undefined;
         customDateParsing: Set<any>;
         errorReporting: any;

@@ -22,12 +22,6 @@ class TemplateLayoutPathResolver {
 		this.init();
 	}
 
-	getVirtualTemplate(layoutPath) {
-		let inputDirRelativePath =
-			this.templateConfig.directories.getLayoutPathRelativeToInputDirectory(layoutPath);
-		return this.config.virtualTemplates[inputDirRelativePath];
-	}
-
 	get dirs() {
 		return this.templateConfig.directories;
 	}
@@ -64,9 +58,6 @@ class TemplateLayoutPathResolver {
 	}
 
 	exists(layoutPath) {
-		if (this.getVirtualTemplate(layoutPath)) {
-			return true;
-		}
 		let fullPath = this.templateConfig.directories.getLayoutPath(layoutPath);
 		let existsCache = this.templateConfig.existsCache;
 		if (existsCache.exists(fullPath) && !existsCache.isDirectory(fullPath)) {

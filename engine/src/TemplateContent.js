@@ -195,17 +195,6 @@ class TemplateContent {
 		return this.inputDir;
 	}
 
-	isVirtualTemplate() {
-		let def = this.getVirtualTemplateDefinition();
-		return !!def;
-	}
-
-	getVirtualTemplateDefinition() {
-		let inputDirRelativeInputPath =
-			this.eleventyConfig.directories.getInputPathRelativeToInputDirectory(this.inputPath);
-		return this.config.virtualTemplates[inputDirRelativeInputPath];
-	}
-
 	getFrontMatterParsingOptions() {
 		if (!this.#frontMatterOptions) {
 			this.#frontMatterOptions = DeepCopy(
@@ -338,12 +327,6 @@ class TemplateContent {
 	async getInputContent() {
 		let tr = await this.getTemplateRender();
 
-		let virtualTemplateDefinition = this.getVirtualTemplateDefinition();
-		if (virtualTemplateDefinition) {
-			let { content } = virtualTemplateDefinition;
-			return content;
-		}
-
 		if (
 			tr.engine.useJavaScriptImport() &&
 			typeof tr.engine.getInstanceFromInputPath === "function"
@@ -394,17 +377,6 @@ class TemplateContent {
 	async #getFrontMatterData() {
 		let fm = await this.read();
 
-		let virtualTemplateDefinition = this.getVirtualTemplateDefinition();
-		let virtualTemplateData;
-		if (virtualTemplateDefinition) {
-			virtualTemplateData = virtualTemplateDefinition.data;
-
-			TemplateData.cleanupData(virtualTemplateData, {
-				file: this.inputPath,
-				isVirtualTemplate: Boolean(virtualTemplateData),
-			});
-		}
-
 		// gray-matter isn’t async-friendly but can return a promise from custom front matter
 		if (fm.data instanceof Promise) {
 			fm.data = await fm.data;
@@ -412,20 +384,14 @@ class TemplateContent {
 
 		let frontMatterData = Object.assign({}, fm.data);
 
-		TemplateData.cleanupData(frontMatterData, {
-			file: this.inputPath,
-			isVirtualTemplate: Boolean(virtualTemplateData),
-		});
+		TemplateData.cleanupData(frontMatterData, { file: this.inputPath });
 
 		let tr = await this.getTemplateRender();
 		let extraData = await tr.engine.getExtraDataFromFile(this.inputPath);
 
-		TemplateData.cleanupData(extraData, {
-			file: this.inputPath,
-			isVirtualTemplate: Boolean(virtualTemplateData),
-		});
+		TemplateData.cleanupData(extraData, { file: this.inputPath });
 
-		let data = Object.assign(frontMatterData, extraData, virtualTemplateData);
+		let data = Object.assign(frontMatterData, extraData);
 
 		return {
 			data,

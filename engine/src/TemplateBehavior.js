@@ -8,7 +8,6 @@ class TemplateBehavior {
 	constructor(config) {
 		this.render = true;
 		this.write = true;
-		this.outputFormat = null;
 
 		if (!config) {
 			throw new Error("Missing config argument in TemplateBehavior");
@@ -36,17 +35,8 @@ class TemplateBehavior {
 		}
 	}
 
-	// permalink *has* a build key or output is json
 	isRenderable() {
-		return this.renderableOverride ?? (this.render || this.isRenderForced());
-	}
-
-	setOutputFormat(format) {
-		this.outputFormat = format;
-	}
-
-	isRenderForced() {
-		return this.outputFormat === "json";
+		return this.renderableOverride ?? this.render;
 	}
 
 	isWriteable() {

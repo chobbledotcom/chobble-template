@@ -1,4 +1,4 @@
-import { TemplatePath, isPlainObject } from "@11ty/eleventy-utils";
+import { TemplatePath } from "@11ty/eleventy-utils";
 
 import Template from "./Template.js";
 import TemplateMap from "./TemplateMap.js";
@@ -20,20 +20,12 @@ class TemplateWriter {
 	#extensionMap;
 	#incrementalFiles = [];
 
-	constructor(
-		templateFormats, // TODO remove this in favor of this.#eleventyFiles
-		templateData,
-		templateConfig,
-	) {
+	constructor(templateData, templateConfig) {
 		if (!templateConfig) {
 			throw new TemplateWriterMissingConfigArgError("Missing config argument.");
 		}
 		this.templateConfig = templateConfig;
 		this.config = templateConfig.getConfig();
-		this.userConfig = templateConfig.userConfig;
-
-		this.templateFormats = templateFormats;
-
 		this.templateData = templateData;
 		this.isDryRun = false;
 		this.writeCount = 0;
@@ -42,26 +34,6 @@ class TemplateWriter {
 		this.isRunInitialBuild = true;
 
 		this._templatePathCache = new Map();
-	}
-
-	get dirs() {
-		return this.templateConfig.directories;
-	}
-
-	get inputDir() {
-		return this.dirs.input;
-	}
-
-	get outputDir() {
-		return this.dirs.output;
-	}
-
-	get templateFormats() {
-		return this._templateFormats;
-	}
-
-	set templateFormats(value) {
-		this._templateFormats = value;
 	}
 
 	/* Getter for error handler */
@@ -115,61 +87,7 @@ class TemplateWriter {
 		this.#eleventyFiles = eleventyFiles;
 	}
 
-	// Tests
-	getPassthroughGlobs() {
-		return this.#eleventyFiles?.passthroughGlobs;
-	}
-
-	getPathsWithVirtualTemplates(paths) {
-		// Support for virtual templates added in 3.0
-		if (this.config.virtualTemplates && isPlainObject(this.config.virtualTemplates)) {
-			let virtualTemplates = Object.keys(this.config.virtualTemplates)
-				.filter((path) => {
-					// Filter out includes/layouts
-					return this.dirs.isTemplateFile(path);
-				})
-				.map((path) => {
-					let fullVirtualPath = this.dirs.getInputPath(path);
-					if (!this.extensionMap.getKey(fullVirtualPath)) {
-						throw new Error(
-							`The virtual template at ${fullVirtualPath} is using a template format that’s not valid for your project. Your project is using: "${this.formats}". Read more about formats: https://v3.11ty.dev/docs/config/#template-formats`,
-						);
-					}
-					return fullVirtualPath;
-				});
-
-			paths = paths.concat(virtualTemplates);
-
-			// Virtual templates can not live at the same place as files on the file system!
-			if (paths.length !== new Set(paths).size) {
-				let conflicts = {};
-				for (let path of paths) {
-					if (conflicts[path]) {
-						throw new Error(
-							`A virtual template had the same path as a file on the file system: "${path}"`,
-						);
-					}
-
-					conflicts[path] = true;
-				}
-			}
-		}
-
-		return paths;
-	}
-
-	async _getAllPaths() {
-		if (!this.#eleventyFiles) {
-			return this.getPathsWithVirtualTemplates([]);
-		}
-
-		// this is now cached upstream by FileSystemSearch
-		let paths = await this.#eleventyFiles.getFiles();
-		paths = this.getPathsWithVirtualTemplates(paths);
-		return paths;
-	}
-
-	createTemplate(path, to = "fs") {
+	createTemplate(path) {
 		let tmpl = this._templatePathCache.get(path);
 		let wasCached = false;
 
@@ -184,13 +102,11 @@ class TemplateWriter {
 			});
 		} else {
 			tmpl = new Template(path, this.templateData, this.extensionMap, this.templateConfig);
-			tmpl.setOutputFormat(to);
 			tmpl.logger = this.logger;
 			this._templatePathCache.set(path, tmpl);
 		}
 
 		tmpl.setTransforms(this.config.transforms);
-		tmpl.setPreprocessors(this.config.preprocessors);
 		tmpl.setLinters(this.config.linters);
 		tmpl.setDryRun(this.isDryRun);
 		tmpl.reset();
@@ -202,7 +118,7 @@ class TemplateWriter {
 	}
 
 	// incrementalFileShape is `template` or `copy` (for passthrough file copy)
-	async #addToTemplateMapIncrementalBuild(incrementalFileShapes, paths, to = "fs") {
+	async #addToTemplateMapIncrementalBuild(incrementalFileShapes, paths) {
 		// Render overrides are only used when `--ignore-initial` is in play and an initial build is not run
 		let ignoreInitialBuild = !this.isRunInitialBuild;
 		let secondOrderRelevantLookup = {};
@@ -211,7 +127,7 @@ class TemplateWriter {
 
 		let promises = [];
 		for (let path of paths) {
-			let { template: tmpl } = this.createTemplate(path, to);
+			let { template: tmpl } = this.createTemplate(path);
 
 			// Note: removed a fix here to fetch missing templateRender instances
 			// that was tested as no longer needed (Issue #3170)
@@ -329,7 +245,7 @@ class TemplateWriter {
 		}
 	}
 
-	async #addToTemplateMapFullBuild(paths, to = "fs") {
+	async #addToTemplateMapFullBuild(paths) {
 		if (this.#incrementalFiles?.length > 0) {
 			throw new Error("Internal error: improper mixing of full build and incremental builds.");
 		}
@@ -337,7 +253,7 @@ class TemplateWriter {
 		let ignoreInitialBuild = !this.isRunInitialBuild;
 		let promises = [];
 		for (let path of paths) {
-			let { template: tmpl, wasCached } = this.createTemplate(path, to);
+			let { template: tmpl, wasCached } = this.createTemplate(path);
 			// Render overrides are only used when `--ignore-initial` is in play and an initial build is not run
 			if (ignoreInitialBuild) {
 				tmpl.setRenderableOverride(false); // disable render
@@ -373,7 +289,7 @@ class TemplateWriter {
 		return this.#eleventyFiles?.getIncrementalFileShapes(paths, this.#incrementalFiles);
 	}
 
-	async #addToTemplateMap(paths, to = "fs") {
+	async #addToTemplateMap(paths) {
 		let incrementalFileShapes = this.getIncrementalFileShapes(paths);
 
 		// Filter out passthrough copy files
@@ -392,26 +308,26 @@ class TemplateWriter {
 		});
 
 		if (this.#incrementalFiles?.length > 0) {
-			await this.#addToTemplateMapIncrementalBuild(incrementalFileShapes, paths, to);
+			await this.#addToTemplateMapIncrementalBuild(incrementalFileShapes, paths);
 		} else {
-			await this.#addToTemplateMapFullBuild(paths, to);
+			await this.#addToTemplateMapFullBuild(paths);
 		}
 	}
 
-	async createTemplateMap(paths, to) {
+	async createTemplateMap(paths) {
 		this.templateMap = new TemplateMap(this.templateConfig);
 
-		await this.#addToTemplateMap(paths, to);
+		await this.#addToTemplateMap(paths);
 		await this.templateMap.cache();
 
 		// Return is used by tests
 		return this.templateMap;
 	}
 
-	async #generateTemplate(mapEntry, to) {
+	async #generateTemplate(mapEntry) {
 		let tmpl = mapEntry.template;
 
-		return tmpl.generateMapEntry(mapEntry, to).then((pages) => {
+		return tmpl.generateMapEntry(mapEntry).then((pages) => {
 			this.renderCount += tmpl.getRenderCount();
 			this.writeCount += tmpl.getWriteCount();
 			return pages;
@@ -429,16 +345,16 @@ class TemplateWriter {
 		});
 	}
 
-	async generateTemplates(paths, to = "fs") {
+	async generateTemplates(paths) {
 		let promises = [];
 		// TODO optimize await here
-		await this.createTemplateMap(paths, to);
+		await this.createTemplateMap(paths);
 		debug("Template map created.");
 
 		let usedTemplateContentTooEarlyMap = [];
 		for (let mapEntry of this.templateMap.getMap()) {
 			promises.push(
-				this.#generateTemplate(mapEntry, to).catch(function (e) {
+				this.#generateTemplate(mapEntry).catch(function (e) {
 					// Premature templateContent in layout render, this also happens in
 					// TemplateMap.populateContentDataInMap for non-layout content
 					if (ErrorUtil.isPrematureTemplateContentError(e)) {
@@ -458,7 +374,7 @@ class TemplateWriter {
 
 		for (let mapEntry of usedTemplateContentTooEarlyMap) {
 			promises.push(
-				this.#generateTemplate(mapEntry, to).catch(function (e) {
+				this.#generateTemplate(mapEntry).catch(function (e) {
 					return Promise.reject(
 						new TemplateError(
 							`Having trouble writing to (second pass) "${mapEntry.outputPath}" from "${mapEntry.inputPath}"`,
@@ -472,25 +388,8 @@ class TemplateWriter {
 		return promises;
 	}
 
-	// Similiar to `write()` but skips passthrough copy
-	async writeTemplates() {
-		let paths = await this._getAllPaths();
-
-		return Promise.all(await this.generateTemplates(paths)).then(
-			(templateResults) => {
-				return {
-					// New in 3.0: flatten and filter out falsy templates
-					templates: templateResults.flat().filter(Boolean),
-				};
-			},
-			(e) => {
-				return Promise.reject(e);
-			},
-		);
-	}
-
 	async write() {
-		let paths = await this._getAllPaths();
+		let paths = await this.#eleventyFiles.getFiles();
 
 		// This must happen before writePassthroughCopy
 		this.templateConfig.userConfig.emit("buildawesome#beforerender");
@@ -507,25 +406,6 @@ class TemplateWriter {
 			async ([passthroughCopyResults, templateResults]) => {
 				return {
 					passthroughCopy: passthroughCopyResults,
-					// New in 3.0: flatten and filter out falsy templates
-					templates: templateResults.flat().filter(Boolean),
-				};
-			},
-			(e) => {
-				return Promise.reject(e);
-			},
-		);
-	}
-
-	// Passthrough copy not supported in JSON output.
-	// --incremental not supported in JSON output.
-	async getJSON(to = "json") {
-		let paths = await this._getAllPaths();
-		let promises = await this.generateTemplates(paths, to);
-
-		return Promise.all(promises).then(
-			(templateResults) => {
-				return {
 					// New in 3.0: flatten and filter out falsy templates
 					templates: templateResults.flat().filter(Boolean),
 				};

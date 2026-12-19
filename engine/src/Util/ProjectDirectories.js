@@ -288,15 +288,6 @@ export default class ProjectDirectories {
 		);
 	}
 
-	// Inverse of getInputPath
-	// Removes input dir from path
-	getInputPathRelativeToInputDirectory(filePathRelativeToInputDir) {
-		let inputDir = TemplatePath.addLeadingDotSlash(TemplatePath.join(this.input));
-
-		// No leading dot slash
-		return TemplatePath.stripLeadingSubPath(filePathRelativeToInputDir, inputDir);
-	}
-
 	// Removes output dir from path
 	getOutputPathRelativeToOutputDirectory(filePathRelativeToRootDir) {
 		let filePath = TemplatePath.addLeadingDotSlash(filePathRelativeToRootDir);
@@ -313,15 +304,6 @@ export default class ProjectDirectories {
 				TemplatePath.standardizeFilePath(filePathRelativeToLayoutDir),
 			),
 		);
-	}
-
-	// Removes layout dir from path
-	getLayoutPathRelativeToInputDirectory(filePathRelativeToLayoutDir) {
-		let layoutPath = this.getLayoutPath(filePathRelativeToLayoutDir);
-		let inputDir = TemplatePath.addLeadingDotSlash(TemplatePath.join(this.input));
-
-		// No leading dot slash
-		return TemplatePath.stripLeadingSubPath(layoutPath, inputDir);
 	}
 
 	getProjectPath(filePath) {
