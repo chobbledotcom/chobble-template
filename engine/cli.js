@@ -1,7 +1,6 @@
 import { enableCompileCache } from "node:module";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { getEnvValue } from "./src/Util/EnvironmentVars.cjs";
 
 const help = `Usage: node engine/cli.js [options]
 
@@ -36,7 +35,7 @@ export async function run(args) {
 		return false;
 	}
 
-	if (!getEnvValue("SKIP_NODE_COMPILE_CACHE")) {
+	if (!process.env.ELEVENTY_SKIP_NODE_COMPILE_CACHE) {
 		enableCompileCache();
 	}
 	const { default: Core } = await import("./src/Core.js");
@@ -46,7 +45,7 @@ export async function run(args) {
 	}
 
 	const runMode = values.serve ? "serve" : values.watch ? "watch" : "build";
-	const core = new Core(undefined, undefined, {
+	const core = new Core({
 		source: "cli",
 		quietMode: values.quiet,
 		runMode,

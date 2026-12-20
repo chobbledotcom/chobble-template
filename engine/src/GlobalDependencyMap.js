@@ -1,7 +1,6 @@
 import { TemplatePath } from "@11ty/eleventy-utils";
 
 import { createDebug } from "./Util/DebugLogUtil.js";
-import JavaScriptDependencies from "./Util/JavaScriptDependencies.js";
 import PathNormalizer from "./Util/PathNormalizer.js";
 import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
 
@@ -28,14 +27,6 @@ class GlobalDependencyMap {
 
 	static getCollectionKeyForEntry(entry) {
 		return `${GlobalDependencyMap.COLLECTION_PREFIX}${entry}`;
-	}
-
-	reset() {
-		this.#map = undefined;
-	}
-
-	setIsEsm(isEsm) {
-		this.isEsm = isEsm;
 	}
 
 	setTemplateConfig(templateConfig) {
@@ -133,11 +124,6 @@ class GlobalDependencyMap {
 			// Potential improvement: only add the first template in the chain for a template and manage any upstream layouts by their own relationships
 			for (let pageTemplate of normalizedLayouts[layout]) {
 				this.addDependency(pageTemplate, [layout]);
-			}
-
-			if (this.#templateConfig?.shouldSpiderJavaScriptDependencies()) {
-				let deps = await JavaScriptDependencies.getDependencies([layout], this.isEsm);
-				this.addDependency(layout, deps);
 			}
 		}
 	}

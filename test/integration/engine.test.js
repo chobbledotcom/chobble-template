@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, test, vi } from "vitest";
 import ComputedData from "#engine/Data/ComputedData.js";
 import { ErrorHandler } from "#engine/Errors/ErrorHandler.js";
@@ -6,6 +7,58 @@ import {
   outputLocations,
 } from "#engine/TemplatePermalink.js";
 import { useSharedSite } from "#test/test-site-factory.js";
+import { createTempFile, fs, path, withTempDir } from "#test/test-utils.js";
+
+test("a re-exported config dependency reloads through a package alias", () => {
+  withTempDir("config-reload", (dir) => {
+    const write = (file, text) => createTempFile(dir, file, text);
+    fs.mkdirSync(path.join(dir, "src"));
+    write(
+      "package.json",
+      JSON.stringify({
+        type: "module",
+        imports: { "#settings": "./settings.js" },
+      }),
+    );
+    write("settings.js", 'export { default } from "./title.js";');
+    write("title.js", 'export default "Before";');
+    write("src/index.liquid", "{{ title }}");
+    write(
+      ".eleventy.js",
+      `import title from "#settings";
+       export default config => {
+         config.addGlobalData("title", title);
+         config.on("buildawesome.afterwatch", () => process.emit("rebuilt"));
+         return { dir: { input: "src" } };
+       };`,
+    );
+
+    // Node's ESM hooks and module cache must be isolated from Vitest.
+    const script = `
+      import Core from "@chobble/engine";
+      import { readFileSync, writeFileSync } from "node:fs";
+      const core = new Core({ runMode: "watch", quietMode: true });
+      await core.init();
+      try {
+        await core.watch();
+        const read = () => readFileSync("_site/index.html", "utf8");
+        const initial = read();
+        const rebuilt = new Promise(resolve => process.once("rebuilt", resolve));
+        writeFileSync("title.js", 'export default "After";');
+        await rebuilt;
+        console.log(JSON.stringify([initial, read()]));
+      } finally {
+        await core.close();
+      }
+    `;
+    const result = execFileSync(
+      process.execPath,
+      ["--input-type=module", "--eval", script],
+      { cwd: dir, encoding: "utf8", timeout: 5000 },
+    );
+    expect(result).toContain('["Before","After"]');
+  });
+});
 
 describe("template rendering", () => {
   const getSite = useSharedSite({

@@ -15,9 +15,6 @@ export default class ProjectDirectories {
 		output: "./_site/",
 	};
 
-	// no updates allowed, input/output set via CLI
-	#frozen = false;
-
 	#raw = {};
 
 	#dirs = {};
@@ -50,11 +47,6 @@ export default class ProjectDirectories {
 			return path;
 		}
 		return path + "/";
-	}
-
-	// If input/output are set via CLI, they take precedence over all other configuration values.
-	freeze() {
-		this.#frozen = true;
 	}
 
 	setViaConfigObject(configDirs = {}) {
@@ -126,13 +118,6 @@ export default class ProjectDirectories {
 
 	/* Relative to project root, must exist */
 	#setInputRaw(dirOrFile, inputDir = undefined) {
-		// is frozen and was defined previously
-		if (this.#frozen && this.#raw.input !== undefined) {
-			return;
-		}
-
-		this.#raw.input = dirOrFile;
-
 		if (!dirOrFile) {
 			// input must exist if inputDir is not set.
 			return;
@@ -223,14 +208,7 @@ export default class ProjectDirectories {
 
 	/* Relative to project root */
 	setOutput(dir) {
-		// is frozen and was defined previously
-		if (this.#frozen && this.#raw.output !== undefined) {
-			return;
-		}
-
 		if (dir !== undefined) {
-			this.#raw.output = dir;
-
 			// Normalize absolute paths to relative, #3805 #3896
 			if (path.isAbsolute(dir)) {
 				dir = path.relative(".", dir);

@@ -38,7 +38,6 @@ class AsyncEventEmitter extends EventEmitter {
 			"eleventy.compileCacheReset",
 			"buildawesome.compilecachereset",
 		],
-		"buildawesome.importcachereset": ["eleventy.importCacheReset", "buildawesome.importcachereset"],
 
 		"buildawesome#templatemodified": ["eleventy#templateModified", "buildawesome#templatemodified"],
 		"buildawesome#copy": ["eleventy#copy", "buildawesome#copy"],

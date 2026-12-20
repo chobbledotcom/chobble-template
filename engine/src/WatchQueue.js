@@ -45,19 +45,6 @@ class WatchQueue {
 		this.activeQueue = [];
 	}
 
-	setActiveQueue(queue) {
-		if (!queue || !Array.isArray(queue)) {
-			return;
-		}
-
-		for (let path of queue) {
-			let normalized = WatchQueue.normalizePath(path);
-			if (!this.activeQueue.includes(normalized)) {
-				this.activeQueue.push(normalized);
-			}
-		}
-	}
-
 	/*
 	 * Returns the changed files currently being operated on in the current `watch` build
 	 */

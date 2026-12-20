@@ -1,4 +1,4 @@
-import { Merge, TemplatePath } from "@11ty/eleventy-utils";
+import { Merge } from "@11ty/eleventy-utils";
 
 import { Watch } from "./Watch.js";
 
@@ -16,8 +16,6 @@ import BaseError from "./Errors/BaseError.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import PathPrefixer from "./Util/PathPrefixer.js";
 import checkPassthroughCopyBehavior from "./Util/PassthroughCopyBehaviorCheck.js";
-import { getModulePackageJson } from "./Util/ImportJsonSync.js";
-import { DynamicImport } from "./Util/Require.js";
 import { isGlobMatch } from "./Util/GlobMatcher.js";
 
 const debug = createDebug("Serve");
@@ -25,7 +23,6 @@ const debug = createDebug("Serve");
 class ServeConfigError extends BaseError {}
 
 const DEFAULT_SERVER_OPTIONS = {
-	module: "@11ty/eleventy-dev-server",
 	port: 8080,
 	// pathPrefix: "/",
 	// setup: function() {},
@@ -102,70 +99,6 @@ export default class Serve {
 		this.outputDir = outputDir;
 	}
 
-	static getDevServer() {
-		// This happens on demand for performance purposes when not used by builds
-		// https://github.com/11ty/eleventy/pull/3689
-		return import("@11ty/eleventy-dev-server").then((i) => i.default);
-	}
-
-	async getServerModule(name) {
-		try {
-			if (!name || name === DEFAULT_SERVER_OPTIONS.module) {
-				return Serve.getDevServer();
-			}
-
-			// Look for peer dep in local project
-			let projectNodeModulesPath = TemplatePath.absolutePath("./node_modules/");
-			let serverPath = TemplatePath.absolutePath(projectNodeModulesPath, name);
-			// No references outside of the project node_modules are allowed
-			if (!serverPath.startsWith(projectNodeModulesPath)) {
-				throw new Error("Invalid node_modules name for Eleventy server instance, received:" + name);
-			}
-
-			let serverPackageJson = getModulePackageJson(serverPath);
-			// Normalize with `main` entry from
-			if (TemplatePath.isDirectorySync(serverPath)) {
-				if (serverPackageJson.main) {
-					serverPath = TemplatePath.absolutePath(
-						projectNodeModulesPath,
-						name,
-						serverPackageJson.main,
-					);
-				} else {
-					throw new Error(
-						`Eleventy server ${name} is missing a \`main\` entry in its package.json file. Traversed up from ${serverPath}.`,
-					);
-				}
-			}
-
-			let module = await DynamicImport(serverPath);
-
-			if (!("getServer" in module)) {
-				throw new Error(
-					`Eleventy server module requires a \`getServer\` static method. Could not find one on module: \`${name}\``,
-				);
-			}
-
-			if (serverPackageJson["11ty"]?.compatibility) {
-				try {
-					this.eleventyConfig.userConfig.versionCheck(serverPackageJson["11ty"].compatibility);
-				} catch (e) {
-					this.logger.warn(`Warning: \`${name}\` Plugin Compatibility: ${e.message}`);
-				}
-			}
-
-			return module;
-		} catch (e) {
-			this.logger.error(
-				"There was an error with your custom Eleventy server. We’re using the default server instead.\n" +
-					e.message,
-			);
-			debug("Eleventy server error %o", e);
-
-			return Serve.getDevServer();
-		}
-	}
-
 	getForcedOutputLogger() {
 		// Server logging overrides verbose values.
 		return {
@@ -225,22 +158,12 @@ export default class Serve {
 			return;
 		}
 
-		let serverModule = await this.getServerModule(this.options.module);
-
-		if (this.options.module === DEFAULT_SERVER_OPTIONS.module) {
-			// Fix for missing globs in Chokidar@4
-			let copyWatch = new Watch(this.eleventyConfig);
-			copyWatch.watchTargets(this.#watchTargets);
-			// Careful with ignores here: https://github.com/11ty/eleventy/issues/1134
-			// copyWatch.addIgnores();
-
-			await copyWatch.start();
-
-			this.#chokidar = copyWatch;
-			this.options.chokidar = copyWatch;
-		}
-
-		// Static method `getServer` was already checked in `getServerModule`
+		const { default: serverModule } = await import("@11ty/eleventy-dev-server");
+		const copyWatch = new Watch(this.eleventyConfig);
+		copyWatch.watchTargets(this.#watchTargets);
+		await copyWatch.start();
+		this.#chokidar = copyWatch;
+		this.options.chokidar = copyWatch;
 		this._server = serverModule.getServer("eleventy-server", this.outputDir, this.options);
 
 		this.setAliases(this.#aliases);
@@ -318,8 +241,6 @@ export default class Serve {
 	}
 
 	// Restart the server entirely
-	// We don’t want to use a native `restart` method (e.g. restart() in Vite) so that
-	// we can correctly handle a `module` property change (changing the server type)
 	async restart() {
 		// Blow away cached options
 		this.#options = undefined;

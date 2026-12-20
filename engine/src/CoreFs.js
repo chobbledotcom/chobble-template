@@ -5,15 +5,15 @@ import TemplatePassthroughManager from "./TemplatePassthroughManager.js";
 
 // Core with File System support (but without Dev Server or Chokidar or Bundled Plugins)
 export class CoreFs extends CoreMinimal {
-	async initializeConfig(initOverrides) {
-		await super.initializeConfig(initOverrides);
+	async initializeConfig() {
+		await super.initializeConfig();
 
 		/** @type {object} */
 		this.fileSystemSearch = new FileSystemSearch();
 	}
 
-	async init(options = {}) {
-		await super.init(options);
+	async init() {
+		await super.init();
 
 		this.passthroughManager = new TemplatePassthroughManager(this.eleventyConfig);
 		this.passthroughManager.setRunMode(this.runMode);

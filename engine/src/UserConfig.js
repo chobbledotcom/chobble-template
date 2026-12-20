@@ -2,7 +2,8 @@ import { DeepCopy, isPlainObject } from "@11ty/eleventy-utils";
 
 import { createDebug } from "./Util/DebugLogUtil.js";
 import EventEmitter from "./Util/AsyncEventEmitter.js";
-import Compatibility from "./Util/Compatibility.js";
+import satisfies from "semver/functions/satisfies.js";
+import pkg from "../package.json" with { type: "json" };
 import BaseError from "./Errors/BaseError.js";
 import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
 import BenchmarkManager from "./Benchmark/BenchmarkManager.js";
@@ -98,7 +99,6 @@ export default class UserConfig {
 		this.watchIgnores = new Set(defaultIgnores);
 
 		this.fileCompilers = new Map();
-		this.watchJavaScriptDependencies = true;
 		this.additionalWatchTargets = [];
 		this.watchTargetsConfigReset = new Set();
 		/** @type {object} */
@@ -126,12 +126,9 @@ export default class UserConfig {
 		this.#concurrency = 1;
 	}
 
-	// compatibleRange is optional in 2.0.0-beta.2
 	versionCheck(compatibleRange) {
-		let compat = new Compatibility(compatibleRange);
-
-		if (!compat.isCompatible()) {
-			throw new UserConfigError(compat.getErrorMessage());
+		if (!satisfies(pkg.version, compatibleRange, { includePrerelease: true })) {
+			throw new UserConfigError(`Engine v${pkg.version} does not satisfy ${compatibleRange}.`);
 		}
 	}
 
@@ -276,10 +273,6 @@ export default class UserConfig {
 		}
 
 		this.additionalWatchTargets.push(additionalWatchTargets);
-	}
-
-	setWatchJavaScriptDependencies(watchEnabled) {
-		this.watchJavaScriptDependencies = !!watchEnabled;
 	}
 
 	setServerOptions(options = {}, override = false) {
@@ -433,7 +426,6 @@ export default class UserConfig {
 			useGitIgnore: this.useGitIgnore,
 			ignores: this.ignores,
 			watchIgnores: this.watchIgnores,
-			watchJavaScriptDependencies: this.watchJavaScriptDependencies,
 			additionalWatchTargets: this.additionalWatchTargets,
 			watchTargetsConfigReset: this.watchTargetsConfigReset,
 			serverOptions: this.serverOptions,

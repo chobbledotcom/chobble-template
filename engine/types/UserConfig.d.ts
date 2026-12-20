@@ -43,7 +43,6 @@ export default class UserConfig {
     transforms: object;
     useGitIgnore: boolean | undefined;
     watchIgnores: Set<any> | undefined;
-    watchJavaScriptDependencies: boolean | undefined;
     /** @type {object} */
     serverOptions: object;
     /** @type {object} */
@@ -84,7 +83,6 @@ export default class UserConfig {
     setLiquidOptions(options: any): void;
     setUseGitIgnore(enabled: any): void;
     addWatchTarget(additionalWatchTargets: any, options?: {}): void;
-    setWatchJavaScriptDependencies(watchEnabled: any): void;
     setServerOptions(options?: {}, override?: boolean): void;
     setChokidarConfig(options?: {}): void;
     setWatchThrottleWaitTime(time?: number): void;
@@ -117,7 +115,6 @@ export default class UserConfig {
         useGitIgnore: boolean | undefined;
         ignores: Set<any>;
         watchIgnores: Set<any> | undefined;
-        watchJavaScriptDependencies: boolean | undefined;
         additionalWatchTargets: any[];
         watchTargetsConfigReset: Set<any>;
         serverOptions: any;

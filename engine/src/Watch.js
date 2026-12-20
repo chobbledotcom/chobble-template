@@ -10,12 +10,10 @@ const debug = createDebug("Watch");
 export class Watch {
 	/** @type {module:chokidar} */
 	#chokidar;
-	/** @type {Set} */
+	#targets = new Set();
+	#watchedFiles = new Set();
 	#watchedGlobs = [];
-	/** @type {Set} */
 	#ignoredGlobs = [];
-	/** @type {Promise} */
-	#ready;
 
 	constructor(config) {
 		if (!config || config.constructor.name !== "TemplateConfig") {
@@ -50,18 +48,21 @@ export class Watch {
 	}
 
 	watchTargets(targets = []) {
-		let uniqueSet = new Set();
-		for (let target of targets) {
-			this.#watchedGlobs.push(TemplatePath.stripLeadingDotSlash(target));
-
-			// strip globs off of target, chokidar@4
-			let { path } = GlobStripper.parse(target);
-			if (path) {
-				uniqueSet.add(path);
+		const added = [];
+		for (const target of targets) {
+			const pattern = TemplatePath.stripLeadingDotSlash(target);
+			const { path, glob } = GlobStripper.parse(pattern);
+			if (glob) {
+				this.#watchedGlobs.push(pattern);
+			} else {
+				this.#watchedFiles.add(pattern);
+			}
+			if (!this.#targets.has(path)) {
+				this.#targets.add(path);
+				if (this.#chokidar) added.push(path);
 			}
 		}
-
-		this.#chokidar?.add(Array.from(uniqueSet));
+		if (added.length) this.#chokidar.add(added);
 	}
 
 	addIgnores(ignores) {
@@ -93,39 +94,26 @@ export class Watch {
 				return false;
 			}
 
-			// make sure this matches at least one of the original globs
-			if (this.#watchedGlobs.length === 0 || !isGlobMatch(filepath, this.#watchedGlobs)) {
-				debug("Ignore file (no glob match)", filepath, this.#watchedGlobs);
-				return true;
-			}
-
-			return false;
+			return !this.#watchedFiles.has(TemplatePath.stripLeadingDotSlash(filepath)) &&
+				!isGlobMatch(filepath, this.#watchedGlobs);
 		};
 
-		// strip globs off of target, chokidar@4
-		let targets = this.#watchedGlobs
-			.map((target) => {
-				let { path } = GlobStripper.parse(target);
-				return path;
-			})
-			.filter(Boolean);
-		this.#chokidar = chokidar.watch(targets, options);
-
-		// Note: if there are no watch targets the `ready` event doesn’t fire so skip it
-		if (targets.length > 0) {
-			this.#ready = await new Promise((resolve) => {
-				this.#chokidar.on("ready", () => resolve());
-			});
-		} else {
-			this.#ready = Promise.resolve();
+		// Chokidar counts missing paths twice towards "ready". Add them only
+		// after existing files are listening, or the first edit can be lost.
+		const existing = [];
+		const missing = [];
+		for (const path of this.#targets) {
+			const group = this.templateConfig.existsCache.exists(path) ? existing : missing;
+			group.push(path);
 		}
+		this.#chokidar = chokidar.watch(existing, options);
+		if (existing.length) {
+			await new Promise((resolve) => this.#chokidar.once("ready", resolve));
+		}
+		if (missing.length) this.#chokidar.add(missing);
 	}
 
-	async getWatched() {
-		if (this.#ready) {
-			await this.#ready;
-		}
-
+	getWatched() {
 		return this.#chokidar.getWatched();
 	}
 

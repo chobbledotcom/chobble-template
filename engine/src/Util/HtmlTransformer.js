@@ -1,6 +1,6 @@
 import posthtml from "posthtml";
 import urls from "@11ty/posthtml-urls";
-import { FilePathUtil } from "./FilePathUtil.js";
+import { extname } from "node:path";
 
 import { arrayDelete } from "./ArrayUtil.js";
 
@@ -162,7 +162,7 @@ export class HtmlTransformer {
 	}
 
 	async transformContent(outputPath, content, context) {
-		let extension = FilePathUtil.getFileExtension(outputPath);
+		const extension = extname(outputPath).slice(1);
 		if (!this.isTransformable(extension, context)) {
 			return content;
 		}

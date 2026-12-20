@@ -6,8 +6,9 @@ import { Merge, isPlainObject } from "@11ty/eleventy-utils";
 import { inspect } from "../Adapters/Packages/inspect.js";
 import TemplateGlob from "../TemplateGlob.js";
 import BaseError from "../Errors/BaseError.js";
-import { getCorePackageJson } from "../Util/ImportJsonSync.js";
-import { DynamicImport } from "../Util/Require.js";
+import pkg from "../../package.json" with { type: "json" };
+import { CONFIG_FILE } from "../TemplateConfig.js";
+import { importProjectModule } from "../Util/ProjectModules.js";
 import { DeepFreeze } from "../Util/Objects/DeepFreeze.js";
 import { coerce } from "../Util/SemverCoerce.js";
 import ReservedData from "../Util/ReservedData.js";
@@ -22,10 +23,8 @@ class TemplateData {
 	#globalData;
 	#directoryFiles = new Map();
 	#localData = new Map();
-	globalDataModules = [];
 
 	constructor(templateConfig, fileSystemSearch, env) {
-		this.templateConfig = templateConfig;
 		this.config = templateConfig.getConfig();
 		this.dirs = templateConfig.directories;
 		this.inputDir = path.join(this.dirs.input, ".");
@@ -38,9 +37,9 @@ class TemplateData {
 		for (const [key, value] of Object.entries(this.config.globalData)) {
 			lodash.set(data, key, typeof value === "function" ? await value() : value);
 		}
-		ReservedData.check(data, this.templateConfig.getActiveConfigPath());
+		ReservedData.check(data, CONFIG_FILE);
 
-		const version = coerce(getCorePackageJson().version).toString();
+		const version = coerce(pkg.version).toString();
 		data.eleventy = DeepFreeze({
 			version,
 			generator: `Eleventy (Build Awesome) v${version}`,
@@ -56,7 +55,7 @@ class TemplateData {
 	}
 
 	async #loadModule(file) {
-		const value = await DynamicImport(file, this.templateConfig.isEsm ? "esm" : "cjs");
+		const value = await importProjectModule(file);
 		return typeof value === "function" ? value(await this.#configuredData) : value;
 	}
 
@@ -75,8 +74,8 @@ class TemplateData {
 			TemplateGlob.normalizePath(this.dirs.data, "**/*.{json,js}"),
 		);
 		// Matching modules (e.g. config.js) override their JSON defaults.
-		this.globalDataModules = files.filter((file) => file.endsWith(".js"));
-		const ordered = files.filter((file) => file.endsWith(".json")).concat(this.globalDataModules);
+		const ordered = files.filter((file) => file.endsWith(".json"))
+			.concat(files.filter((file) => file.endsWith(".js")));
 		await this.config.events.emit("buildawesome.globaldatafiles", ordered);
 
 		const data = {};

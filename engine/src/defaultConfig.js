@@ -1,79 +1,40 @@
-import fullBundleDefaultConfig from "./defaultConfigExtended.js";
+import slugify from "@sindresorhus/slugify";
+import urlFilter from "./Filters/Url.js";
+import { HtmlTransformer } from "./Util/HtmlTransformer.js";
+import MemoizeUtil from "./Util/MemoizeFunction.js";
 import TransformsUtil from "./Util/TransformsUtil.js";
 
-/**
- * @module 11ty/eleventy/defaultConfig
- */
+export default function defaultConfig(config) {
+	const htmlTransformer = new HtmlTransformer();
+	htmlTransformer.setUserConfig(config);
+	config.htmlTransformer = htmlTransformer;
+	config.addTransform("@11ty/eleventy/html-transformer", function (content) {
+		return htmlTransformer.transformContent(this.outputPath, content, this);
+	});
 
-/**
- * @callback addFilter - Register a global filter.
- * @param {string} name - Register a template filter by this name.
- * @param {function} callback - The filter logic.
- */
-
-/**
- * @typedef {object} config
- * @property {addFilter} addFilter - Register a new global filter.
- * @property {addTransform} addTransform - Add an Eleventy transform to postprocess template output
- */
-
-/**
- * @typedef {object} defaultConfig
- * @property {string} [pathPrefix='/'] - The directory under which all output files should be written to.
- * @property {object} keys
- * @property {string} [keys.layout='layout']
- * @property {string} [keys.engineOverride='templateEngineOverride']
- * @property {object} dir
- * @property {string} [dir.input='.']
- * @property {string} [dir.includes='_includes']
- * @property {string} [dir.data='_data']
- * @property {string} [dir.output='_site']
- */
-
-/**
- * Default configuration object factory.
- *
- * @param {config} config - Eleventy configuration object.
- * @returns {defaultConfig}
- */
-export default function (config) {
-	// add extra config (not available in `@11ty/client` bundle)
-	fullBundleDefaultConfig.call(this, config);
-
+	config.addFilter(
+		"slugify",
+		MemoizeUtil(
+			(str, options = {}) => slugify(String(str), { decamelize: false, ...options }),
+			{ name: "slugify", bench: config.benchmarkManager.get("Configuration") },
+		),
+	);
+	config.addFilter("url", (url, override) =>
+		urlFilter(url, typeof override === "string" && override ? override : config.pathPrefix),
+	);
 	config.addFilter("log", (input, ...messages) => {
 		console.log(input, ...messages);
 		return input;
 	});
-
-	// Process arbitrary content with transforms
-	config.addFilter(
-		"renderTransforms",
-		async function transformsFilter(content, pageEntryOverride, baseHrefOverride) {
-			return TransformsUtil.runAll(content, pageEntryOverride || this.page, config.transforms, {
-				baseHrefOverride,
-				logger: config.logger,
-			});
-		},
-	);
+	config.addFilter("renderTransforms", async function (content, page, baseHrefOverride) {
+		return TransformsUtil.runAll(content, page || this.page, config.transforms, {
+			baseHrefOverride,
+			logger: config.logger,
+		});
+	});
 
 	return {
-		// to add a parent directory structure to URLs (not reflected on the file system), change this
 		pathPrefix: "/",
-
-		keys: {
-			layout: "layout",
-			engineOverride: "templateEngineOverride",
-		},
-
-		// Deprecated, define using `export const directories = {}` instead.
-		// Reference values using `eleventyConfig.directories` instead.
-		dir: {
-			// These values here aren’t used internally either (except by a few tests), instead we’re using `ProjectDirectories.defaults`.
-			// These are kept in place for backwards compat with `eleventyConfig.dir` references in project config code and plugins.
-			input: ".",
-			includes: "_includes",
-			data: "_data",
-			output: "_site",
-		},
+		keys: { layout: "layout", engineOverride: "templateEngineOverride" },
 	};
 }

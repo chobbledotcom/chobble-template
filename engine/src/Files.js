@@ -350,27 +350,6 @@ export class Files {
 		return [TemplateGlob.normalizePath(this.inputDir, `**/*${LOCAL_DATA_SUFFIX}`)];
 	}
 
-	/* For `eleventy --watch` */
-	async getWatcherTemplateJavaScriptDataFiles() {
-		let globs = this.getGlobWatcherTemplateDataFiles();
-		let bench = this.aggregateBench.get("Searching the file system (watching)");
-		bench.before();
-
-		let results = TemplatePath.addLeadingDotSlashArray(
-			await this.fileSystemSearch.search("js-dependencies", globs, {
-				ignore: [
-					"**/node_modules/**",
-					".git/**",
-					// TODO outputDir
-					// this.outputDir,
-				],
-			}),
-		);
-		bench.after();
-
-		return results;
-	}
-
 	/* Ignored by `eleventy --watch` */
 	getGlobWatcherIgnores() {
 		// convert to format without ! since they are passed in as a separate argument to glob watcher

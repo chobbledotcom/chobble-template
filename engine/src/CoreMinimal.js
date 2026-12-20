@@ -1,4 +1,5 @@
-import { isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
+import { TemplatePath } from "@11ty/eleventy-utils";
+import pkg from "../package.json" with { type: "json" };
 
 import chalk from "./Adapters/Packages/chalk.js";
 
@@ -6,7 +7,8 @@ import TemplateData from "./Data/TemplateData.js";
 import TemplateWriter from "./TemplateWriter.js";
 import ExtensionMap from "./ExtensionMap.js";
 import { ErrorHandler } from "./Errors/ErrorHandler.js";
-import TemplateConfig from "./TemplateConfig.js";
+import TemplateConfig, { CONFIG_FILE } from "./TemplateConfig.js";
+import eventBus from "./EventBus.js";
 
 /* Utils */
 import { createDebug } from "./Util/DebugLogUtil.js";
@@ -14,24 +16,10 @@ import { readableFileSize } from "./Util/FileSize.js";
 import simplePlural from "./Util/Pluralize.js";
 import ConsoleLogger from "./Util/ConsoleLogger.js";
 import ProjectDirectories from "./Util/ProjectDirectories.js";
-import {
-	getCorePackageJson,
-	importJsonSync,
-	getWorkingProjectPackageJsonPath,
-} from "./Util/ImportJsonSync.js";
-import { setEnvValue } from "./Util/EnvironmentVars.cjs";
 
-const pkg = getCorePackageJson();
 const debug = createDebug("Core");
 
 export class CoreMinimal {
-	/**
-	 * Userspace package.json file contents
-	 * @type {object|undefined}
-	 */
-	#projectPackageJson;
-	/** @type {string} */
-	#projectPackageJsonPath;
 	/** @type {ConsoleLogger|undefined} */
 	#logger;
 	/** @type {ProjectDirectories|undefined} */
@@ -52,85 +40,8 @@ export class CoreMinimal {
 	#errorHandler;
 	/** @type {Map} */
 	#privateCaches = new Map();
-	/** @type {boolean|undefined} */
-	#isEsm;
-	/** @type {string} */
-	#activeConfigurationPath;
 
-	// Support both new Eleventy(options) and new Eleventy(input, output, options)
-	#normalizeConstructorArguments(...args) {
-		let input;
-		let output;
-		let options;
-		let eleventyConfig;
-
-		if (isPlainObject(args[0])) {
-			options = args[0] || {};
-			input = options.input;
-			output = options.output;
-			eleventyConfig = args[1];
-		} else {
-			input = args[0];
-			output = args[1];
-			options = args[2] || {};
-			eleventyConfig = args[3];
-		}
-
-		return {
-			input,
-			output,
-			options,
-			eleventyConfig,
-		};
-	}
-
-	/**
-	 * @typedef {object} BuildAwesomeOptions
-	 * @property {'cli'|'script'=} source
-	 * @property {'build'|'serve'|'watch'=} runMode
-	 * @property {boolean=} dryRun
-	 * @property {string=} configPath
-	 * @property {string=} pathPrefix
-	 * @property {boolean=} quietMode
-	 * @property {Function=} config
-	 * @property {string=} inputDir
-
-	 * @param {string} [input] - Directory or filename for input/sources files.
-	 * @param {string} [output] - Directory serving as the target for writing the output files.
-	 * @param {BuildAwesomeOptions} [options={}]
-	 * @param {TemplateConfig} [eleventyConfig]
-	 */
-	constructor(...args) {
-		let {
-			input,
-			output,
-			options = {},
-			eleventyConfig = null,
-		} = this.#normalizeConstructorArguments(...args);
-
-		/**
-		 * @type {string|undefined}
-		 * @description Holds the path to the input (might be a file or folder)
-		 */
-		this.rawInput = input || undefined;
-
-		/**
-		 * @type {string|undefined}
-		 * @description holds the path to the output directory
-		 */
-		this.rawOutput = output || undefined;
-
-		/**
-		 * @type {module:11ty/eleventy/TemplateConfig}
-		 * @description Override the config instance (for centralized config re-use)
-		 */
-		this.eleventyConfig = eleventyConfig;
-
-		/**
-		 * @type {BuildAwesomeOptions}
-		 * @description Options object passed to the constructor
-		 * @default {}
-		 */
+	constructor(options = {}) {
 		this.options = options;
 
 		/**
@@ -162,24 +73,11 @@ export class CoreMinimal {
 		this.isIncremental = false;
 
 		/**
-		 * @type {string|undefined}
-		 * @description If an incremental build, this is the file we’re operating on.
-		 * @default null
-		 */
-		this.programmaticApiIncrementalFile = undefined;
-
-		/**
 		 * @type {Number}
 		 * @description Number of builds run on this instance.
 		 * @default 0
 		 */
 		this.buildCount = 0;
-
-		/**
-		 * @member {String} - Force ESM or CJS mode instead of detecting from package.json. Either cjs, esm, or auto.
-		 * @default "auto"
-		 */
-		this.loader = this.options.loader ?? "auto";
 
 		/**
 		 * @type {Number}
@@ -188,59 +86,12 @@ export class CoreMinimal {
 		this.start = this.getNewTimestamp();
 	}
 
-	/**
-	 * @type {string|undefined}
-	 * @description An override of Eleventy's default config file paths
-	 * @default undefined
-	 */
-	get configPath() {
-		return this.options.configPath;
-	}
-
-	/**
-	 * @type {string}
-	 * @description The top level directory the site pretends to reside in
-	 * @default "/"
-	 */
-	get pathPrefix() {
-		return this.options.pathPrefix || "/";
-	}
-
-	/**
-	 * Reads the version of Eleventy.
-	 *
-	 * @static
-	 * @returns {string} - The version of Eleventy.
-	 */
 	static getVersion() {
 		return pkg.version;
 	}
 
-	/**
-	 * @deprecated since 1.0.1, use static getVersion()
-	 */
-	getVersion() {
-		return CoreMinimal.getVersion();
-	}
-
-	async initializeConfig(initOverrides) {
-		if (!this.eleventyConfig) {
-			this.eleventyConfig = new TemplateConfig(null, this.configPath);
-		} else if (this.configPath) {
-			await this.eleventyConfig.setProjectConfigPath(this.configPath);
-		}
-
-		this.#activeConfigurationPath =
-			this.configPath ?? this.eleventyConfig.getLocalProjectConfigFile();
-
-		this.eleventyConfig.setRunMode(this.runMode);
-		this.eleventyConfig.setProjectUsingEsm(this.isEsm);
-		this.eleventyConfig.setLogger(this.logger);
-		this.eleventyConfig.setDirectories(this.directories);
-
-		if (this.pathPrefix || this.pathPrefix === "") {
-			this.eleventyConfig.setPathPrefix(this.pathPrefix);
-		}
+	async initializeConfig() {
+		this.eleventyConfig = new TemplateConfig(this.directories, this.logger);
 
 		// Debug mode should always run quiet (all output goes to debug logger)
 		if (process.env.DEBUG) {
@@ -254,31 +105,19 @@ export class CoreMinimal {
 			this.eleventyConfig.userConfig._setQuietModeOverride(!this.#verboseOverride);
 		}
 
-		this.eleventyConfig.userConfig.directories = this.directories;
+		// Site modules read these at import time.
+		this.env = {
+			source: this.source,
+			runMode: this.runMode,
+			config: TemplatePath.absolutePath(CONFIG_FILE),
+			root: TemplatePath.getWorkingDir(),
+		};
+		process.env.ELEVENTY_VERSION = pkg.version;
+		process.env.ELEVENTY_ROOT = this.env.root;
+		process.env.ELEVENTY_SOURCE = this.source;
+		process.env.ELEVENTY_RUN_MODE = this.runMode;
 
-		/* Programmatic API config, this runs before the default config is initialized */
-		if (this.options.config && typeof this.options.config === "function") {
-			debug("Running options.config configuration callback (passed to constructor)");
-			// TODO use return object here?
-			await this.options.config(this.eleventyConfig.userConfig);
-		}
-
-		/**
-		 * @type {object}
-		 * @description Initialize Eleventy environment variables
-		 * @default null
-		 */
-		// this.runMode need to be set before this
-		this.env = this.getEnvironmentVariableValues();
-		this.initializeEnvironmentVariables(this.env);
-
-		// Async initialization of configuration
-		await this.eleventyConfig.init(initOverrides);
-
-		/**
-		 * @type {object}
-		 * @description Initialize configuration, including the user config file
-		 */
+		await this.eleventyConfig.init();
 		this.config = this.eleventyConfig.getConfig();
 
 		/**
@@ -309,12 +148,8 @@ export class CoreMinimal {
 	get directories() {
 		if (!this.#directories) {
 			this.#directories = new ProjectDirectories();
-			this.#directories.setInput(this.rawInput, this.options.inputDir);
-			this.#directories.setOutput(this.rawOutput);
-
-			if (this.source == "cli" && (this.rawInput !== undefined || this.rawOutput !== undefined)) {
-				this.#directories.freeze();
-			}
+			this.#directories.setInput(this.options.input, this.options.inputDir);
+			this.#directories.setOutput(this.options.output);
 		}
 
 		return this.#directories;
@@ -322,7 +157,7 @@ export class CoreMinimal {
 
 	/** @type {string} */
 	get input() {
-		return this.directories.inputFile || this.directories.input || this.config.dir.input;
+		return this.directories.inputFile || this.directories.input;
 	}
 
 	/** @type {string} */
@@ -344,7 +179,7 @@ export class CoreMinimal {
 
 	/** @type {string} */
 	get outputDir() {
-		return this.directories.output || this.config.dir.output;
+		return this.directories.output;
 	}
 
 	/**
@@ -363,19 +198,6 @@ export class CoreMinimal {
 	 */
 	setIncrementalBuild(isIncremental) {
 		this.isIncremental = Boolean(isIncremental);
-	}
-
-	/**
-	 * Updates the path prefix used in the config.
-	 *
-	 * @param {string} pathPrefix - The new path prefix.
-	 */
-	setPathPrefix(pathPrefix) {
-		if (pathPrefix || pathPrefix === "") {
-			this.eleventyConfig.setPathPrefix(pathPrefix);
-			// TODO reset config
-			// this.config = this.eleventyConfig.getConfig();
-		}
 	}
 
 	async restart() {
@@ -406,8 +228,7 @@ export class CoreMinimal {
 		}
 	}
 
-	async init(options = {}) {
-		let { viaConfigReset } = Object.assign({ viaConfigReset: false }, options);
+	async init() {
 		if (!this.#hasConfigInitialized) {
 			await this.initializeConfig();
 		} else {
@@ -432,10 +253,7 @@ export class CoreMinimal {
 		this.writer = new TemplateWriter(this.templateData, this.eleventyConfig);
 		this.writer.logger = this.logger;
 
-		if (!viaConfigReset) {
-			// set or restore cache
-			this.#cache("TemplateWriter", this.writer);
-		}
+		this.#cache("TemplateWriter", this.writer);
 
 		this.writer.extensionMap = this.extensionMap;
 
@@ -455,49 +273,6 @@ Verbose Output: ${this.verboseMode}`;
 		this.writer.setDryRun(this.isDryRun);
 
 		this.#needsInit = false;
-	}
-
-	// Exposed to templates as eleventy.env.
-	getEnvironmentVariableValues() {
-		let values = {
-			source: this.source,
-			runMode: this.runMode,
-		};
-
-		if (this.#activeConfigurationPath) {
-			values.config = TemplatePath.absolutePath(this.#activeConfigurationPath);
-		}
-
-		// Fixed: instead of configuration directory, explicit root or working directory
-		values.root = TemplatePath.getWorkingDir();
-
-		values.source = this.source;
-
-		// Backwards compatibility
-		Object.defineProperty(values, "isServerless", {
-			enumerable: false,
-			value: false,
-		});
-
-		return values;
-	}
-
-	/**
-	 * Set process.ENV variables for use in Eleventy projects
-	 *
-	 * @method
-	 */
-	initializeEnvironmentVariables(env) {
-		// Recognize that global data `eleventy.version` is coerced to remove prerelease tags
-		// and this is the raw version (3.0.0 versus 3.0.0-alpha.6).
-		// `eleventy.env.version` does not yet exist (unnecessary)
-		setEnvValue("VERSION", CoreMinimal.getVersion());
-
-		setEnvValue("ROOT", env.root);
-		debug("Setting process.env.ELEVENTY_ROOT and BUILDAWESOME_ROOT: %o", env.root);
-
-		setEnvValue("SOURCE", env.source);
-		setEnvValue("RUN_MODE", env.runMode);
 	}
 
 	/** @param {boolean} value */
@@ -523,7 +298,7 @@ Verbose Output: ${this.verboseMode}`;
 	/** @param {ConsoleLogger} logger */
 	set logger(logger) {
 		this.#logger = logger;
-		this.eleventyConfig.setLogger(logger);
+		this.eleventyConfig.userConfig.logger = logger;
 	}
 
 	disableLogger() {
@@ -560,56 +335,6 @@ Verbose Output: ${this.verboseMode}`;
 		if (this.logger) {
 			this.logger.isVerbose = isVerbose;
 		}
-
-		// Set verbose mode in config file
-		this.eleventyConfig.verbose = isVerbose;
-	}
-
-	/**
-	 * Updates the run mode (build/watch/serve).
-	 *
-	 * @method
-	 * @param {string} runMode - One of "build", "watch", or "serve"
-	 */
-	setRunMode(runMode) {
-		this.runMode = runMode;
-	}
-
-	/**
-	 * Set the file that needs to be rendered/compiled/written for an incremental build.
-	 * This method is also wired up to the CLI --incremental=incrementalFile
-	 *
-	 * @method
-	 * @param {Array|string} incrementalFiles - File path (added or modified in a project)
-	 */
-	setIncrementalFiles(incrementalFiles) {
-		if (!incrementalFiles) {
-			return;
-		}
-
-		this.setIncrementalBuild(true);
-
-		let files;
-		if (typeof incrementalFiles === "string") {
-			files = incrementalFiles.split(",");
-		} else if (Array.isArray(incrementalFiles)) {
-			files = incrementalFiles;
-		} else {
-			throw new Error("Invalid argument for setIncrementalFiles, needs string or Array");
-		}
-
-		let normalized = files.map((p) => TemplatePath.addLeadingDotSlash(p));
-
-		// Saved from --incremental
-		this.programmaticApiIncrementalFile = normalized;
-
-		// Also used to determind template relevance for compile cache keys
-		this.watchQueue?.setActiveQueue(normalized);
-	}
-
-	// Backwards compatibility (rename in v4.0.0-alpha.8)
-	setIncrementalFile(incrementalFile) {
-		this.setIncrementalFiles(incrementalFile);
 	}
 
 	/**
@@ -618,49 +343,10 @@ Verbose Output: ${this.verboseMode}`;
 	 * @method
 	 */
 	async resetConfig() {
-		delete this.eleventyConfig;
-
-		// ensures `initializeConfig()` will run when `init()` is called next
 		this.#hasConfigInitialized = false;
-	}
-
-	// fetch from project’s package.json
-	get projectPackageJsonPath() {
-		if (this.#projectPackageJsonPath === undefined) {
-			this.#projectPackageJsonPath = getWorkingProjectPackageJsonPath() || false;
-		}
-		return this.#projectPackageJsonPath;
-	}
-
-	get projectPackageJson() {
-		if (!this.#projectPackageJson) {
-			let p = this.projectPackageJsonPath;
-			this.#projectPackageJson = p ? importJsonSync(p) : {};
-		}
-		return this.#projectPackageJson;
-	}
-
-	get isEsm() {
-		if (this.#isEsm !== undefined) {
-			return this.#isEsm;
-		}
-
-		if (this.loader == "esm") {
-			this.#isEsm = true;
-		} else if (this.loader == "cjs") {
-			this.#isEsm = false;
-		} else if (this.loader == "auto") {
-			// Note: Node defaults to CommonJS if missing, Deno defaults to ESM
-			// https://docs.deno.com/runtime/fundamentals/node/#commonjs-support
-			if (typeof Deno !== "undefined") {
-				this.#isEsm = this.projectPackageJson?.type !== "commonjs";
-			} else {
-				this.#isEsm = this.projectPackageJson?.type === "module";
-			}
-		} else {
-			throw new Error("The 'loader' option must be one of 'esm', 'cjs', or 'auto'");
-		}
-		return this.#isEsm;
+		this.#directories = undefined;
+		this.#privateCaches.clear();
+		eventBus.emit("buildawesome.compilecachereset");
 	}
 
 	/*
@@ -798,9 +484,7 @@ Verbose Output: ${this.verboseMode}`;
 			`in ${chalk.bold(time.toFixed(2))} ${simplePlural(time.toFixed(2), "second", "seconds")}`,
 		);
 
-		let cfgStr = this.#activeConfigurationPath
-			? `, ${TemplatePath.stripLeadingDotSlash(this.#activeConfigurationPath)}`
-			: " no config file";
+		const cfgStr = `, ${TemplatePath.stripLeadingDotSlash(CONFIG_FILE)}`;
 		// More than 1 second total, show estimate of per-template time
 		if (time >= 1 && writeCount > 1) {
 			ret.push(
