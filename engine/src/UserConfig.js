@@ -5,7 +5,6 @@ import satisfies from "semver/functions/satisfies.js";
 import pkg from "../package.json" with { type: "json" };
 import BaseError from "./Errors/BaseError.js";
 import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
-import BenchmarkManager from "./Benchmark/BenchmarkManager.js";
 import { augmentFunction } from "./Engines/Util/ContextAugmenter.js";
 
 const debug = createDebug("UserConfig");
@@ -44,17 +43,6 @@ export default class UserConfig {
 		debug("Resetting EleventyConfig to initial values.");
 
 		this.#hooks.clear();
-
-		/** @type {BenchmarkManager} */
-		this.benchmarkManager = new BenchmarkManager();
-
-		/** @type {object} */
-		this.benchmarks = {
-			/** @type {import('./Benchmark/BenchmarkGroup.js')} */
-			config: this.benchmarkManager.get("Configuration"),
-			/** @type {import('./Benchmark/BenchmarkGroup.js')} */
-			aggregate: this.benchmarkManager.get("Aggregate"),
-		};
 
 		this.collections = {};
 
@@ -147,11 +135,7 @@ export default class UserConfig {
 		if (target[name]) {
 			debug(`Overwriting ${description} "%o" via %o`, name, functionName);
 		}
-		target[name] = this.#decorateCallback(`"${name}" ${description}`, callback);
-	}
-
-	#decorateCallback(type, callback) {
-		return this.benchmarks.config.add(type, callback);
+		target[name] = callback;
 	}
 
 	/*
@@ -310,7 +294,10 @@ export default class UserConfig {
 	}
 
 	addTransform(name, callback) {
-		this.transforms[name] = this.#decorateCallback(`"${name}" Transform`, callback);
+		this.#add(this.transforms, name, callback, {
+			description: "Transform",
+			functionName: "addTransform",
+		});
 	}
 
 	addLayoutAlias(from, to) {
@@ -398,7 +385,6 @@ export default class UserConfig {
 			watchThrottleWaitTime: this.watchThrottleWaitTime,
 			fileCompilers: this.fileCompilers,
 			quietMode: this.quietMode,
-			benchmarkManager: this.benchmarkManager,
 			useTemplateCache: this.useTemplateCache,
 			libraryAmendments: this.libraryAmendments,
 			errorReporting: this.errorReporting,

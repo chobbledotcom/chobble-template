@@ -15,7 +15,6 @@ export class Files {
 		const { templateConfig, extensionMap, fileSystemSearch } = build;
 		this.templateConfig = templateConfig;
 		this.config = templateConfig.getConfig();
-		this.aggregateBench = this.config.benchmarkManager.get("Aggregate");
 		this.fileSystemSearch = fileSystemSearch;
 		this.passthrough = new TemplatePassthrough(build);
 
@@ -153,15 +152,10 @@ export class Files {
 	}
 
 	async getFiles() {
-		const bench = this.aggregateBench.get("Searching the file system (templates)");
-		bench.before();
 		const globResults = await this.fileSystemSearch.search("templates", this.templateGlobs, {
 			ignore: this.uniqueIgnores,
 		});
-		let paths = TemplatePath.addLeadingDotSlashArray(globResults);
-		bench.after();
-
-		return paths;
+		return TemplatePath.addLeadingDotSlashArray(globResults);
 	}
 
 	getGlobWatcherFiles() {

@@ -47,8 +47,6 @@ class TemplateWriter {
 			this.#templates?.set(path, tmpl);
 		}
 
-		tmpl.setTransforms(this.config.transforms);
-
 		return {
 			template: tmpl,
 			wasCached,

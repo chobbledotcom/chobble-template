@@ -186,13 +186,6 @@ class TemplateLayout extends TemplateContent {
 		return functions;
 	}
 
-	async render() {
-		throw new Error("Internal error: `render` was removed from TemplateLayout.js in Eleventy 3.0.");
-	}
-
-	// Inefficient? We want to compile all the templatelayouts into a single reusable callback?
-	// Trouble: layouts may need data variables present downstream/upstream
-	// This is called from Template->renderPageEntry
 	async renderLayoutPageEntry(pageEntry) {
 		let pageTemplateSyntax = pageEntry.template?.getEngineNames(
 			pageEntry.data[this.config.keys.engineOverride],

@@ -16,7 +16,7 @@ import TemplateContentUnrenderedTemplateError from "./Errors/TemplateContentUnre
 import BaseError from "./Errors/BaseError.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import ReservedData from "./Util/ReservedData.js";
-import TransformsUtil from "./Util/TransformsUtil.js";
+import { runTransforms } from "./Util/TransformsUtil.js";
 import { FileSystemUtilities } from "./Util/FileSystemUtilities.js";
 
 const debug = createDebug("Template");
@@ -195,19 +195,6 @@ class Template extends TemplateContent {
 		return this.#cacheRenderedPromise;
 	}
 
-	setTransforms(transforms) {
-		if (!isPlainObject(transforms)) {
-			throw new Error("Object expected in setTransforms");
-		}
-		this.transforms = transforms;
-	}
-
-	async runTransforms(str, pageEntry) {
-		return TransformsUtil.runAll(str, pageEntry.data.page, this.transforms, {
-			logger: this.logger,
-		});
-	}
-
 	async #renderComputedUnit(entry, data) {
 		if (typeof entry === "string") {
 			return this.renderComputedData(entry, data);
@@ -378,7 +365,6 @@ class Template extends TemplateContent {
 	#pageTemplate() {
 		const template = new Template(this.inputPath, this.templateData, this.extensionMap, this.eleventyConfig);
 		template.logger = this.logger;
-		template.transforms = this.transforms;
 		template.renderMode = this.renderMode;
 		return template;
 	}
@@ -390,25 +376,14 @@ class Template extends TemplateContent {
 			this.logger.log(`Writing ${outputPath} ${chalk.gray(`from ${this.inputPath}${suffix}`)}`);
 		}
 
-		let templateBenchmarkDir = this.bench.get("Template make parent directory");
-		templateBenchmarkDir.before();
-
-		this.fsManager.createDirectoryForFileSync(outputPath);
-
-		templateBenchmarkDir.after();
-
 		if (!Buffer.isBuffer(finalContent) && typeof finalContent !== "string") {
 			throw new Error(
 				`The return value from the render function for the ${this.templateRender.extension} template was not a String or Buffer. Received ${finalContent}`,
 			);
 		}
 
-		let templateBenchmark = this.bench.get("Template Write");
-		templateBenchmark.before();
-
+		this.fsManager.createDirectoryForFileSync(outputPath);
 		this.fsManager.writeFileSync(outputPath, finalContent);
-
-		templateBenchmark.after();
 		debug(`${outputPath} written.`);
 
 		return {
@@ -426,7 +401,7 @@ class Template extends TemplateContent {
 			const layout = this.getLayout(pageEntry.data[this.config.keys.layout]);
 			content = await layout.renderLayoutPageEntry(pageEntry);
 		}
-		return this.runTransforms(content, pageEntry);
+		return runTransforms(content, pageEntry.data.page, this.config.transforms, this.logger);
 	}
 
 	async generateMapEntry(mapEntry, dryRun) {

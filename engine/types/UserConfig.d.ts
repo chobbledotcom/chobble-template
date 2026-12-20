@@ -27,10 +27,6 @@ export default class UserConfig {
     /** @type {object} */
     errorReporting: object;
     reset(): void;
-    /** @type {BenchmarkManager} */
-    benchmarkManager: BenchmarkManager | undefined;
-    /** @type {object} */
-    benchmarks: object;
     collections: object;
     /** @type {object} */
     liquid: object;
@@ -107,11 +103,9 @@ export default class UserConfig {
         watchThrottleWaitTime: number | undefined;
         fileCompilers: Map<string, FileCompiler>;
         quietMode: boolean | undefined;
-        benchmarkManager: BenchmarkManager | undefined;
         useTemplateCache: boolean | undefined;
         libraryAmendments: any;
         errorReporting: any;
     };
     #private;
 }
-import BenchmarkManager from "./Benchmark/BenchmarkManager.js";

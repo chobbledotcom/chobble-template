@@ -62,7 +62,6 @@ export default class Core {
 		this.eleventyConfig = config;
 		this.config = config.getConfig();
 		this.#logger.isVerbose = !this.config.quietMode;
-		this.config.benchmarkManager.setLogger(this.#logger);
 		this.fileSystemSearch = new FileSystemSearch();
 		if (this.#modules) this.#templates = new Map();
 	}
@@ -94,11 +93,7 @@ export default class Core {
 
 	async #build(changes, reset = false) {
 		const start = performance.now();
-		if (!this.config || reset) {
-			await this.#configure();
-		} else {
-			this.config.benchmarkManager.reset();
-		}
+		if (!this.config || reset) await this.#configure();
 		const writer = this.#createWriter(reset ? [] : changes);
 		const { userConfig } = this.eleventyConfig;
 		const { directories } = this.config;
@@ -124,7 +119,6 @@ export default class Core {
 			this.#errors.once(severity, error, "Problem writing Eleventy templates");
 			throw error;
 		} finally {
-			this.config.benchmarkManager.finish();
 			this.#logBuild(writer.getMetadata(), performance.now() - start, color);
 		}
 	}

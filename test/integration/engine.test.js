@@ -265,6 +265,15 @@ describe("template rendering", () => {
         content: "{{ page.url }}",
       },
       {
+        path: "slugs.liquid",
+        frontmatter: {
+          layout: false,
+          options: { customReplacements: [["0", "zero"]] },
+        },
+        content:
+          "{{ 0 | slugify }} {{ 0 | slugify: options }} {{ 0 | slugify }}",
+      },
+      {
         path: "routes.liquid",
         frontmatter: {
           layout: false,
@@ -301,6 +310,10 @@ describe("template rendering", () => {
   test("uses the computed permalink before resolving the page URL", () => {
     const site = getSite();
     expect(site.getOutput("implicit/index.html").trim()).toBe("/implicit/");
+  });
+
+  test("slug options do not share a cached result for numeric zero", () => {
+    expect(getSite().getOutput("slugs/index.html").trim()).toBe("0 zero 0");
   });
 
   test("each pagination alias determines its own URL and output", () => {

@@ -1,6 +1,7 @@
+import urls from "@11ty/posthtml-urls";
+import posthtml from "posthtml";
 import urlFilter from "../Filters/Url.js";
 import PathPrefixer from "../Util/PathPrefixer.js";
-import { HtmlTransformer } from "../Util/HtmlTransformer.js";
 import { isValidUrl } from "../Util/UrlUtil.js";
 
 function addPathPrefixToUrl(url, pathPrefix, base) {
@@ -19,10 +20,7 @@ function addPathPrefixToUrl(url, pathPrefix, base) {
 }
 
 // pathprefix is only used when overrideBase is a full URL
-function transformUrl(url, base, opts = {}) {
-	let { pathPrefix, pageUrl, htmlContext } = opts;
-
-	// Warning, this will not work with HtmlTransformer, as we’ll receive "false" (string) here instead of `false` (boolean)
+function transformUrl(url, base, pathPrefix, pageUrl) {
 	if (url === false) {
 		throw new Error(
 			`Invalid url transformed in the HTML \`<base>\` plugin.${url === false ? ` Did you attempt to link to a \`permalink: false\` page?` : ""} Received: ${url}`,
@@ -50,6 +48,12 @@ function transformUrl(url, base, opts = {}) {
 	return urlFilter(url, base);
 }
 
+function rewriteUrls(base, pathPrefix, pageUrl) {
+	return urls({
+		eachURL: (url) => transformUrl(url.trim(), base, pathPrefix, pageUrl),
+	});
+}
+
 export default function HtmlBasePlugin(eleventyConfig) {
 	const { pathPrefix } = eleventyConfig;
 	eleventyConfig.addFilter("addPathPrefixToFullUrl", function (url) {
@@ -69,10 +73,7 @@ export default function HtmlBasePlugin(eleventyConfig) {
 				return url;
 			}
 
-			return transformUrl(url, base, {
-				pathPrefix: eleventyConfig.pathPrefix,
-				pageUrl: pageUrlOverride || this.page?.url,
-			});
+			return transformUrl(url, base, pathPrefix, pageUrlOverride || this.page?.url);
 		},
 	);
 
@@ -81,43 +82,21 @@ export default function HtmlBasePlugin(eleventyConfig) {
 		"transformWithHtmlBase",
 
 		/** @this {object} */
-		function (content, baseOverride, pageUrlOverride) {
-			let base = baseOverride || pathPrefix;
-
-			// Do nothing with a default base
-			if (base === "/") {
-				return content;
-			}
-
-			return HtmlTransformer.transformStandalone(content, (url, htmlContext) => {
-				return transformUrl(url.trim(), base, {
-					pathPrefix: eleventyConfig.pathPrefix,
-					pageUrl: pageUrlOverride || this.page?.url,
-					htmlContext,
-				});
-			});
+		async function (content, baseOverride, pageUrlOverride) {
+			const base = baseOverride || pathPrefix;
+			if (base === "/") return content;
+			const plugin = rewriteUrls(base, pathPrefix, pageUrlOverride || this.page?.url);
+			return (await posthtml().use(plugin).process(content)).html;
 		},
 	);
 
-	// Apply to all HTML output in your project
-	eleventyConfig.htmlTransformer.addUrlTransform(
+	// Rewrite generated URLs after the site's HTML and image plugins.
+	eleventyConfig.htmlTransformer.addPosthtmlPlugin(
 		"html",
-
-		/** @this {object} */
-		function (urlInMarkup, htmlContext) {
-			// baseHref override is via renderTransforms filter for adding the absolute URL (e.g. https://example.com/pathPrefix/) for RSS/Atom/JSON feeds
-			return transformUrl(urlInMarkup.trim(), this.baseHref || pathPrefix, {
-				pathPrefix: eleventyConfig.pathPrefix,
-				pageUrl: this.url,
-				htmlContext,
-			});
-		},
+		({ baseHref, url }) => rewriteUrls(baseHref || pathPrefix, pathPrefix, url),
 		{
-			priority: -2, // priority is descending, so this runs last (especially after AutoCopy and InputPathToUrl transform)
-			enabled: function (context) {
-				// Enabled when pathPrefix is non-default or via renderTransforms
-				return Boolean(context.baseHref) || pathPrefix !== "/";
-			},
+			priority: -2,
+			enabled: ({ baseHref }) => Boolean(baseHref) || pathPrefix !== "/",
 		},
 	);
 }

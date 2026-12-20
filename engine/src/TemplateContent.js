@@ -113,10 +113,6 @@ class TemplateContent {
 		return this.#configOptions;
 	}
 
-	get bench() {
-		return this.config.benchmarkManager.get("Aggregate");
-	}
-
 	get templateRender() {
 		return (this.#templateRender ??= new TemplateRender(this.inputPath, this.extensionMap));
 	}
@@ -157,15 +153,9 @@ class TemplateContent {
 	}
 
 	getInputContent() {
-		const benchmark = this.bench.get("Template Read");
-		benchmark.before();
-		try {
-			const cache = this.fileCache;
-			if (!cache) return readFileSync(this.inputPath, "utf8");
-			return (cache.source ??= readFileSync(this.inputPath, "utf8"));
-		} finally {
-			benchmark.after();
-		}
+		const cache = this.fileCache;
+		if (!cache) return readFileSync(this.inputPath, "utf8");
+		return (cache.source ??= readFileSync(this.inputPath, "utf8"));
 	}
 
 	async getPreRender() {
@@ -176,7 +166,7 @@ class TemplateContent {
 		return this.templateRender.getEnginesList(engineOverride);
 	}
 
-	async compile(str, { type, bypassMarkdown = false, engineOverride } = {}) {
+	async compile(str, bypassMarkdown = false, engineOverride) {
 		const renderer = this.templateRender;
 		const syntax = renderer.getEnginesList(engineOverride);
 		let cache;
@@ -186,18 +176,9 @@ class TemplateContent {
 			cache = file.compiled ??= new Map();
 			// The same text may be a page body, a permalink or a computed value.
 			key = `${syntax}:${bypassMarkdown}:${str}`;
-			if (cache.has(key)) {
-				this.bench.get("(count) Template Compile Cache Hit").incrementCount();
-				return cache.get(key);
-			}
-			this.bench.get("(count) Template Compile Cache Miss").incrementCount();
+			if (cache.has(key)) return cache.get(key);
 		}
 
-		const typeStr = type ? ` ${type}` : "";
-		const templateBenchmark = this.bench.get(`Template Compile${typeStr}`);
-		const inputPathBenchmark = this.bench.get(`> Compile${typeStr} > ${this.inputPath}`);
-		templateBenchmark.before();
-		inputPathBenchmark.before();
 		try {
 			const result = renderer.compile(str, syntax, bypassMarkdown);
 			cache?.set(key, result);
@@ -208,9 +189,6 @@ class TemplateContent {
 				`Having trouble compiling template ${this.inputPath}`,
 				error,
 			);
-		} finally {
-			inputPathBenchmark.after();
-			templateBenchmark.after();
 		}
 	}
 
@@ -243,10 +221,7 @@ class TemplateContent {
 			return this._renderFunction(str, data);
 		}
 
-		return this._render(str, data, {
-			type: "Computed Data",
-			bypassMarkdown: true,
-		});
+		return this.render(str, data, true);
 	}
 
 	async renderPermalink(permalink, data) {
@@ -256,87 +231,30 @@ class TemplateContent {
 		if (this.templateRender.compiler || typeof permalink !== "string" || !permalink.includes("{")) {
 			return permalink;
 		}
-		return this._render(permalink, data, {
-			type: "Permalink",
-			bypassMarkdown: true,
-		});
+		return this.render(permalink, data, true);
 	}
 
-	async render(str, data, bypassMarkdown) {
-		return this._render(str, data, {
-			type: "Content",
-			bypassMarkdown,
-		});
-	}
-
-	_getPaginationLogSuffix(data) {
-		let suffix = [];
-		if ("pagination" in data) {
-			suffix.push(" (");
-			if (data.pagination.pages) {
-				suffix.push(
-					`${data.pagination.pages.length} page${data.pagination.pages.length !== 1 ? "s" : ""}`,
-				);
-			} else {
-				suffix.push("Pagination");
-			}
-			suffix.push(")");
-		}
-		return suffix.join("");
-	}
-
-	async _render(str, data, options = {}) {
-		let { bypassMarkdown, type } = options;
-
+	async render(str, data, bypassMarkdown = false) {
 		try {
 			if (bypassMarkdown && !this.extensionMap.liquid.needsCompilation(str)) {
 				return str;
 			}
 
-			let fn = await this.compile(str, {
-				bypassMarkdown,
-				engineOverride: data[this.config.keys.engineOverride],
-				type,
-			});
-
-			if (fn === undefined) {
-				return;
-			} else if (typeof fn !== "function") {
+			const fn = await this.compile(str, bypassMarkdown, data[this.config.keys.engineOverride]);
+			if (fn === undefined) return;
+			if (typeof fn !== "function") {
 				throw new Error(`The \`compile\` function did not return a function. Received ${fn}`);
 			}
 
-			// Benchmark
-			let templateBenchmark = this.bench.get("Render");
-			let inputPathBenchmark = this.bench.get(
-				`> Render${type ? ` ${type}` : ""} > ${this.inputPath}${this._getPaginationLogSuffix(data)}`,
+			return await fn(data);
+		} catch (error) {
+			if (ErrorUtil.isPrematureTemplateContentError(error)) throw error;
+			const engine = this.templateRender.getEnginesList();
+			debug(`Having trouble rendering ${engine} template ${this.inputPath}: %O`, str);
+			throw new TemplateContentRenderError(
+				`Having trouble rendering ${engine} template ${this.inputPath}`,
+				error,
 			);
-
-			templateBenchmark.before();
-			if (inputPathBenchmark) {
-				inputPathBenchmark.before();
-			}
-
-			let rendered = await fn(data);
-
-			if (inputPathBenchmark) {
-				inputPathBenchmark.after();
-			}
-			templateBenchmark.after();
-
-			return rendered;
-		} catch (e) {
-			if (ErrorUtil.isPrematureTemplateContentError(e)) {
-				return Promise.reject(e);
-			} else {
-				const engine = this.templateRender.getEnginesList();
-				debug(`Having trouble rendering ${engine} template ${this.inputPath}: %O`, str);
-				return Promise.reject(
-					new TemplateContentRenderError(
-						`Having trouble rendering ${engine} template ${this.inputPath}`,
-						e,
-					),
-				);
-			}
 		}
 	}
 
