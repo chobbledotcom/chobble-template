@@ -1,5 +1,4 @@
 import lodash from "@11ty/lodash-custom";
-import TemplateData from "../Data/TemplateData.js";
 import { ProxyWrap } from "../Util/Objects/ProxyWrap.js";
 
 // Paginate an array, keeping shared data (especially collections) out of the
@@ -15,11 +14,6 @@ export function paginate(data, config, inputPath) {
 		}
 	}
 	const { data: key, size, alias, before } = options;
-	for (const tag of TemplateData.getIncludedTagNames(data)) {
-		if (key === `collections.${tag}`) {
-			throw new Error(`Pagination in ${inputPath} both consumes and publishes ${key}`);
-		}
-	}
 
 	const source = lodash.get(data, key);
 	if (!Array.isArray(source)) {

@@ -167,36 +167,15 @@ class TemplateData {
 		return data;
 	}
 
-	static getNormalizedExcludedCollections(data) {
-		let excludes = [];
-		const excludeValue = data.eleventyExcludeFromCollections;
-		if (excludeValue !== true) {
-			if (Array.isArray(excludeValue)) {
-				excludes = excludeValue;
-			} else if (typeof excludeValue === "string") {
-				excludes = (excludeValue || "").split(",");
-			}
-		}
-
-		return {
-			excludes,
-			excludeAll: excludeValue === true,
-		};
-	}
-
 	static getIncludedCollectionNames(data) {
-		let tags = TemplateData.getCleanedTagsImmutable(data);
-
-		let { excludes, excludeAll } = TemplateData.getNormalizedExcludedCollections(data);
-		if (excludeAll) {
-			return [];
+		const exclude = data.eleventyExcludeFromCollections;
+		if (exclude === true) return [];
+		const excluded = typeof exclude === "string" ? exclude.split(",") : exclude;
+		const names = ["all"];
+		for (const tag of this.getCleanedTagsImmutable(data)) {
+			if (tag && tag !== "all") names.push(tag);
 		}
-
-		return ["all", ...tags].filter((tag) => !excludes.includes(tag));
-	}
-
-	static getIncludedTagNames(data) {
-		return this.getIncludedCollectionNames(data).filter((tagName) => tagName !== "all");
+		return Array.isArray(excluded) ? names.filter((tag) => !excluded.includes(tag)) : names;
 	}
 }
 

@@ -1,6 +1,6 @@
 import path from "node:path";
 import ProjectDirectories from "./ProjectDirectories.js";
-import PathNormalizer from "./PathNormalizer.js";
+import { normalizeSeparators } from "./PathNormalizer.js";
 
 // even on Windows (in cmd.exe) these paths are normalized to forward slashes
 // tinyglobby expects forward slashes on Windows
@@ -68,7 +68,7 @@ class GlobRemap {
 	static remapInput(entry, cwd) {
 		if (cwd) {
 			if (!entry.startsWith("**" + SEP) && !entry.startsWith(`.git${SEP}**`)) {
-				return PathNormalizer.normalizeSeperator(ProjectDirectories.getRelativeTo(entry, cwd));
+				return normalizeSeparators(ProjectDirectories.getRelativeTo(entry, cwd));
 			}
 		}
 		return entry;
@@ -76,7 +76,7 @@ class GlobRemap {
 
 	static remapOutput(entry, cwd) {
 		if (cwd) {
-			return PathNormalizer.normalizeSeperator(path.join(cwd, entry));
+			return normalizeSeparators(path.join(cwd, entry));
 		}
 		return entry;
 	}

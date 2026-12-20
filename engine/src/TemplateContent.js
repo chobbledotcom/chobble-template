@@ -257,19 +257,6 @@ class TemplateContent {
 			);
 		}
 	}
-
-	isFileRelevantToThisTemplate(incrementalFile, { isFullTemplate } = {}) {
-		if (!incrementalFile) return true;
-		const { uses } = this.config;
-		if (uses.isFileRelevantTo(this.inputPath, incrementalFile)) return true;
-
-		// A partial can change the output of another file compiled by the same compiler.
-		const { compiler, extension } = this.templateRender;
-		if (compiler && incrementalFile.endsWith(`.${extension}`)) return true;
-
-		// Includes and other untracked inputs require a full rebuild.
-		return !isFullTemplate && uses.getDependencies(incrementalFile) === false;
-	}
 }
 
 export default TemplateContent;

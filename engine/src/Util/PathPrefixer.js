@@ -1,6 +1,5 @@
 import path from "node:path";
-
-import PathNormalizer from "./PathNormalizer.js";
+import { normalizeSeparators } from "./PathNormalizer.js";
 
 class PathPrefixer {
 	static normalizePathPrefix(pathPrefix) {
@@ -14,7 +13,7 @@ class PathPrefixer {
 	}
 
 	static joinUrlParts(...parts) {
-		return PathNormalizer.normalizeSeperator(path.join(...parts));
+		return normalizeSeparators(path.join(...parts));
 	}
 }
 

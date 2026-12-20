@@ -1,190 +1,98 @@
-import { TemplatePath } from "@11ty/eleventy-utils";
-
 import Template from "./Template.js";
 import TemplateMap from "./TemplateMap.js";
 import BaseError from "./Errors/BaseError.js";
-import ErrorUtil from "./Errors/ErrorUtil.js";
-import { createDebug } from "./Util/DebugLogUtil.js";
-
-const debug = createDebug("TemplateWriter");
+import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
 
 class TemplateError extends BaseError {}
 
-class TemplateWriter {
-	#incrementalFiles;
-	#templates;
+export default class TemplateWriter {
 	copyCount = 0;
 	writeCount = 0;
 	skippedCount = 0;
 
-	constructor({ templateConfig, extensionMap, dryRun, incrementalFiles, templateData, templates }, files) {
-		this.templateConfig = templateConfig;
-		this.config = templateConfig.getConfig();
-		this.extensionMap = extensionMap;
-		this.isDryRun = dryRun;
-		this.#incrementalFiles = incrementalFiles;
+	constructor(build, files) {
+		this.build = build;
 		this.files = files;
-		this.templateData = templateData;
-		this.#templates = templates;
-		this.logger = templateConfig.userConfig.logger;
 	}
 
-	createTemplate(path) {
-		let tmpl = this.#templates?.get(path);
-		let wasCached = false;
-
-		if (tmpl) {
-			wasCached = true;
-			tmpl.reset();
-			tmpl.resetCachedTemplate({
-				templateData: this.templateData,
-				extensionMap: this.extensionMap,
-				eleventyConfig: this.templateConfig,
-			});
-		} else {
-			tmpl = new Template(path, this.templateData, this.extensionMap, this.templateConfig);
-			tmpl.logger = this.logger;
-			this.#templates?.set(path, tmpl);
-		}
-
-		return {
-			template: tmpl,
-			wasCached,
-		};
-	}
-
-	async #addToTemplateMapIncrementalBuild(paths) {
-		const changedTemplates = new Set(this.#incrementalFiles.filter((file) => paths.includes(file)));
-		const templates = paths.map((path) => this.createTemplate(path).template);
-		const isRelevant = (template) => this.#incrementalFiles.some((file) =>
-			template.isFileRelevantToThisTemplate(file, {
-				isFullTemplate: changedTemplates.has(file),
-			}),
-		);
-
-		// Invalidate reads using the old graph, before rebuilding the data cascade.
-		const invalidated = new Set(templates.filter(isRelevant));
-		for (const template of invalidated) template.resetCaches();
-		await Promise.all(templates.map((template) => this.templateMap.add(template)));
-
-		// Delete incremental file from the dependency graph so we get fresh entries!
-		for (let p of this.#incrementalFiles) {
-			this.config.uses.resetNode(p);
-		}
-
-		// write new template relationships to the global dependency graph for next time
-		this.templateMap.addAllToGlobalDependencyGraph();
-
-		// Re-evaluate after a changed template has joined or left a collection.
-		const affected = new Set(templates.filter(isRelevant));
-		const consumers = Array.from(affected, (template) => template.inputPath)
-			.filter((path) => !this.#incrementalFiles.includes(path));
-		const dependencies = new Set(
-			this.config.uses.getTemplatesRelevantToTemplateList(consumers)
-				.map((path) => TemplatePath.addLeadingDotSlash(path)),
-		);
-
-		for (const template of templates) {
-			if (affected.has(template)) {
-				if (!invalidated.has(template)) template.resetCaches({ render: true });
-				continue;
+	#changedInputs(paths) {
+		const { incrementalFiles, extensionMap } = this.build;
+		if (!incrementalFiles.length) return;
+		const inputs = new Set(paths);
+		const changed = new Set(incrementalFiles);
+		for (const path of incrementalFiles) {
+			// Deletions, sidecars and other untracked inputs need a full render.
+			if (!inputs.has(path)) return;
+			const extension = extensionMap.getKey(path);
+			if (extensionMap.compilers.has(extension)) {
+				// An SCSS partial can affect every output of the same compiler.
+				for (const input of paths) {
+					if (input.endsWith(`.${extension}`)) changed.add(input);
+				}
 			}
-			// Unchanged dependencies can supply content without writing another file.
-			const needsContent = dependencies.has(template.inputPath) ||
-				this.config.uses.areFilesUsedBy(this.#incrementalFiles, template.inputPath);
-			template.renderMode = needsContent ? "content" : "skip";
-			this.skippedCount++;
 		}
+		return changed;
 	}
 
-	async #addToTemplateMapFullBuild(paths) {
-		if (this.#incrementalFiles?.length > 0) {
-			throw new Error("Internal error: improper mixing of full build and incremental builds.");
-		}
-
-		let promises = [];
-		for (let path of paths) {
-			let { template: tmpl, wasCached } = this.createTemplate(path);
-			if (wasCached) {
-				tmpl.resetCaches();
-			}
-
-			// IMPORTANT: This is where the data is first generated for the template
-			promises.push(this.templateMap.add(tmpl));
-		}
-
-		await Promise.all(promises);
-
-		// write new template relationships to the global dependency graph for next time
-		this.templateMap.addAllToGlobalDependencyGraph();
-	}
-
-	async createTemplateMap(paths) {
-		this.templateMap = new TemplateMap(this.templateConfig);
-		const templates = paths.filter((file) => this.extensionMap.hasEngine(file));
-		if (this.#incrementalFiles.length) {
-			await this.#addToTemplateMapIncrementalBuild(templates);
+	async #entry(inputPath, changed) {
+		const { templates, templateConfig, templateData, extensionMap } = this.build;
+		let template = templates?.get(inputPath);
+		if (template) {
+			template.resetCachedTemplate({ templateData, extensionMap, eleventyConfig: templateConfig });
+			template.reset();
+			if (!changed || changed.has(inputPath)) template.resetCaches();
 		} else {
-			await this.#addToTemplateMapFullBuild(templates);
+			template = new Template(inputPath, templateData, extensionMap, templateConfig);
+			template.logger = templateConfig.userConfig.logger;
+			templates?.set(inputPath, template);
 		}
-		await this.templateMap.cache();
+		return { inputPath, template, data: await template.getData() };
 	}
 
-	async #generateTemplate(mapEntry) {
-		const pages = await mapEntry.template.generateMapEntry(mapEntry, this.isDryRun);
-		this.writeCount += pages.length;
-		return pages;
+	async #generate(entry) {
+		try {
+			const pages = await entry.template.generateMapEntry(entry, this.build.dryRun);
+			this.writeCount += pages.length;
+			return pages;
+		} catch (error) {
+			const outputs = entry._pages.map((page) => page.outputPath).join('\", \"');
+			throw new TemplateError(`Having trouble writing to "${outputs}" from "${entry.inputPath}"`, error);
+		}
 	}
 
-	async generateTemplates(paths) {
-		let promises = [];
-		// TODO optimize await here
-		await this.createTemplateMap(paths);
-		debug("Template map created.");
-
-		let usedTemplateContentTooEarlyMap = [];
-		for (let mapEntry of this.templateMap.getMap()) {
-			promises.push(
-				this.#generateTemplate(mapEntry).catch(function (e) {
-					// Premature templateContent in layout render, this also happens in
-					// TemplateMap.populateContentDataInMap for non-layout content
-					if (ErrorUtil.isPrematureTemplateContentError(e)) {
-						usedTemplateContentTooEarlyMap.push(mapEntry);
-					} else {
-						let outputPaths = `"${mapEntry._pages.map((page) => page.outputPath).join(`", "`)}"`;
-						return Promise.reject(
-							new TemplateError(
-								`Having trouble writing to ${outputPaths} from "${mapEntry.inputPath}"`,
-								e,
-							),
-						);
-					}
-				}),
-			);
+	async #render(paths) {
+		const { templateConfig, extensionMap } = this.build;
+		const inputs = paths.filter((path) => extensionMap.hasEngine(path));
+		const changed = this.#changedInputs(inputs);
+		const entries = await Promise.all(inputs.map((path) => this.#entry(path, changed)));
+		const graph = new TemplateDepGraph(entries, templateConfig.userConfig.getCollections());
+		if (changed) {
+			const { write, content } = graph.select(changed, templateConfig.usesGraph);
+			for (const { template, inputPath } of entries) {
+				if (write.has(inputPath)) {
+					if (!changed.has(inputPath)) template.resetCaches({ render: true });
+				} else {
+					template.renderMode = content.has(inputPath) ? "content" : "skip";
+					this.skippedCount++;
+				}
+			}
 		}
 
-		for (let mapEntry of usedTemplateContentTooEarlyMap) {
-			promises.push(
-				this.#generateTemplate(mapEntry).catch(function (e) {
-					return Promise.reject(
-						new TemplateError(
-							`Having trouble writing pages from "${mapEntry.inputPath}" (second pass)`,
-							e,
-						),
-					);
-				}),
-			);
-		}
-
-		return promises;
+		const map = new TemplateMap(entries, templateConfig.userConfig);
+		await map.cache(graph);
+		const pages = await Promise.all(entries.map((entry) => this.#generate(entry)));
+		return { graph, pages: pages.flat() };
 	}
 
 	async write() {
 		const paths = await this.files.getFiles();
-		const pages = this.generateTemplates(paths).then((pending) => Promise.all(pending));
-		const [passthroughCopy, templates] = await Promise.all([this.files.passthrough.copyAll(), pages]);
+		const [passthroughCopy, { graph, pages }] = await Promise.all([
+			this.files.passthrough.copyAll(),
+			this.#render(paths),
+		]);
+		this.build.templateConfig.usesGraph = graph;
 		this.copyCount = passthroughCopy.size;
-		return { passthroughCopy, templates: templates.flat().filter(Boolean) };
+		return { passthroughCopy, templates: pages };
 	}
 
 	getMetadata() {
@@ -195,5 +103,3 @@ class TemplateWriter {
 		};
 	}
 }
-
-export default TemplateWriter;

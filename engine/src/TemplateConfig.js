@@ -1,6 +1,5 @@
 import { Merge } from "@11ty/eleventy-utils";
 import BaseError from "./Errors/BaseError.js";
-import GlobalDependencyMap from "./GlobalDependencyMap.js";
 import UserConfig from "./UserConfig.js";
 import ExistsCache from "./Util/ExistsCache.js";
 import { importProjectModule } from "./Util/ProjectModules.js";
@@ -14,7 +13,7 @@ class PluginError extends BaseError {}
 export default class TemplateConfig {
 	userConfig = new UserConfig();
 	existsCache = new ExistsCache();
-	usesGraph = new GlobalDependencyMap();
+	usesGraph;
 	// Pagination clones share reads and compiled functions until the file or config changes.
 	templateCache = new Map();
 	#config;
@@ -57,7 +56,6 @@ export default class TemplateConfig {
 		}
 
 		this.#config = Merge(config, user.getMergingConfigObject());
-		this.#config.uses = this.usesGraph;
 	}
 
 	getConfig() {

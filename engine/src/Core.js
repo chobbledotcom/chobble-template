@@ -110,7 +110,7 @@ export default class Core {
 			await userConfig.emit("eleventy.before", details);
 			const { passthroughCopy, templates } = await writer.write();
 			details.results = templates;
-			details.uses = this.eleventyConfig.usesGraph.map;
+			details.uses = this.eleventyConfig.usesGraph;
 			await userConfig.emit("eleventy.after", details);
 			return [passthroughCopy, templates];
 		} catch (error) {

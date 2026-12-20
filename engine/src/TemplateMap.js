@@ -4,8 +4,6 @@ import TemplateCollection from "./TemplateCollection.js";
 import ErrorUtil from "./Errors/ErrorUtil.js";
 import UsingCircularTemplateContentReferenceError from "./Errors/UsingCircularTemplateContentReferenceError.js";
 import DuplicatePermalinkOutputError from "./Errors/DuplicatePermalinkOutputError.js";
-import TemplateData from "./Data/TemplateData.js";
-import GlobalDependencyMap from "./GlobalDependencyMap.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 
 const debug = createDebug("TemplateMap");
@@ -17,139 +15,27 @@ const EXTENSIONLESS_URL_ALLOWLIST = [
 	"/_headers", // Cloudflare
 ];
 
-// must match TemplateDepGraph
-const SPECIAL_COLLECTION_NAMES = {
-	keys: "[keys]",
-	all: "all",
-};
-
 class TemplateMap {
-	#dependencyMapInitialized = false;
+	collection = new TemplateCollection();
+	collectionsData = {};
+	inputPathMap = new Map();
 
-	constructor(eleventyConfig) {
-		if (!eleventyConfig || eleventyConfig.constructor.name !== "TemplateConfig") {
-			throw new Error("Missing or invalid `eleventyConfig` argument.");
-		}
-		this.eleventyConfig = eleventyConfig;
-		this.map = [];
-		this.inputPathMap = new Map(); // NEW: O(1) lookup Map for performance
-		this.collectionsData = null;
-		this.cached = false;
-		this.collection = new TemplateCollection();
-	}
-
-	set userConfig(config) {
-		this._userConfig = config;
-	}
-
-	get userConfig() {
-		if (!this._userConfig) {
-			// TODO use this.config for this, need to add collections to mergeable props in userconfig
-			this._userConfig = this.eleventyConfig.userConfig;
-		}
-
-		return this._userConfig;
-	}
-
-	get config() {
-		if (!this._config) {
-			this._config = this.eleventyConfig.getConfig();
-		}
-		return this._config;
-	}
-
-	async add(template) {
-		const map = { template, inputPath: template.inputPath, data: await template.getData() };
-
-		this.map.push(map);
-		this.#addToInputPathMap(map); // NEW: Add to lookup Map for O(1) access
-	}
-
-	getMap() {
-		return this.map;
-	}
-
-	#addToInputPathMap(mapEntry) {
-		// Store under absolute path
-		let absoluteInputPath = TemplatePath.absolutePath(mapEntry.inputPath);
-		this.inputPathMap.set(absoluteInputPath, mapEntry);
-	}
-
-	getTagTarget(str) {
-		if (str === "collections") {
-			// special, means targeting `collections` specifically
-			return SPECIAL_COLLECTION_NAMES.keys;
-		}
-
-		if (str.startsWith("collections.")) {
-			return str.slice("collections.".length);
-		}
-
-		// Fixes #2851
-		if (str.startsWith("collections['") || str.startsWith('collections["')) {
-			return str.slice("collections['".length, -2);
+	constructor(entries, userConfig) {
+		this.map = entries;
+		this.userConfig = userConfig;
+		for (const entry of entries) {
+			entry.data.collections = this.collectionsData;
+			this.inputPathMap.set(entry.inputPath, entry);
 		}
 	}
 
-	getPaginationTagTarget(entry) {
-		if (entry.data.pagination?.data) {
-			return this.getTagTarget(entry.data.pagination.data);
-		}
-	}
-
-	#addEntryToGlobalDependencyGraph(entry) {
-		const consumes = [this.getPaginationTagTarget(entry)];
-
-		// Important: consumers must come before publishers
-
-		// TODO it’d be nice to set the dependency relationship for addCollection here
-		// But collections are not yet populated (they populate after template order)
-		let publishes = TemplateData.getIncludedCollectionNames(entry.data);
-
-		this.config.uses.addNewNodeRelationships(entry.inputPath, consumes, publishes);
-	}
-
-	addAllToGlobalDependencyGraph() {
-		this.#dependencyMapInitialized = true;
-
-		// Should come before individual entry additions
-		for (const name of this.getUserConfigCollectionNames()) {
-			this.config.uses.map.addConfigCollectionName(name);
-		}
-
-		for (let entry of this.map) {
-			this.#addEntryToGlobalDependencyGraph(entry);
-		}
-	}
-
-	async setCollectionByTagName(tagName) {
-		if (this.isUserConfigCollectionName(tagName)) {
-			// async
-			this.collectionsData[tagName] = await this.getUserConfigCollection(tagName);
-		} else {
-			this.collectionsData[tagName] = this.getTaggedCollection(tagName);
-		}
-	}
-
-	async initDependencyMap(fullTemplateOrder) {
-		for (let depEntry of fullTemplateOrder) {
-			if (GlobalDependencyMap.isCollection(depEntry)) {
-				let tagName = GlobalDependencyMap.getTagName(depEntry);
-				// [keys] should initialize `all`
-				if (tagName === SPECIAL_COLLECTION_NAMES.keys) {
-					await this.setCollectionByTagName("all");
-					// [NAME] is special and implied (e.g. [keys])
-				} else if (!tagName.startsWith("[") && !tagName.endsWith("]")) {
-					// is a tag (collection) entry
-					await this.setCollectionByTagName(tagName);
-				}
-				continue;
-			}
-
-			// is a template entry
-			let map = this.getMapEntryForInputPath(depEntry);
-			await this.#initDependencyMapEntry(map);
-		}
+	async #setCollection(name) {
+		const configured = this.userConfig.getCollections();
+		const items = Object.hasOwn(configured, name)
+			? await configured[name](this.collection)
+			: this.collection.getFilteredByTag(name);
+		this.collectionsData[name] = items;
+		debug("Collection: collections.%s size: %o", name, items?.length);
 	}
 
 	async #initDependencyMapEntry(map) {
@@ -166,181 +52,63 @@ class TemplateMap {
 		}
 	}
 
-	getTemplateOrder() {
-		// 1. Templates that don’t use Pagination
-		// 2. Pagination templates that consume config API collections
-		// 3. Pagination templates consuming `collections`
-		// 4. Pagination templates consuming `collections.all`
-		let fullTemplateOrder = this.config.uses.getTemplateOrder();
-
-		return fullTemplateOrder
-			.map((entry) => {
-				if (GlobalDependencyMap.isCollection(entry)) {
-					return entry;
-				}
-
-				let inputPath = TemplatePath.addLeadingDotSlash(entry);
-				if (!this.hasMapEntryForInputPath(inputPath)) {
-					return false;
-				}
-				return inputPath;
-			})
-			.filter(Boolean);
-	}
-
-	async cache() {
-		if (!this.#dependencyMapInitialized) {
-			this.addAllToGlobalDependencyGraph();
+	async cache(graph) {
+		const ordered = [];
+		let refreshAll = false;
+		for (const entry of graph.order(this.inputPathMap)) {
+			if (typeof entry === "string") {
+				await this.#setCollection(entry);
+				continue;
+			}
+			await this.#initDependencyMapEntry(entry);
+			// An all-pages paginator must not see itself, but its generated pages
+			// can still belong to the final collection used when rendering bodies.
+			if (Object.hasOwn(this.collectionsData, "all") && entry.data.eleventyExcludeFromCollections !== true) {
+				refreshAll = true;
+			}
+			if (entry.template.renderMode !== "skip") ordered.push(entry);
 		}
-
-		this.collectionsData = {};
-
-		for (let entry of this.map) {
-			entry.data.collections = this.collectionsData;
-		}
-
-		let fullTemplateOrder = this.getTemplateOrder();
-		debug(
-			"Rendering templates in order (%o concurrency): %O",
-			this.userConfig.getConcurrency(),
-			fullTemplateOrder,
-		);
-
-		await this.initDependencyMap(fullTemplateOrder);
+		if (refreshAll) await this.#setCollection("all");
 		await this.resolveRemainingComputedData();
-
-		let orderedPaths = this.#removeTagsFromTemplateOrder(fullTemplateOrder);
-
-		let orderedMap = orderedPaths.map((inputPath) => {
-			return this.getMapEntryForInputPath(inputPath);
-		});
-
-		await this.populateContentDataInMap(orderedMap);
-
+		await this.populateContentDataInMap(ordered);
 		this.populateCollectionsWithContent();
-		this.cached = true;
-
 		this.checkForDuplicatePermalinks();
 		this.checkForMissingFileExtensions();
-
-		this.config.uses.addLayoutsToMap(await this.generateLayoutsMap());
-	}
-
-	hasMapEntryForInputPath(inputPath) {
-		return Boolean(this.getMapEntryForInputPath(inputPath));
-	}
-
-	getMapEntryForInputPath(inputPath) {
-		let absoluteInputPath = TemplatePath.absolutePath(inputPath);
-		return this.inputPathMap.get(absoluteInputPath);
-	}
-
-	#removeTagsFromTemplateOrder(maps) {
-		return maps.filter((dep) => !GlobalDependencyMap.isCollection(dep));
 	}
 
 	async populateContentDataInMap(orderedMap) {
-		let usedTemplateContentTooEarlyMap = [];
-
-		const filteredMap = orderedMap.filter((entry) => entry.template.renderMode !== "skip");
-
-		// Get concurrency level from user config
+		const deferred = [];
 		const concurrency = this.userConfig.getConcurrency();
+		const render = async (entry) => {
+			for (const page of entry._pages) {
+				page.templateContent = await page.template.renderPageEntryWithoutLayout(page);
+			}
+		};
 
-		// Process the templates in chunks to limit concurrency
-		// This replaces the functionality of p-map's concurrency option
-		for (let i = 0; i < filteredMap.length; i += concurrency) {
-			// Create a chunk of tasks that will run in parallel
-			const chunk = filteredMap.slice(i, i + concurrency);
-
-			// Run the chunk of tasks in parallel
-			await Promise.all(
-				chunk.map(async (map) => {
-					if (!map._pages) {
-						throw new Error(`Internal error: _pages not found for ${map.inputPath}`);
-					}
-
-					// IMPORTANT: this is where template content is rendered
-					try {
-						for (let pageEntry of map._pages) {
-							pageEntry.templateContent =
-								await pageEntry.template.renderPageEntryWithoutLayout(pageEntry);
-						}
-					} catch (e) {
-						if (ErrorUtil.isPrematureTemplateContentError(e)) {
-							// Add to list of templates that need to be processed again
-							usedTemplateContentTooEarlyMap.push(map);
-
-							// Reset cached render promise
-							for (let pageEntry of map._pages) {
-								pageEntry.template.resetCaches({ render: true });
-							}
-						} else {
-							throw e;
-						}
-					}
-				}),
-			);
-		}
-
-		// Process templates that had premature template content errors
-		// This is the second pass for templates that couldn't be rendered in the first pass
-		for (let map of usedTemplateContentTooEarlyMap) {
+		// Body references to other pages are not declared pagination dependencies.
+		// Retry those reads once after the rest of the collection has rendered.
+		const firstPass = async (entry) => {
 			try {
-				for (let pageEntry of map._pages) {
-					pageEntry.templateContent =
-						await pageEntry.template.renderPageEntryWithoutLayout(pageEntry);
-				}
-			} catch (e) {
-				if (ErrorUtil.isPrematureTemplateContentError(e)) {
-					// If we still have template content errors after the second pass,
-					// it's likely a circular reference
-					throw new UsingCircularTemplateContentReferenceError(
-						`${map.inputPath} contains a circular reference (using collections) to its own templateContent.`,
-					);
-				} else {
-					// rethrow?
-					throw e;
-				}
+				await render(entry);
+			} catch (error) {
+				if (!ErrorUtil.isPrematureTemplateContentError(error)) throw error;
+				for (const page of entry._pages) page.template.resetCaches({ render: true });
+				deferred.push(entry);
+			}
+		};
+		for (let i = 0; i < orderedMap.length; i += concurrency) {
+			await Promise.all(orderedMap.slice(i, i + concurrency).map(firstPass));
+		}
+		for (const entry of deferred) {
+			try {
+				await render(entry);
+			} catch (error) {
+				if (!ErrorUtil.isPrematureTemplateContentError(error)) throw error;
+				throw new UsingCircularTemplateContentReferenceError(
+					`${entry.inputPath} contains a circular reference (using collections) to its own templateContent.`,
+				);
 			}
 		}
-	}
-
-	getTaggedCollection(tag) {
-		let result;
-		if (!tag || tag === "all") {
-			result = this.collection.getAllSorted();
-		} else {
-			result = this.collection.getFilteredByTag(tag);
-		}
-
-		// May not return an array (can be anything)
-		// https://www.11ty.dev/docs/collections-api/#return-values
-		debug(`Collection: collections.${tag || "all"} size: ${result?.length}`);
-
-		return result;
-	}
-
-	/* 3.0.0-alpha.1: setUserConfigCollections method removed (was only used for testing) */
-	isUserConfigCollectionName(name) {
-		let collections = this.userConfig.getCollections();
-		return name && !!collections[name];
-	}
-
-	getUserConfigCollectionNames() {
-		return Object.keys(this.userConfig.getCollections());
-	}
-
-	async getUserConfigCollection(name) {
-		let configCollections = this.userConfig.getCollections();
-
-		// This works with async now
-		let result = await configCollections[name](this.collection);
-
-		// May not return an array (can be anything)
-		// https://www.11ty.dev/docs/collections-api/#return-values
-		debug(`Collection: collections.${name} size: ${result?.length}`);
-		return result;
 	}
 
 	populateCollectionsWithContent() {
@@ -356,7 +124,7 @@ class TemplateMap {
 					continue;
 				}
 
-				let entry = this.getMapEntryForInputPath(item.inputPath);
+				const entry = this.inputPathMap.get(item.inputPath);
 				if (entry) {
 					let index = item.pageNumber || 0;
 					let content = entry._pages[index]._templateContent;
@@ -378,38 +146,6 @@ class TemplateMap {
 			}
 		}
 		return Promise.all(promises);
-	}
-
-	async generateLayoutsMap() {
-		let layouts = {};
-
-		for (let entry of this.map) {
-			for (let page of entry._pages) {
-				let tmpl = page.template;
-				if (tmpl.templateUsesLayouts(page.data)) {
-					let layoutKey = page.data[this.config.keys.layout];
-					let layout = tmpl.getLayout(layoutKey);
-					let layoutChain = await layout.getLayoutChain();
-					let priors = [];
-					for (let filepath of layoutChain) {
-						if (!layouts[filepath]) {
-							layouts[filepath] = new Set();
-						}
-						layouts[filepath].add(page.inputPath);
-						for (let prior of priors) {
-							layouts[filepath].add(prior);
-						}
-						priors.push(filepath);
-					}
-				}
-			}
-		}
-
-		for (let key in layouts) {
-			layouts[key] = Array.from(layouts[key]);
-		}
-
-		return layouts;
 	}
 
 	#onEachPage(callback) {
@@ -495,65 +231,6 @@ This is usually but not *always* an error so if you’d like to disable this err
 				}
 			}
 		});
-	}
-
-	// TODO move these into TemplateMapTest.js
-	_testGetAllTags() {
-		let allTags = {};
-		for (let map of this.map) {
-			let tags = map.data.tags;
-			if (Array.isArray(tags)) {
-				for (let tag of tags) {
-					allTags[tag] = true;
-				}
-			}
-		}
-		return Object.keys(allTags);
-	}
-
-	async _testGetUserConfigCollectionsData() {
-		let collections = {};
-		let configCollections = this.userConfig.getCollections();
-
-		for (let name in configCollections) {
-			collections[name] = configCollections[name](this.collection);
-
-			debug(`Collection: collections.${name} size: ${collections[name].length}`);
-		}
-
-		return collections;
-	}
-
-	async _testGetTaggedCollectionsData() {
-		let collections = {};
-		collections.all = this.collection.getAllSorted();
-		debug(`Collection: collections.all size: ${collections.all.length}`);
-
-		let tags = this._testGetAllTags();
-		for (let tag of tags) {
-			collections[tag] = this.collection.getFilteredByTag(tag);
-			debug(`Collection: collections.${tag} size: ${collections[tag].length}`);
-		}
-		return collections;
-	}
-
-	async _testGetAllCollectionsData() {
-		let collections = {};
-		let taggedCollections = await this._testGetTaggedCollectionsData();
-		Object.assign(collections, taggedCollections);
-
-		let userConfigCollections = await this._testGetUserConfigCollectionsData();
-		Object.assign(collections, userConfigCollections);
-
-		return collections;
-	}
-
-	async _testGetCollectionsData() {
-		if (!this.cached) {
-			await this.cache();
-		}
-
-		return this.collectionsData;
 	}
 }
 

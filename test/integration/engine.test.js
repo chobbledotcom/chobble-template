@@ -165,6 +165,50 @@ test("a re-exported config dependency reloads through a package alias", () => {
   });
 });
 
+test("moving a page between tags rebuilds the former listing only once", () => {
+  withTempDir("tag-change", (dir) => {
+    fs.mkdirSync(path.join(dir, "src"));
+    const write = (file, text) => createTempFile(dir, file, text);
+    write(
+      ".eleventy.js",
+      `export default config => {
+         config.on("eleventy.after", ({ results }) => {
+           process.emit("written", results.map(page => page.url).sort());
+         });
+         return { dir: { input: "src" } };
+       };`,
+    );
+    write("src/moving.liquid", "---\ntags: red\n---\nFirst");
+    for (const tag of ["red", "blue"]) {
+      write(`src/${tag}-item.liquid`, `---\ntags: ${tag}\n---\nFixed`);
+      write(
+        `src/${tag}.liquid`,
+        `---
+pagination: { data: collections.${tag}, size: 10, alias: items }
+eleventyExcludeFromCollections: true
+---
+{% for item in items %}{{ item.content }}{% endfor %}`,
+      );
+    }
+
+    const result = runWatchingEngine(
+      dir,
+      "watch",
+      `for (const text of ["Second", "Third"]) {
+         const written = once(process, "written");
+         writeFileSync("src/moving.liquid", ${JSON.stringify("---\ntags: blue\n---\n")} + text);
+         console.log(JSON.stringify((await written)[0]));
+       }`,
+    );
+    expect(result).toContain('["/blue/","/moving/","/red/"]');
+    expect(result).toContain('["/blue/","/moving/"]');
+    const listing = (tag) =>
+      fs.readFileSync(path.join(dir, "_site", tag, "index.html"), "utf8");
+    expect(listing("red")).toBe("Fixed");
+    expect(listing("blue")).toContain("Third");
+  });
+});
+
 test("changes to a parent layout reach pages using a child alias", () => {
   withTempDir("parent-layout", (dir) => {
     fs.mkdirSync(path.join(dir, "src/_includes"), { recursive: true });

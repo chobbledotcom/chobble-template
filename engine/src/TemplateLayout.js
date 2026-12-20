@@ -118,8 +118,6 @@ class TemplateLayout extends TemplateContent {
 			map.push(mapEntry);
 		}
 
-		this.layoutChain = Array.from(layoutChain);
-
 		return map;
 	}
 
@@ -129,14 +127,6 @@ class TemplateLayout extends TemplateContent {
 		}
 
 		return this.cachedLayoutMap;
-	}
-
-	async getLayoutChain() {
-		if (!Array.isArray(this.layoutChain)) {
-			await this.getTemplateLayoutMap();
-		}
-
-		return this.layoutChain;
 	}
 
 	async #getData() {

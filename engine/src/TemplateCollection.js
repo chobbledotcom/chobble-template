@@ -1,77 +1,30 @@
-import { TemplatePath } from "@11ty/eleventy-utils";
-
 import TemplateData from "./Data/TemplateData.js";
-import Sortable from "./Util/Objects/Sortable.js";
-import { isGlobMatch } from "./Util/GlobMatcher.js";
 
-class TemplateCollection extends Sortable {
-	constructor() {
-		super();
+function byDateAndPath(a, b) {
+	const date = a.date.getTime() - b.date.getTime();
+	if (date !== 0 || a.inputPath === b.inputPath) return date;
+	return a.inputPath < b.inputPath ? -1 : 1;
+}
 
-		this._filteredByGlobsCache = new Map();
+export default class TemplateCollection {
+	#items = [];
+	#byTag = new Map();
+
+	add(page) {
+		this.#items.push(page);
+		for (const name of TemplateData.getIncludedCollectionNames(page.data)) {
+			if (!this.#byTag.has(name)) this.#byTag.set(name, []);
+			this.#byTag.get(name).push(page);
+		}
 	}
 
 	getAll() {
-		return this.items.slice();
+		return this.#items.slice();
 	}
 
-	getAllSorted() {
-		return this.sort(Sortable.sortFunctionDateInputPath);
-	}
-
-	getSortedByDate() {
-		return this.sort(Sortable.sortFunctionDate);
-	}
-
-	getGlobs(globs) {
-		if (typeof globs === "string") {
-			globs = [globs];
-		}
-
-		globs = globs.map((glob) => TemplatePath.addLeadingDotSlash(glob));
-
-		return globs;
-	}
-
-	getFilteredByGlob(globs) {
-		globs = this.getGlobs(globs);
-
-		let key = globs.join("::");
-		if (!this._dirty) {
-			// Try to find a pre-sorted list and clone it.
-			if (this._filteredByGlobsCache.has(key)) {
-				return [...this._filteredByGlobsCache.get(key)];
-			}
-		} else if (this._filteredByGlobsCache.size) {
-			// Blow away cache
-			this._filteredByGlobsCache = new Map();
-		}
-
-		let filtered = this.getAllSorted().filter((item) => {
-			return isGlobMatch(item.inputPath, globs);
-		});
-		this._dirty = false;
-		this._filteredByGlobsCache.set(key, [...filtered]);
-		return filtered;
-	}
-
-	getFilteredByTag(tagName) {
-		return this.getAllSorted().filter((item) => {
-			if (!tagName || TemplateData.getIncludedTagNames(item.data).includes(tagName)) {
-				return true;
-			}
-			return false;
-		});
-	}
-
-	getFilteredByTags(...tags) {
-		return this.getAllSorted().filter((item) => {
-			let itemTags = new Set(TemplateData.getIncludedTagNames(item.data));
-			return tags.every((requiredTag) => {
-				return itemTags.has(requiredTag);
-			});
-		});
+	getFilteredByTag(tag) {
+		// Callbacks may sort their result in place. Never expose the index.
+		const items = tag ? this.#byTag.get(tag) : this.#items;
+		return items ? items.toSorted(byDateAndPath) : [];
 	}
 }
-
-export default TemplateCollection;
