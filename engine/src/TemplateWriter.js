@@ -34,19 +34,10 @@ export default class TemplateWriter {
 		return changed;
 	}
 
-	async #entry(inputPath, changed) {
-		const { templates, templateConfig, templateData, extensionMap } = this.build;
-		let template = templates?.get(inputPath);
-		if (template) {
-			template.resetCachedTemplate({ templateData, extensionMap, eleventyConfig: templateConfig });
-			template.reset();
-			if (!changed || changed.has(inputPath)) template.resetCaches();
-		} else {
-			template = new Template(inputPath, templateData, extensionMap, templateConfig);
-			template.logger = templateConfig.userConfig.logger;
-			templates?.set(inputPath, template);
-		}
-		return { inputPath, template, data: await template.getData() };
+	async #entry(inputPath) {
+		const template = new Template(inputPath, this.build.extensionMap);
+		const data = await template.getData(this.build.templateData);
+		return { inputPath, template, data };
 	}
 
 	async #generate(entry) {
@@ -64,17 +55,14 @@ export default class TemplateWriter {
 		const { templateConfig, extensionMap } = this.build;
 		const inputs = paths.filter((path) => extensionMap.hasEngine(path));
 		const changed = this.#changedInputs(inputs);
-		const entries = await Promise.all(inputs.map((path) => this.#entry(path, changed)));
+		const entries = await Promise.all(inputs.map((path) => this.#entry(path)));
 		const graph = new TemplateDepGraph(entries, templateConfig.userConfig.getCollections());
 		if (changed) {
 			const { write, content } = graph.select(changed, templateConfig.usesGraph);
 			for (const { template, inputPath } of entries) {
-				if (write.has(inputPath)) {
-					if (!changed.has(inputPath)) template.resetCaches({ render: true });
-				} else {
-					template.renderMode = content.has(inputPath) ? "content" : "skip";
-					this.skippedCount++;
-				}
+				if (write.has(inputPath)) continue;
+				template.renderMode = content.has(inputPath) ? "content" : "skip";
+				this.skippedCount++;
 			}
 		}
 

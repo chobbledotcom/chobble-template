@@ -80,7 +80,7 @@ describe("passthrough copies", () => {
   });
 });
 
-test("a new engine reads templates changed since a previous build", () => {
+test("repeated writes and new engines read changed templates", () => {
   withTempDir("engine-cache", (dir) => {
     fs.mkdirSync(path.join(dir, "src"));
     createTempFile(dir, "src/index.liquid", "Old");
@@ -92,14 +92,20 @@ test("a new engine reads templates changed since a previous build", () => {
     const script = `
       import Core from "@chobble/engine";
       import { writeFileSync } from "node:fs";
-      await new Core().write();
+      const engine = new Core();
+      await engine.write();
+      writeFileSync("src/index.liquid", "Updated");
+      const [, pages] = await engine.write();
+      console.log("Second render:", pages[0].content);
       writeFileSync("src/index.liquid", "New");
       await new Core().write();
     `;
-    execFileSync(process.execPath, ["--input-type=module", "-e", script], {
-      cwd: dir,
-      stdio: "pipe",
-    });
+    const output = execFileSync(
+      process.execPath,
+      ["--input-type=module", "-e", script],
+      { cwd: dir, encoding: "utf8" },
+    );
+    expect(output).toContain("Second render: Updated");
     expect(fs.readFileSync(path.join(dir, "_site/index.html"), "utf8")).toBe(
       "New",
     );
@@ -324,8 +330,11 @@ describe("template rendering", () => {
           entries: ["alpha", "beta"],
           pagination: { data: "entries", size: 1, alias: "entry" },
           permalink: "/catalog/{{ entry }}/",
+          eleventyComputed: {
+            labels: [{ text: "{{ entry }}: {{ page.url }}" }],
+          },
         },
-        content: "{{ entry }}: {{ page.url }}",
+        content: "{{ labels[0].text }}",
       },
       {
         path: "example.md",

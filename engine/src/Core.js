@@ -18,7 +18,6 @@ export default class Core {
 	#logger = new ConsoleLogger();
 	#errors = new ErrorHandler();
 	#modules;
-	#templates;
 	#watcher;
 	#server;
 	#pending;
@@ -43,8 +42,7 @@ export default class Core {
 		return pkg.version;
 	}
 
-	// The file index and cached templates belong to one configuration, not
-	// to an individual build. Neither can survive a change of directories.
+	// The file index and compiled functions cannot survive a change of directories.
 	async #configure() {
 		const directories = new ProjectDirectories();
 		directories.setInput(this.options.input, this.options.inputDir);
@@ -63,7 +61,6 @@ export default class Core {
 		this.config = config.getConfig();
 		this.#logger.isVerbose = !this.config.quietMode;
 		this.fileSystemSearch = new FileSystemSearch();
-		if (this.#modules) this.#templates = new Map();
 	}
 
 	#createWriter(changes) {
@@ -77,7 +74,6 @@ export default class Core {
 		const build = {
 			templateConfig: this.eleventyConfig,
 			templateData,
-			templates: this.#templates,
 			extensionMap,
 			fileSystemSearch: this.fileSystemSearch,
 			dryRun: this.options.dryRun ?? false,
@@ -94,6 +90,7 @@ export default class Core {
 	async #build(changes, reset = false) {
 		const start = performance.now();
 		if (!this.config || reset) await this.#configure();
+		else if (!changes.length) this.eleventyConfig.templateCache.clear();
 		const writer = this.#createWriter(reset ? [] : changes);
 		const { userConfig } = this.eleventyConfig;
 		const { directories } = this.config;
@@ -216,10 +213,7 @@ export default class Core {
 		const reset = affected.has(CONFIG_FILE) || changes.some((file) => isGlobMatch(file, globs));
 		for (const [file, event] of batch) {
 			if (event === "add") this.fileSystemSearch.add(file);
-			if (event === "unlink") {
-				this.fileSystemSearch.delete(file);
-				this.#templates.delete(file);
-			}
+			if (event === "unlink") this.fileSystemSearch.delete(file);
 			this.eleventyConfig.existsCache.set(file, event !== "unlink");
 			this.eleventyConfig.templateCache.delete(file);
 		}

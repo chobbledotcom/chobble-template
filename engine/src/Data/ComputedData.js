@@ -1,123 +1,63 @@
 import lodash from "@11ty/lodash-custom";
-
-import { createDebug } from "../Util/DebugLogUtil.js";
-import ComputedDataQueue from "./ComputedDataQueue.js";
-import ComputedDataTemplateString from "./ComputedDataTemplateString.js";
+import { DepGraph } from "dependency-graph";
 import ComputedDataProxy from "./ComputedDataProxy.js";
 
-const { set: lodashSet, get: lodashGet } = lodash;
-const debug = createDebug("ComputedData");
+export default class ComputedData {
+	#fields = new Map();
 
-class ComputedData {
 	constructor(config) {
-		this.computed = {};
-		this.symbolParseFunctions = {};
-		this.templateStringKeyLookup = {};
-		this.computedKeys = new Set();
-		this.declaredDependencies = {};
-		this.queue = new ComputedDataQueue();
 		this.config = config;
 	}
 
-	add(key, renderFn, declaredDependencies = [], symbolParseFn, templateInstance) {
-		this.computedKeys.add(key);
-		this.declaredDependencies[key] = declaredDependencies;
-
-		// bind config filters/JS functions
-		if (typeof renderFn === "function") {
-			let fns = {};
-			// TODO bug? no access to non-universal config things?
-			if (this.config) {
-				fns = {
-					...this.config.javascriptFunctions,
-				};
-			}
-			fns.tmpl = templateInstance;
-
-			renderFn = renderFn.bind(fns);
+	// Liquid and permalink fields supply their dependencies directly. Only
+	// authored JS functions need to run against the dependency-tracking proxy.
+	add(key, value, dependencies) {
+		if (typeof value === "function" && dependencies === undefined) {
+			value = value.bind({ ...this.config?.javascriptFunctions });
 		}
+		this.#fields.set(key, { value, dependencies });
+	}
 
-		lodashSet(this.computed, key, renderFn);
-
-		// false means the dependencies are explicit: never execute this field to discover them.
-		if (symbolParseFn !== undefined) {
-			lodashSet(this.symbolParseFunctions, key, symbolParseFn);
+	async #apply(data, key) {
+		const { value } = this.#fields.get(key);
+		if (value !== undefined) {
+			lodash.set(data, key, typeof value === "function" ? await value(data) : value);
 		}
 	}
 
-	addTemplateString(key, renderFn, declaredDependencies = [], symbolParseFn, templateInstance) {
-		this.add(key, renderFn, declaredDependencies, symbolParseFn, templateInstance);
-		this.templateStringKeyLookup[key] = true;
-	}
-
-	async resolveVarOrder(data) {
-		let proxyByTemplateString = new ComputedDataTemplateString(this.computedKeys);
-		let proxyByProxy = new ComputedDataProxy(this.computedKeys);
-
-		for (let key of this.computedKeys) {
-			let computed = lodashGet(this.computed, key);
-
-			if (typeof computed !== "function") {
-				// add nodes for non functions (primitives like booleans, etc)
-				// This will not handle template strings, as they are normalized to functions
-				this.queue.addNode(key);
-			} else {
-				this.queue.uses(key, this.declaredDependencies[key]);
-
-				let symbolParseFn = lodashGet(this.symbolParseFunctions, key);
-				let varsUsed = [];
-				if (symbolParseFn) {
-					// use the parseForSymbols function in the TemplateEngine
-					varsUsed = symbolParseFn();
-				} else if (symbolParseFn !== false) {
-					// skip resolution is this is false (just use declaredDependencies)
-					let isTemplateString = !!this.templateStringKeyLookup[key];
-					let proxy = isTemplateString ? proxyByTemplateString : proxyByProxy;
-					varsUsed = await proxy.findVarsUsed(computed, data);
+	async setupData(data) {
+		const graph = new DepGraph();
+		const deferred = new Set();
+		let proxy;
+		for (const [key, { value, dependencies }] of this.#fields) {
+			graph.addNode(key);
+			if (typeof value !== "function") continue;
+			const refs = dependencies ?? await (proxy ??= new ComputedDataProxy(this.#fields)).findVarsUsed(value, data);
+			for (const ref of refs) {
+				if (ref.startsWith("collections.")) {
+					deferred.add(key);
+				} else if (ref !== key && this.#fields.has(ref)) {
+					graph.addNode(ref);
+					graph.addDependency(key, ref);
 				}
-
-				debug("%o accesses %o variables", key, varsUsed);
-				let filteredVarsUsed = varsUsed.filter((varUsed) => {
-					return (
-						(varUsed !== key && this.computedKeys.has(varUsed)) ||
-						varUsed.startsWith("collections.")
-					);
-				});
-				this.queue.uses(key, filteredVarsUsed);
 			}
 		}
-	}
 
-	async _setupDataEntry(data, order) {
-		debug("Computed data order of execution: %o", order);
-		for (let key of order) {
-			let computed = lodashGet(this.computed, key);
-
-			if (typeof computed === "function") {
-				let ret = await computed(data);
-				lodashSet(data, key, ret);
-			} else if (computed !== undefined) {
-				lodashSet(data, key, computed);
+		// Dependencies come first, so postponement propagates to every consumer
+		// without walking the transitive graph again for each computed field.
+		const pending = [];
+		for (const key of graph.overallOrder()) {
+			if (deferred.has(key) || graph.directDependenciesOf(key).some((ref) => deferred.has(ref))) {
+				deferred.add(key);
+				pending.push(key);
+			} else {
+				await this.#apply(data, key);
 			}
 		}
-	}
-
-	async setupData(data, orderFilter) {
-		await this.resolveVarOrder(data);
-
-		await this.processRemainingData(data, orderFilter);
-	}
-
-	async processRemainingData(data, orderFilter) {
-		// process all variables
-		let order = this.queue.getOrder();
-		if (orderFilter && typeof orderFilter === "function") {
-			order = order.filter(orderFilter.bind(this.queue));
+		if (pending.length) {
+			return async () => {
+				for (const key of pending) await this.#apply(data, key);
+			};
 		}
-
-		await this._setupDataEntry(data, order);
-		this.queue.markComputed(order);
 	}
 }
-
-export default ComputedData;

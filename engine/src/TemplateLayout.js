@@ -57,12 +57,13 @@ class CdataWrapper {
 }
 
 class TemplateLayout extends TemplateContent {
-	#dataCache;
+	#chain;
+	#source;
+	#compiled;
 
 	constructor(key, extensionMap) {
-		super(resolveLayout(key, extensionMap), extensionMap.templateConfig);
-		this.extensionMap = extensionMap;
-		this.dataKeyLayoutPath = key;
+		super(resolveLayout(key, extensionMap), extensionMap);
+		this.key = key;
 	}
 
 	static getTemplate(key, extensionMap) {
@@ -72,131 +73,46 @@ class TemplateLayout extends TemplateContent {
 		return layouts.get(key);
 	}
 
-	async getTemplateLayoutMapEntry() {
-		const { data: frontMatterData } = await this.read();
-		return {
-			// Used by `TemplateLayout.getTemplate()`
-			key: this.dataKeyLayoutPath,
-
-			inputPath: this.inputPath,
-
-			// used by `this.getData()`
-			frontMatterData,
-		};
-	}
-
-	async #getTemplateLayoutMap() {
-		// Track resolved paths so aliases cannot conceal a circular layout chain.
-		let layoutChain = new Set();
-		layoutChain.add(this.inputPath);
-
-		let cfgKey = this.config.keys.layout;
-		let map = [];
-		let mapEntry = await this.getTemplateLayoutMapEntry();
-
-		map.push(mapEntry);
-
-		while (mapEntry.frontMatterData && cfgKey in mapEntry.frontMatterData) {
-			// Layout of the current layout
-			let parentLayoutKey = mapEntry.frontMatterData[cfgKey];
-
-			const layout = TemplateLayout.getTemplate(parentLayoutKey, this.extensionMap);
-
-			// Abort if a circular layout chain is detected. Otherwise, we'll time out and run out of memory.
-			if (layoutChain.has(layout.inputPath)) {
+	// Resolve once, merge parent-first, render child-first. Detect cycles by
+	// resolved path because different aliases can point at the same file.
+	async #resolve() {
+		const seen = new Set();
+		const layouts = [];
+		const frontMatter = [];
+		const key = this.config.keys.layout;
+		let layout = this;
+		while (layout) {
+			if (seen.has(layout.inputPath)) {
 				throw new Error(
-					`Your layouts have a circular reference, starting at ${map[0].key}! The layout at ${layout.inputPath} was specified twice in this layout chain.`,
+					`Your layouts have a circular reference, starting at ${this.key}! The layout at ${layout.inputPath} was specified twice in this layout chain.`,
 				);
 			}
-
-			// Keep track of this layout so we can detect duplicates in subsequent iterations
-			layoutChain.add(layout.inputPath);
-
-			// reassign for next loop
-			mapEntry = await layout.getTemplateLayoutMapEntry();
-
-			map.push(mapEntry);
+			seen.add(layout.inputPath);
+			layouts.push(layout);
+			const { data } = await (layout.#source ??= layout.read());
+			frontMatter.push(data);
+			layout = data[key] ? TemplateLayout.getTemplate(data[key], this.extensionMap) : null;
 		}
-
-		return map;
-	}
-
-	async getTemplateLayoutMap() {
-		if (!this.cachedLayoutMap) {
-			this.cachedLayoutMap = this.#getTemplateLayoutMap();
-		}
-
-		return this.cachedLayoutMap;
-	}
-
-	async #getData() {
-		let map = await this.getTemplateLayoutMap();
-		let dataToMerge = [];
-		for (let j = map.length - 1; j >= 0; j--) {
-			dataToMerge.push(map[j].frontMatterData);
-		}
-
-		// Deep merge of layout front matter
-		let data = Merge({}, ...dataToMerge);
-		delete data[this.config.keys.layout];
-
-		return data;
+		const data = Merge({}, ...frontMatter.reverse());
+		delete data[key];
+		return { layouts, data };
 	}
 
 	async getData() {
-		if (!this.#dataCache) {
-			this.#dataCache = this.#getData();
-		}
-
-		return this.#dataCache;
-	}
-
-	async #getCachedCompiledLayoutFunction() {
-		let rawInput = await this.getPreRender();
-		return this.compile(rawInput);
-	}
-
-	// Do only cache this layout’s render function and delegate the rest to the other templates.
-	async getCachedCompiledLayoutFunction() {
-		if (!this.cachedCompiledLayoutFunction) {
-			this.cachedCompiledLayoutFunction = this.#getCachedCompiledLayoutFunction();
-		}
-
-		return this.cachedCompiledLayoutFunction;
-	}
-
-	async getCompiledLayoutFunctions() {
-		const [, parent] = await this.getTemplateLayoutMap();
-		const render = await this.getCachedCompiledLayoutFunction();
-		const functions = [{ template: this, render }];
-		if (parent) {
-			const layout = TemplateLayout.getTemplate(parent.key, this.extensionMap);
-			functions.push(...await layout.getCompiledLayoutFunctions());
-		}
-		return functions;
+		return (await (this.#chain ??= this.#resolve())).data;
 	}
 
 	async renderLayoutPageEntry(pageEntry) {
-		let pageTemplateSyntax = pageEntry.template?.getEngineNames(
-			pageEntry.data[this.config.keys.engineOverride],
-		);
-		let templateContent = pageEntry.templateContent;
-		let compiledFunctions = await this.getCompiledLayoutFunctions();
-
-		for (let { render, template } of compiledFunctions) {
-			let layoutTemplateSyntax = template.getEngineNames(); // templateEngineOverride not supported in layouts
-			let cdata = new CdataWrapper(pageTemplateSyntax, layoutTemplateSyntax);
-
-			let data = {
-				...pageEntry.data,
-				// This should come *after* data, so `content` have override `content` props set in data cascade
-				content: cdata.wrap(templateContent),
-			};
-			templateContent = cdata.unwrap(await render(data));
+		const { layouts } = await (this.#chain ??= this.#resolve());
+		let content = pageEntry.templateContent;
+		for (const layout of layouts) {
+			const { content: source } = await layout.#source;
+			const render = await (layout.#compiled ??= layout.compile(source));
+			const cdata = new CdataWrapper(pageEntry.page.templateSyntax, layout.templateRender.getEnginesList());
+			content = cdata.unwrap(await render({ ...pageEntry.data, content: cdata.wrap(content) }));
 		}
-
-		// Don’t set `templateContent` on pageEntry because collection items should not have layout markup
-		return templateContent;
+		// Collection items keep the unwrapped body.
+		return content;
 	}
 }
 

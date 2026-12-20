@@ -5,12 +5,8 @@ const { set: lodashSet, get: lodashGet } = lodash;
 
 /* Calculates computed data using Proxies */
 class ComputedDataProxy {
-	constructor(computedKeys) {
-		if (Array.isArray(computedKeys)) {
-			this.computedKeys = new Set(computedKeys);
-		} else {
-			this.computedKeys = computedKeys;
-		}
+	constructor(fields) {
+		this.fields = fields;
 	}
 
 	isArrayOrPlainObject(data) {
@@ -18,22 +14,11 @@ class ComputedDataProxy {
 	}
 
 	getProxyData(data, keyRef) {
-		// WARNING: SIDE EFFECTS
-		// Set defaults for keys not already set on parent data
-
-		// TODO should make another effort to get rid of this,
-		// See the ProxyWrap util for more proxy handlers that will likely fix this
-		let undefinedValue = "__11TY_UNDEFINED__";
-		if (this.computedKeys) {
-			for (let key of this.computedKeys) {
-				if (lodashGet(data, key, undefinedValue) === undefinedValue) {
-					lodashSet(data, key, "");
-				}
-			}
+		// Computed fields may be read before their values have been resolved.
+		for (const key of this.fields.keys()) {
+			if (lodashGet(data, key) === undefined) lodashSet(data, key, "");
 		}
-
-		let proxyData = this._getProxyData(data, keyRef);
-		return proxyData;
+		return this._getProxyData(data, keyRef);
 	}
 
 	_getProxyForObject(dataObj, keyRef, parentKey = "") {
@@ -112,19 +97,10 @@ class ComputedDataProxy {
 		return data;
 	}
 
-	async findVarsUsed(fn, data = {}) {
-		let keyRef = new Set();
-
-		// careful, logging proxyData will mess with test results!
-		let proxyData = this.getProxyData(data, keyRef);
-
-		// squelch console logs for this fake proxy data pass 😅
-		// let savedLog = console.log;
-		// console.log = () => {};
-		await fn(proxyData);
-		// console.log = savedLog;
-
-		return Array.from(keyRef);
+	async findVarsUsed(fn, data) {
+		const keys = new Set();
+		await fn(this.getProxyData(data, keys));
+		return keys;
 	}
 }
 

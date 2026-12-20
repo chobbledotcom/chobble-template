@@ -48,7 +48,7 @@ export default class TemplateRender {
 
 		const liquid = syntax === "liquid" || syntax === "liquid,md";
 		const markdown = !bypassMarkdown && (syntax === "md" || syntax === "liquid,md");
-		const render = liquid ? await this.extensionMap.liquid.compile(source, this.inputPath) : null;
+		const render = liquid ? this.extensionMap.liquid.compile(source, this.inputPath) : null;
 		if (!markdown) return render ?? (() => source);
 
 		const md = this.extensionMap.markdown;

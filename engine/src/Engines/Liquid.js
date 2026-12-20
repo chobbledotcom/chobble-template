@@ -124,32 +124,18 @@ export default class Liquid {
 		);
 	}
 
-	async compile(str, inputPath) {
-		let engine = this.liquidLib;
-		let liquidOptions = this.liquidOptions;
-		let tmplReady = engine.parse(str, inputPath);
+	compile(str, inputPath) {
+		const engine = this.liquidLib;
+		const parsed = engine.parse(str, inputPath);
+		const defaults = this.liquidOptions?.globals;
+		const relative = inputPath && inputPath !== "liquid" && inputPath !== "md";
+		const options = relative ? { root: [TemplatePath.getDirFromFilePath(inputPath)] } : {};
 
-		// Required for relative includes
-		let options = {};
-		if (!inputPath || inputPath === "liquid" || inputPath === "md") {
-			// do nothing
-		} else {
-			options.root = [TemplatePath.getDirFromFilePath(inputPath)];
-		}
-
-		return async function (data) {
-			let tmpl = await tmplReady;
-
-			options.globals = Object.assign(
-				{
-					page: data?.page,
-					eleventy: data?.eleventy,
-					collections: data?.collections,
-				},
-				liquidOptions?.globals,
-			);
-
-			return engine.render(tmpl, data, options);
-		};
+		// Compiled functions outlive a build. Never retain the previous page
+		// or its collections in the options captured by this closure.
+		return (data) => engine.render(parsed, data, {
+			...options,
+			globals: { page: data?.page, eleventy: data?.eleventy, collections: data?.collections, ...defaults },
+		});
 	}
 }

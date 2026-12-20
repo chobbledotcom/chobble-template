@@ -14,7 +14,7 @@ export default class TemplateConfig {
 	userConfig = new UserConfig();
 	existsCache = new ExistsCache();
 	usesGraph;
-	// Pagination clones share reads and compiled functions until the file or config changes.
+	// Only file inputs and compiled functions survive a watch rebuild, never page data.
 	templateCache = new Map();
 	#config;
 

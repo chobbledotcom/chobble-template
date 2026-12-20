@@ -16,109 +16,24 @@ class TemplateContentCompileError extends BaseError {}
 class TemplateContentRenderError extends BaseError {}
 
 class TemplateContent {
-	#config;
-	#templateRender;
-	#extensionMap;
-	#configOptions;
+	#file;
 
-	constructor(inputPath, templateConfig) {
-		if (!templateConfig || templateConfig.constructor.name !== "TemplateConfig") {
-			throw new Error("Missing or invalid `templateConfig` argument");
-		}
-		this.eleventyConfig = templateConfig;
+	constructor(inputPath, extensionMap) {
 		this.inputPath = inputPath;
-	}
-
-	resetCachedTemplate({ eleventyConfig }) {
-		this.eleventyConfig = eleventyConfig;
-	}
-
-	get dirs() {
-		return this.eleventyConfig.directories;
-	}
-
-	get inputDir() {
-		return this.dirs.input;
-	}
-
-	get outputDir() {
-		return this.dirs.output;
-	}
-
-	getResetTypes(types) {
-		if (types) {
-			return Object.assign(
-				{
-					data: false,
-					read: false,
-					render: false,
-				},
-				types,
-			);
-		}
-
-		return {
-			data: true,
-			read: true,
-			render: true,
-		};
-	}
-
-	// Called during an incremental build when the template instance is cached but needs to be reset because it has changed
-	resetCaches(types) {
-		types = this.getResetTypes(types);
-
-		if (types.read) {
-			delete this.readingPromise;
-		}
-		if (types.render) {
-			this.#templateRender = undefined;
+		this.extensionMap = extensionMap;
+		this.config = extensionMap.config;
+		this.templateRender = new TemplateRender(inputPath, extensionMap);
+		if (this.config.useTemplateCache) {
+			const { templateCache } = extensionMap.templateConfig;
+			const path = TemplatePath.addLeadingDotSlash(inputPath);
+			if (!templateCache.has(path)) templateCache.set(path, {});
+			this.#file = templateCache.get(path);
 		}
 	}
 
-	get extensionMap() {
-		if (!this.#extensionMap) {
-			throw new Error("Internal error: Missing `extensionMap` in TemplateContent.");
-		}
-		return this.#extensionMap;
-	}
-
-	set extensionMap(map) {
-		this.#extensionMap = map;
-		this.#templateRender = undefined;
-	}
-
-	set eleventyConfig(config) {
-		this.#config = config;
-
-		if (this.#config.constructor.name === "TemplateConfig") {
-			this.#configOptions = this.#config.getConfig();
-		} else {
-			throw new Error("Tried to get an TemplateConfig but none was found.");
-		}
-	}
-
-	get eleventyConfig() {
-		if (this.#config.constructor.name === "TemplateConfig") {
-			return this.#config;
-		}
-		throw new Error("Tried to get an TemplateConfig but none was found.");
-	}
-
-	get config() {
-		if (this.#config.constructor.name === "TemplateConfig" && !this.#configOptions) {
-			this.#configOptions = this.#config.getConfig();
-		}
-
-		return this.#configOptions;
-	}
-
-	get templateRender() {
-		return (this.#templateRender ??= new TemplateRender(this.inputPath, this.extensionMap));
-	}
-
-	async #read() {
-		const source = this.getInputContent();
+	async read() {
+		const source = this.#file?.source ?? readFileSync(this.inputPath, "utf8");
+		if (this.#file) this.#file.source = source;
 		let parsed;
 		try {
 			parsed = matter(source, {
@@ -139,41 +54,13 @@ class TemplateContent {
 		};
 	}
 
-	read() {
-		this.readingPromise ??= this.#read();
-		return this.readingPromise;
-	}
-
-	get fileCache() {
-		if (!this.config.useTemplateCache) return;
-		const { templateCache } = this.eleventyConfig;
-		const path = TemplatePath.addLeadingDotSlash(this.inputPath);
-		if (!templateCache.has(path)) templateCache.set(path, {});
-		return templateCache.get(path);
-	}
-
-	getInputContent() {
-		const cache = this.fileCache;
-		if (!cache) return readFileSync(this.inputPath, "utf8");
-		return (cache.source ??= readFileSync(this.inputPath, "utf8"));
-	}
-
-	async getPreRender() {
-		return (await this.read()).content;
-	}
-
-	getEngineNames(engineOverride) {
-		return this.templateRender.getEnginesList(engineOverride);
-	}
-
 	async compile(str, bypassMarkdown = false, engineOverride) {
 		const renderer = this.templateRender;
 		const syntax = renderer.getEnginesList(engineOverride);
 		let cache;
 		let key;
-		const file = this.fileCache;
-		if (file) {
-			cache = file.compiled ??= new Map();
+		if (this.#file) {
+			cache = this.#file.compiled ??= new Map();
 			// The same text may be a page body, a permalink or a computed value.
 			key = `${syntax}:${bypassMarkdown}:${str}`;
 			if (cache.has(key)) return cache.get(key);
@@ -192,41 +79,10 @@ class TemplateContent {
 		}
 	}
 
-	getParseForSymbolsFunction(str) {
-		if (this.templateRender.compiler) return;
-		return () => {
-			const liquid = this.extensionMap.liquid;
-			if (Array.isArray(str)) {
-				return str.flatMap((entry) => typeof entry === "string" ? liquid.parseForSymbols(entry) : []);
-			}
-			return typeof str === "string" ? liquid.parseForSymbols(str) : [];
-		};
-	}
-
-	// used by computed data or for permalink functions
-	async _renderFunction(fn, ...args) {
-		let mixins = Object.assign({}, this.config.javascriptFunctions);
-		let result = await fn.call(mixins, ...args);
-
-		// normalize Buffer away if returned from permalink
-		if (Buffer.isBuffer(result)) {
-			return result.toString();
-		}
-
-		return result;
-	}
-
-	async renderComputedData(str, data) {
-		if (typeof str === "function") {
-			return this._renderFunction(str, data);
-		}
-
-		return this.render(str, data, true);
-	}
-
 	async renderPermalink(permalink, data) {
 		if (typeof permalink === "function") {
-			return this._renderFunction(permalink, data);
+			const result = await permalink.call({ ...this.config.javascriptFunctions }, data);
+			return Buffer.isBuffer(result) ? result.toString() : result;
 		}
 		if (this.templateRender.compiler || typeof permalink !== "string" || !permalink.includes("{")) {
 			return permalink;

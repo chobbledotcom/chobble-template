@@ -19,6 +19,7 @@ class TemplateMap {
 	collection = new TemplateCollection();
 	collectionsData = {};
 	inputPathMap = new Map();
+	#deferred = [];
 
 	constructor(entries, userConfig) {
 		this.map = entries;
@@ -40,7 +41,7 @@ class TemplateMap {
 
 	async #initDependencyMapEntry(map) {
 		try {
-			map._pages = await map.template.getTemplates(map.data);
+			map._pages = await map.template.getTemplates(map.data, this.#deferred);
 		} catch (e) {
 			throw new Error("Error generating template page(s) for " + map.inputPath + ".", { cause: e });
 		}
@@ -69,7 +70,7 @@ class TemplateMap {
 			if (entry.template.renderMode !== "skip") ordered.push(entry);
 		}
 		if (refreshAll) await this.#setCollection("all");
-		await this.resolveRemainingComputedData();
+		await Promise.all(this.#deferred.map((finish) => finish()));
 		await this.populateContentDataInMap(ordered);
 		this.populateCollectionsWithContent();
 		this.checkForDuplicatePermalinks();
@@ -79,33 +80,32 @@ class TemplateMap {
 	async populateContentDataInMap(orderedMap) {
 		const deferred = [];
 		const concurrency = this.userConfig.getConcurrency();
-		const render = async (entry) => {
-			for (const page of entry._pages) {
-				page.templateContent = await page.template.renderPageEntryWithoutLayout(page);
-			}
+		const render = async (page) => {
+			page.templateContent = await page.template.render(page.rawInput, page.data);
 		};
 
-		// Body references to other pages are not declared pagination dependencies.
-		// Retry those reads once after the rest of the collection has rendered.
+		// Body references are not declared pagination dependencies. Retry only
+		// the pages that read content too early, not their successful siblings.
 		const firstPass = async (entry) => {
-			try {
-				await render(entry);
-			} catch (error) {
-				if (!ErrorUtil.isPrematureTemplateContentError(error)) throw error;
-				for (const page of entry._pages) page.template.resetCaches({ render: true });
-				deferred.push(entry);
+			for (const page of entry._pages) {
+				try {
+					await render(page);
+				} catch (error) {
+					if (!ErrorUtil.isPrematureTemplateContentError(error)) throw error;
+					deferred.push(page);
+				}
 			}
 		};
 		for (let i = 0; i < orderedMap.length; i += concurrency) {
 			await Promise.all(orderedMap.slice(i, i + concurrency).map(firstPass));
 		}
-		for (const entry of deferred) {
+		for (const page of deferred) {
 			try {
-				await render(entry);
+				await render(page);
 			} catch (error) {
 				if (!ErrorUtil.isPrematureTemplateContentError(error)) throw error;
 				throw new UsingCircularTemplateContentReferenceError(
-					`${entry.inputPath} contains a circular reference (using collections) to its own templateContent.`,
+					`${page.inputPath} contains a circular reference (using collections) to its own templateContent.`,
 				);
 			}
 		}
@@ -125,27 +125,13 @@ class TemplateMap {
 				}
 
 				const entry = this.inputPathMap.get(item.inputPath);
-				if (entry) {
-					let index = item.pageNumber || 0;
-					let content = entry._pages[index]._templateContent;
-					if (content !== undefined) {
-						item.templateContent = content;
-					}
+				if (!entry) continue;
+				const page = entry._pages[item.pageNumber || 0];
+				if (page !== item && page._templateContent !== undefined) {
+					item.templateContent = page._templateContent;
 				}
 			}
 		}
-	}
-
-	async resolveRemainingComputedData() {
-		let promises = [];
-		for (let entry of this.map) {
-			for (let pageEntry of entry._pages) {
-				if (pageEntry.data.eleventyComputed !== undefined) {
-					promises.push(pageEntry.template.resolveRemainingComputedData(pageEntry.data));
-				}
-			}
-		}
-		return Promise.all(promises);
 	}
 
 	#onEachPage(callback) {

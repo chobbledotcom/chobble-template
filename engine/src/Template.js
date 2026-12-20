@@ -1,4 +1,5 @@
-import { statSync } from "node:fs";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { Merge, isPlainObject } from "@11ty/eleventy-utils";
 
@@ -8,7 +9,7 @@ import { getCreatedTimestamp, getUpdatedTimestamp } from "./Util/Git.js";
 import TemplateContent from "./TemplateContent.js";
 import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import TemplateLayout from "./TemplateLayout.js";
-import TemplateFileSlug from "./TemplateFileSlug.js";
+import { templateFileInfo } from "./TemplateFileSlug.js";
 import ComputedData from "./Data/ComputedData.js";
 import { paginate } from "./Plugins/Pagination.js";
 import TemplateContentPrematureUseError from "./Errors/TemplateContentPrematureUseError.js";
@@ -17,79 +18,16 @@ import BaseError from "./Errors/BaseError.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import ReservedData from "./Util/ReservedData.js";
 import { runTransforms } from "./Util/TransformsUtil.js";
-import { FileSystemUtilities } from "./Util/FileSystemUtilities.js";
 
 const debug = createDebug("Template");
 
 class Template extends TemplateContent {
-	#logger;
-	#fsManager;
-	#stats;
-	#dataCache;
+	renderMode = "write";
 
-	#cacheRenderedPromise;
-
-	constructor(templatePath, templateData, extensionMap, config) {
-		super(templatePath, config);
-
-		this.extensionMap = extensionMap;
-		this.templateData = templateData;
-		this.#initFileSlug();
-		this.reset();
-	}
-
-	#initFileSlug() {
-		this.fileSlug = new TemplateFileSlug(this.inputPath, this.extensionMap, this.eleventyConfig);
-		this.fileSlugStr = this.fileSlug.getSlug();
-		this.filePathStem = this.fileSlug.getFullPathWithoutExtension();
-	}
-
-	/* mimic constructor arg order */
-	resetCachedTemplate({ templateData, extensionMap, eleventyConfig }) {
-		super.resetCachedTemplate({ eleventyConfig });
-		this.templateData = templateData;
-		this.extensionMap = extensionMap;
-		// this.#fsManager = undefined;
-		this.#initFileSlug();
-	}
-
-	get fsManager() {
-		if (!this.#fsManager) {
-			this.#fsManager = new FileSystemUtilities(this.eleventyConfig);
-		}
-		return this.#fsManager;
-	}
-
-	get logger() {
-		if (!this.#logger) {
-			throw new Error("Internal error: missing ConsoleLogger instance.");
-		}
-		return this.#logger;
-	}
-
-	/* Setter for Logger */
-	set logger(logger) {
-		this.#logger = logger;
-	}
-
-	reset() {
-		// Incremental builds can request just the content of a dependency, or skip it entirely.
-		this.renderMode = "write";
-		this.#dataCache = undefined;
-	}
-
-	resetCaches(types) {
-		types = this.getResetTypes(types);
-
-		super.resetCaches(types);
-
-		if (types.render) {
-			this.#cacheRenderedPromise = undefined;
-		}
-	}
-
-	templateUsesLayouts(pageData) {
-		return this.templateRender.useLayouts && Boolean(pageData[this.config.keys.layout]);
+	constructor(inputPath, extensionMap) {
+		super(inputPath, extensionMap);
+		this.file = templateFileInfo(inputPath, extensionMap);
+		this.logger = extensionMap.templateConfig.userConfig.logger;
 	}
 
 	getLayout(layoutKey) {
@@ -107,45 +45,39 @@ class Template extends TemplateContent {
 		let permalink = data.permalink;
 		if (permalink == null || permalink === "") {
 			permalink = defaultPermalink(
-				this.fileSlug.parsed.dir,
-				this.fileSlug.filenameNoExt,
+				this.file.dir,
+				this.file.name,
 				data.pagination?.pageNumber,
 				this.templateRender.outputFileExtension,
 			);
 		} else {
 			permalink = await this.renderPermalink(permalink, data);
 		}
-		return outputLocations(permalink, this.outputDir);
+		return outputLocations(permalink, this.extensionMap.templateConfig.directories.output);
 	}
 
-	async #getData() {
-		const localData = await this.templateData.getTemplateDirectoryData(this.inputPath);
-		const globalData = await this.templateData.getGlobalData();
-		const { data: frontMatterData } = await this.read();
-
-		let mergedLayoutData = {};
-		if (this.templateRender.useLayouts) {
-			let layoutKey =
-				frontMatterData[this.config.keys.layout] ||
-				localData[this.config.keys.layout] ||
-				globalData[this.config.keys.layout];
-
-			// Layout front matter data
-			if (layoutKey) {
-				let layout = this.getLayout(layoutKey);
-
-				mergedLayoutData = await layout.getData();
-			}
-		}
+	async getData(templateData) {
+		const localData = await templateData.getTemplateDirectoryData(this.inputPath);
+		const globalData = await templateData.getGlobalData();
+		const { data: frontMatterData, content } = await this.read();
+		const key = this.config.keys.layout;
+		const layout = this.templateRender.useLayouts && (frontMatterData[key] || localData[key] || globalData[key]);
+		const mergedLayoutData = layout ? await this.getLayout(layout).getData() : {};
 
 		try {
-			let mergedData = Merge({}, globalData, mergedLayoutData, localData, frontMatterData);
+			const mergedData = Merge({}, globalData, mergedLayoutData, localData, frontMatterData);
 
 			ReservedData.checkSubset(mergedData);
 
-			let pageData = await this.getPageData(mergedData);
-
-			Merge(mergedData, { page: pageData });
+			Merge(mergedData, { page: {
+				inputPath: this.inputPath,
+				fileSlug: this.file.fileSlug,
+				filePathStem: this.file.filePathStem,
+				outputFileExtension: this.templateRender.outputFileExtension,
+				templateSyntax: this.templateRender.getEnginesList(mergedData[this.config.keys.engineOverride]),
+				date: await this.getMappedDate(mergedData.date),
+				rawInput: content,
+			} });
 
 			return mergedData;
 		} catch (e) {
@@ -157,216 +89,97 @@ class Template extends TemplateContent {
 		}
 	}
 
-	async getData() {
-		if (!this.#dataCache) {
-			// @cachedproperty
-			this.#dataCache = this.#getData();
+	// Resolve nested strings into fresh values: pagination variants share the
+	// original computed definitions, including arrays and their object elements.
+	async #renderValue(value, data) {
+		if (typeof value === "string") return this.render(value, data, true);
+		if (Array.isArray(value)) {
+			return Promise.all(value.map((item) => this.#renderValue(item, data)));
 		}
-
-		return this.#dataCache;
+		if (isPlainObject(value)) {
+			const result = {};
+			for (const [key, item] of Object.entries(value)) result[key] = await this.#renderValue(item, data);
+			return result;
+		}
+		return value;
 	}
 
-	async getPageData(data) {
-		let page = {
-			// Make sure to keep these keys synchronized in src/Util/ReservedData.js
-			inputPath: this.inputPath,
-			fileSlug: this.fileSlugStr,
-			filePathStem: this.filePathStem,
-			outputFileExtension: this.templateRender.outputFileExtension,
-			templateSyntax: this.templateRender.getEnginesList(data[this.config.keys.engineOverride]),
-		};
-
-		let newDate = await this.getMappedDate(data?.date);
-		// Skip date assignment if custom date is falsy.
-		if (newDate) {
-			page.date = newDate;
-		}
-
-		return page;
+	#symbols(value) {
+		if (typeof value === "string") return this.extensionMap.liquid.parseForSymbols(value);
+		if (Array.isArray(value)) return value.flatMap((item) => this.#symbols(item));
+		if (isPlainObject(value)) return this.#symbols(Object.values(value));
+		return [];
 	}
 
-	// This is the primary render mechanism, called via TemplateMap->populateContentDataInMap
-	async renderPageEntryWithoutLayout(pageEntry) {
-		// @cachedproperty
-		if (!this.#cacheRenderedPromise) {
-			this.#cacheRenderedPromise = this.render(pageEntry.rawInput, pageEntry.data);
-		}
-
-		return this.#cacheRenderedPromise;
-	}
-
-	async #renderComputedUnit(entry, data) {
-		if (typeof entry === "string") {
-			return this.renderComputedData(entry, data);
-		}
-
-		if (isPlainObject(entry)) {
-			for (let key in entry) {
-				entry[key] = await this.#renderComputedUnit(entry[key], data);
+	#addFields(computed, fields, prefix = "") {
+		for (const [name, value] of Object.entries(fields)) {
+			const key = prefix + name;
+			if (isPlainObject(value)) {
+				this.#addFields(computed, value, `${key}.`);
+			} else if (typeof value === "string" || Array.isArray(value)) {
+				computed.add(key, (data) => this.#renderValue(value, data), this.#symbols(value));
+			} else {
+				computed.add(key, value);
 			}
 		}
-
-		if (Array.isArray(entry)) {
-			for (let j = 0, k = entry.length; j < k; j++) {
-				entry[j] = await this.#renderComputedUnit(entry[j], data);
-			}
-		}
-
-		return entry;
 	}
 
-	_addComputedEntry(computedData, obj, parentKey, declaredDependencies) {
-		// this check must come before isPlainObject
-		if (typeof obj === "function") {
-			computedData.add(parentKey, obj, declaredDependencies);
-		} else if (Array.isArray(obj) || typeof obj === "string") {
-			// Arrays are treated as one entry in the dependency graph now, Issue #3728
-			computedData.addTemplateString(
-				parentKey,
-				async function (innerData) {
-					return this.tmpl.#renderComputedUnit(obj, innerData);
-				},
-				declaredDependencies,
-				this.getParseForSymbolsFunction(obj),
-				this,
-			);
-		} else if (isPlainObject(obj)) {
-			// Arrays used to be computed here
-			for (let key in obj) {
-				let keys = [];
-				if (parentKey) {
-					keys.push(parentKey);
-				}
-				keys.push(key);
-				this._addComputedEntry(computedData, obj[key], keys.join("."), declaredDependencies);
-			}
-		} else {
-			// Numbers, booleans, etc
-			computedData.add(parentKey, obj, declaredDependencies);
-		}
-	}
-
-	async addComputedData(data) {
-		const computedData = data.eleventyComputed;
-		if (isPlainObject(computedData)) {
-			this.computedData = new ComputedData(this.config);
-
-			// Both fields must describe the same render, even for a function-valued permalink.
-			let locations;
-			const resolve = () => (locations ??= this.#outputLocations(data));
-			const dependencies = computedData.permalink === undefined ? [] : ["permalink"];
-			this.computedData.add("page.url", async () => (await resolve()).url, dependencies, false);
-			this.computedData.add("page.outputPath", async () => (await resolve()).outputPath, dependencies, false);
-
-			ReservedData.checkSubset(computedData);
-
-			// actually add the computed data
-			this._addComputedEntry(this.computedData, computedData);
-
-			// limited run of computed data—save the stuff that relies on collections for later.
-			debug("First round of computed data for %o", this.inputPath);
-			await this.computedData.setupData(data, function (entry) {
-				return !this.isUsesStartsWith(entry, "collections.");
-			});
-		} else {
+	async #compute(data, deferred) {
+		const fields = data.eleventyComputed;
+		if (!isPlainObject(fields)) {
 			Object.assign(data.page, await this.#outputLocations(data));
+			return;
 		}
+
+		ReservedData.checkSubset(fields);
+		const computed = new ComputedData(this.config);
+		// A function-valued permalink must run only once for both fields.
+		let locations;
+		const resolve = () => (locations ??= this.#outputLocations(data));
+		const dependencies = fields.permalink === undefined ? [] : ["permalink"];
+		computed.add("page.url", async () => (await resolve()).url, dependencies);
+		computed.add("page.outputPath", async () => (await resolve()).outputPath, dependencies);
+		this.#addFields(computed, fields);
+		const finish = await computed.setupData(data);
+		if (finish) deferred.push(finish);
 	}
 
-	// Computed data consuming collections!
-	async resolveRemainingComputedData(data) {
-		// If it doesn’t exist, computed data is not used for this template
-		if (this.computedData) {
-			debug("Second round of computed data for %o", this.inputPath);
-			return this.computedData.processRemainingData(data);
-		}
-	}
-
-	static augmentWithTemplateContentProperty(obj) {
-		return Object.defineProperties(obj, {
-			needsCheck: {
-				enumerable: false,
-				writable: true,
-				value: true,
-			},
-			_templateContent: {
-				enumerable: false,
-				writable: true,
-				value: undefined,
-			},
-			templateContent: {
-				enumerable: true,
-				set(content) {
-					if (content === undefined) {
-						this.needsCheck = false;
-					}
-					this._templateContent = content;
-				},
-				get() {
-					if (this.needsCheck && this._templateContent === undefined) {
-						if (this.template.renderMode !== "skip") {
-							// should at least warn here
-							throw new TemplateContentPrematureUseError(
-								`Tried to use templateContent too early on ${this.inputPath}${
-									this.pageNumber ? ` (page ${this.pageNumber})` : ""
-								}`,
-							);
-						} else {
-							throw new TemplateContentUnrenderedTemplateError(
-								`Tried to use templateContent on unrendered template: ${
-									this.inputPath
-								}${this.pageNumber ? ` (page ${this.pageNumber})` : ""}`,
-							);
-						}
-					}
-					return this._templateContent;
-				},
-			},
-			// Alias for templateContent for consistency
-			content: {
-				enumerable: true,
-				get() {
-					return this.templateContent;
-				},
-				set() {
-					throw new Error("Setter not available for `content`. Use `templateContent` instead.");
-				},
-			},
-		});
-	}
-
-	async getTemplates(data) {
-		const rawInput = await this.getPreRender();
-		data.page.rawInput = rawInput;
+	async getTemplates(data, deferred) {
+		const rawInput = data.page.rawInput;
 		const variants = "pagination" in data ? paginate(data, this.config, this.inputPath) : [data];
 		const pages = [];
 		for (const variant of variants) {
-			const template = variant === data ? this : this.#pageTemplate();
-			await template.addComputedData(variant);
+			await this.#compute(variant, deferred);
 			const { page } = variant;
-			pages.push(Template.augmentWithTemplateContentProperty({
-				template,
+			pages.push({
+				template: this,
 				rawInput,
 				pageNumber: variant.pagination?.pageNumber,
 				data: variant,
 				page,
 				inputPath: this.inputPath,
-				fileSlug: this.fileSlugStr,
-				filePathStem: this.filePathStem,
+				fileSlug: this.file.fileSlug,
+				filePathStem: this.file.filePathStem,
 				date: page.date,
-				outputPath: page.outputPath,
-				url: page.url,
-			}));
+				get outputPath() { return page.outputPath; },
+				get url() { return page.url; },
+				get templateContent() {
+					if (Object.hasOwn(this, "_templateContent")) return this._templateContent;
+					const path = this.inputPath + (this.pageNumber ? ` (page ${this.pageNumber})` : "");
+					if (this.template.renderMode === "skip") {
+						throw new TemplateContentUnrenderedTemplateError(
+							`Tried to use templateContent on unrendered template: ${path}`,
+						);
+					}
+					throw new TemplateContentPrematureUseError(`Tried to use templateContent too early on ${path}`);
+				},
+				set templateContent(content) {
+					this._templateContent = content;
+				},
+				get content() { return this.templateContent; },
+			});
 		}
 		return pages;
-	}
-
-	// Each paginated result needs independent computed data and rendered content.
-	#pageTemplate() {
-		const template = new Template(this.inputPath, this.templateData, this.extensionMap, this.eleventyConfig);
-		template.logger = this.logger;
-		template.renderMode = this.renderMode;
-		return template;
 	}
 
 	_write({ url, outputPath, rawInput }, finalContent) {
@@ -382,8 +195,9 @@ class Template extends TemplateContent {
 			);
 		}
 
-		this.fsManager.createDirectoryForFileSync(outputPath);
-		this.fsManager.writeFileSync(outputPath, finalContent);
+		// Synchronous writes keep concurrent renders from exhausting file descriptors.
+		mkdirSync(dirname(outputPath), { recursive: true });
+		writeFileSync(outputPath, finalContent);
 		debug(`${outputPath} written.`);
 
 		return {
@@ -397,9 +211,9 @@ class Template extends TemplateContent {
 
 	async renderPageEntry(pageEntry) {
 		let content = pageEntry.templateContent;
-		if (this.templateUsesLayouts(pageEntry.data)) {
-			const layout = this.getLayout(pageEntry.data[this.config.keys.layout]);
-			content = await layout.renderLayoutPageEntry(pageEntry);
+		const key = pageEntry.data[this.config.keys.layout];
+		if (this.templateRender.useLayouts && key) {
+			content = await this.getLayout(key).renderLayoutPageEntry(pageEntry);
 		}
 		return runTransforms(content, pageEntry.data.page, this.config.transforms, this.logger);
 	}
@@ -411,23 +225,14 @@ class Template extends TemplateContent {
 		for (const page of mapEntry._pages) {
 			// Collection-only content was already rendered by TemplateMap.
 			if (page.outputPath === false) continue;
-			const content = await page.template.renderPageEntry(page);
+			const content = await this.renderPageEntry(page);
 			if (!dryRun && content !== undefined) results.push(this._write(page, content));
 		}
 		return results;
 	}
 
-	getInputFileStat() {
-		// @cachedproperty
-		if (!this.#stats) {
-			this.#stats = statSync(this.inputPath);
-		}
-
-		return this.#stats;
-	}
-
-	async _getDateInstance(key = "birthtimeMs") {
-		let stat = this.getInputFileStat();
+	_getDateInstance(key = "birthtimeMs") {
+		const stat = statSync(this.inputPath);
 
 		// Issue 1823: https://github.com/11ty/eleventy/issues/1823
 		// return current Date in a Lambda
