@@ -4,7 +4,6 @@ import chalk from "./Adapters/Packages/chalk.js";
 import TemplateData from "./Data/TemplateData.js";
 import BaseError from "./Errors/BaseError.js";
 import { ErrorHandler } from "./Errors/ErrorHandler.js";
-import eventBus from "./EventBus.js";
 import ExtensionMap from "./ExtensionMap.js";
 import { Files } from "./Files.js";
 import FileSystemSearch from "./FileSystemSearch.js";
@@ -68,14 +67,10 @@ export default class Core {
 		if (this.#modules) this.#templates = new Map();
 	}
 
-	async #createWriter(changes) {
-		const { events, directories } = this.config;
-		await events.emit("buildawesome.config", this.eleventyConfig);
-		await events.emit("buildawesome.env", this.env);
+	#createWriter(changes) {
 		const extensionMap = new ExtensionMap(this.eleventyConfig);
-		await events.emit("buildawesome.extensionmap", extensionMap);
+		this.eleventyConfig.userConfig.extensionMap = extensionMap;
 		const templateData = new TemplateData(this.eleventyConfig, this.fileSystemSearch, this.env);
-		await events.emit("buildawesome.directories", directories);
 
 		// A layout, include or global data change requires a full build.
 		const incremental = this.incremental &&
@@ -104,8 +99,9 @@ export default class Core {
 		} else {
 			this.config.benchmarkManager.reset();
 		}
-		const writer = await this.#createWriter(reset ? [] : changes);
-		const { events, directories } = this.config;
+		const writer = this.#createWriter(reset ? [] : changes);
+		const { userConfig } = this.eleventyConfig;
+		const { directories } = this.config;
 		const details = {
 			directories,
 			inputDir: directories.input,
@@ -116,11 +112,11 @@ export default class Core {
 		};
 		let color = "green";
 		try {
-			await events.emit("buildawesome.before", details);
+			await userConfig.emit("eleventy.before", details);
 			const { passthroughCopy, templates } = await writer.write();
 			details.results = templates;
 			details.uses = this.eleventyConfig.usesGraph.map;
-			await events.emit("buildawesome.after", details);
+			await userConfig.emit("eleventy.after", details);
 			return [passthroughCopy, templates];
 		} catch (error) {
 			color = "red";
@@ -201,7 +197,7 @@ export default class Core {
 				this.#pending = new Map();
 				try {
 					await this.#rebuild(batch);
-					await this.config.events.emit("buildawesome.afterwatch");
+					await this.eleventyConfig.userConfig.emit("eleventy.afterwatch");
 				} catch (error) {
 					if (this.env.source === "cli" || !(error instanceof BaseError)) throw error;
 					this.#errors.once("error", error, "Eleventy watch error");
@@ -231,14 +227,10 @@ export default class Core {
 				this.#templates.delete(file);
 			}
 			this.eleventyConfig.existsCache.set(file, event !== "unlink");
-			await eventBus.emit("buildawesome.resourcemodified", file);
+			this.eleventyConfig.templateCache.delete(file);
 		}
 		this.#logger.forceLog(`Build starting…${reset ? " (configuration reset)" : ""}`);
-		await this.config.events.emit("buildawesome.beforewatch", changes);
-		if (reset) {
-			await this.config.events.emit("buildawesome.reset");
-			await eventBus.emit("buildawesome.compilecachereset");
-		}
+		if (reset) await this.eleventyConfig.userConfig.emit("eleventy.reset");
 		const [copies, templates] = await this.#build(changes, reset);
 		if (this.#closing) return;
 		if (reset) await this.#startWatch();

@@ -76,7 +76,6 @@ class TemplateData {
 		// Matching modules (e.g. config.js) override their JSON defaults.
 		const ordered = files.filter((file) => file.endsWith(".json"))
 			.concat(files.filter((file) => file.endsWith(".js")));
-		await this.config.events.emit("buildawesome.globaldatafiles", ordered);
 
 		const data = {};
 		const defaults = new Set();
@@ -128,7 +127,6 @@ class TemplateData {
 		const files = name !== path.basename(dir) && existsSync(sidecar)
 			? inherited.concat(sidecar)
 			: inherited;
-		await this.config.events.emit("buildawesome.datafiles", files);
 
 		const data = {};
 		for (const file of files) {

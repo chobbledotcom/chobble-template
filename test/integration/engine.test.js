@@ -80,6 +80,32 @@ describe("passthrough copies", () => {
   });
 });
 
+test("a new engine reads templates changed since a previous build", () => {
+  withTempDir("engine-cache", (dir) => {
+    fs.mkdirSync(path.join(dir, "src"));
+    createTempFile(dir, "src/index.liquid", "Old");
+    createTempFile(
+      dir,
+      ".eleventy.js",
+      'export default () => ({ dir: { input: "src" } });',
+    );
+    const script = `
+      import Core from "@chobble/engine";
+      import { writeFileSync } from "node:fs";
+      await new Core().write();
+      writeFileSync("src/index.liquid", "New");
+      await new Core().write();
+    `;
+    execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: dir,
+      stdio: "pipe",
+    });
+    expect(fs.readFileSync(path.join(dir, "_site/index.html"), "utf8")).toBe(
+      "New",
+    );
+  });
+});
+
 // Use Node's real module cache, loader hooks and WebSocket outside Vitest's DOM.
 const runWatchingEngine = (dir, runMode, action) => {
   const script = `
@@ -120,7 +146,7 @@ test("a re-exported config dependency reloads through a package alias", () => {
       `import title from "#settings";
        export default config => {
          config.addGlobalData("title", title);
-         config.on("buildawesome.afterwatch", () => process.emit("rebuilt"));
+         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
          return { dir: { input: "src" } };
        };`,
     );
@@ -136,6 +162,37 @@ test("a re-exported config dependency reloads through a package alias", () => {
        console.log(JSON.stringify([initial, read()]));`,
     );
     expect(result).toContain('["Before","After"]');
+  });
+});
+
+test("changes to a parent layout reach pages using a child alias", () => {
+  withTempDir("parent-layout", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/_includes"), { recursive: true });
+    const write = (file, text) => createTempFile(dir, file, text);
+    write("src/index.liquid", "---\nlayout: article\n---\nHello");
+    write(
+      "src/_includes/post.html",
+      "---\nlayout: base\n---\n<b>{{ content }}</b>",
+    );
+    write("src/_includes/base.html", "<main>{{ content }}</main>");
+    write(
+      ".eleventy.js",
+      `export default config => {
+         config.addLayoutAlias("article", "post.html");
+         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
+         return { dir: { input: "src" } };
+       };`,
+    );
+
+    const result = runWatchingEngine(
+      dir,
+      "watch",
+      `const rebuilt = once(process, "rebuilt");
+       writeFileSync("src/_includes/base.html", "<aside>{{ content }}</aside>");
+       await rebuilt;
+       console.log(readFileSync("_site/index.html", "utf8"));`,
+    );
+    expect(result).toContain("<aside><b>Hello</b></aside>");
   });
 });
 

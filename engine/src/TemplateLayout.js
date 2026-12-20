@@ -1,8 +1,28 @@
 import { Merge, TemplatePath } from "@11ty/eleventy-utils";
 
-import TemplateLayoutPathResolver from "./TemplateLayoutPathResolver.js";
 import TemplateContent from "./TemplateContent.js";
-import layoutCache from "./LayoutCache.js";
+
+function resolveLayout(key, extensionMap) {
+	const { config, templateConfig } = extensionMap;
+	const { directories, existsCache } = templateConfig;
+	const name = config.layoutAliases[key] || key;
+	const lookup = (file) => {
+		const path = directories.getLayoutPath(file);
+		if (existsCache.exists(path) && !existsCache.isDirectory(path)) return path;
+	};
+
+	const exact = lookup(name);
+	if (exact) return exact;
+	if (config.layoutResolution) {
+		for (const file of extensionMap.getFileList(name)) {
+			const path = lookup(file);
+			if (path) return path;
+		}
+	}
+
+	const path = TemplatePath.join(directories.layouts || directories.includes, key);
+	throw new Error(`You’re trying to use a layout that does not exist: ${path} (via \`layout: ${key}\`)`);
+}
 
 // https://github.com/11ty/eleventy/issues/3954
 class CdataWrapper {
@@ -39,59 +59,17 @@ class CdataWrapper {
 class TemplateLayout extends TemplateContent {
 	#dataCache;
 
-	constructor(key, extensionMap, eleventyConfig) {
-		if (!eleventyConfig || eleventyConfig.constructor.name !== "TemplateConfig") {
-			throw new Error("Expected `eleventyConfig` in TemplateLayout constructor.");
-		}
-
-		let resolver = new TemplateLayoutPathResolver(key, extensionMap, eleventyConfig);
-		let resolvedPath = resolver.getFullPath();
-
-		super(resolvedPath, eleventyConfig);
-
-		if (!extensionMap) {
-			throw new Error("Expected `extensionMap` in TemplateLayout constructor.");
-		}
-
+	constructor(key, extensionMap) {
+		super(resolveLayout(key, extensionMap), extensionMap.templateConfig);
 		this.extensionMap = extensionMap;
-		this.key = resolver.getNormalizedLayoutKey();
 		this.dataKeyLayoutPath = key;
-		this.inputPath = resolvedPath;
 	}
 
-	getKey() {
-		return this.key;
-	}
-
-	getFullKey() {
-		return TemplateLayout.resolveFullKey(this.dataKeyLayoutPath, this.inputDir);
-	}
-
-	getCacheKeys() {
-		return new Set([this.dataKeyLayoutPath, this.getFullKey(), this.key]);
-	}
-
-	static resolveFullKey(key, inputDir) {
-		return TemplatePath.join(inputDir, key);
-	}
-
-	static getTemplate(key, eleventyConfig, extensionMap) {
-		let config = eleventyConfig.getConfig();
-		if (!config.useTemplateCache) {
-			return new TemplateLayout(key, extensionMap, eleventyConfig);
-		}
-
-		let inputDir = eleventyConfig.directories.input;
-		let fullKey = TemplateLayout.resolveFullKey(key, inputDir);
-		if (!layoutCache.has(fullKey)) {
-			let layout = new TemplateLayout(key, extensionMap, eleventyConfig);
-
-			layoutCache.add(layout);
-
-			return layout;
-		}
-
-		return layoutCache.get(fullKey);
+	static getTemplate(key, extensionMap) {
+		if (!extensionMap.config.useTemplateCache) return new TemplateLayout(key, extensionMap);
+		const { layouts } = extensionMap;
+		if (!layouts.has(key)) layouts.set(key, new TemplateLayout(key, extensionMap));
+		return layouts.get(key);
 	}
 
 	async getTemplateLayoutMapEntry() {
@@ -108,7 +86,7 @@ class TemplateLayout extends TemplateContent {
 	}
 
 	async #getTemplateLayoutMap() {
-		// For both the eleventy.layouts event and cyclical layout chain checking  (e.g., a => b => c => a)
+		// Track resolved paths so aliases cannot conceal a circular layout chain.
 		let layoutChain = new Set();
 		layoutChain.add(this.inputPath);
 
@@ -122,11 +100,7 @@ class TemplateLayout extends TemplateContent {
 			// Layout of the current layout
 			let parentLayoutKey = mapEntry.frontMatterData[cfgKey];
 
-			let layout = TemplateLayout.getTemplate(
-				parentLayoutKey,
-				this.eleventyConfig,
-				this.extensionMap,
-			);
+			const layout = TemplateLayout.getTemplate(parentLayoutKey, this.extensionMap);
 
 			// Abort if a circular layout chain is detected. Otherwise, we'll time out and run out of memory.
 			if (layoutChain.has(layout.inputPath)) {
@@ -202,38 +176,14 @@ class TemplateLayout extends TemplateContent {
 	}
 
 	async getCompiledLayoutFunctions() {
-		let layoutMap = await this.getTemplateLayoutMap();
-		let fns = [];
-
-		try {
-			fns.push({
-				inputPath: this.inputPath,
-				template: this,
-				render: await this.getCachedCompiledLayoutFunction(),
-			});
-
-			if (layoutMap.length > 1) {
-				let [, /*currentLayout*/ parentLayout] = layoutMap;
-				let { key } = parentLayout;
-
-				let layoutTemplate = TemplateLayout.getTemplate(
-					key,
-					this.eleventyConfig,
-					this.extensionMap,
-				);
-
-				// The parent already includes the rest of the layout chain
-				let upstreamFns = await layoutTemplate.getCompiledLayoutFunctions();
-				for (let j = 0, k = upstreamFns.length; j < k; j++) {
-					fns.push(upstreamFns[j]);
-				}
-			}
-
-			return fns;
-		} catch (e) {
-			layoutCache.clear();
-			throw e;
+		const [, parent] = await this.getTemplateLayoutMap();
+		const render = await this.getCachedCompiledLayoutFunction();
+		const functions = [{ template: this, render }];
+		if (parent) {
+			const layout = TemplateLayout.getTemplate(parent.key, this.extensionMap);
+			functions.push(...await layout.getCompiledLayoutFunctions());
 		}
+		return functions;
 	}
 
 	async render() {
@@ -264,14 +214,6 @@ class TemplateLayout extends TemplateContent {
 
 		// Don’t set `templateContent` on pageEntry because collection items should not have layout markup
 		return templateContent;
-	}
-
-	resetCaches(types) {
-		super.resetCaches(types);
-		this.#dataCache = undefined;
-		delete this.layoutChain;
-		delete this.cachedLayoutMap;
-		delete this.cachedCompiledLayoutFunction;
 	}
 }
 

@@ -8,6 +8,7 @@ export const BUILTIN_EXTENSIONS = Object.freeze(["liquid", "md", "html"]);
 export default class ExtensionMap {
 	#liquid;
 	#markdown;
+	layouts = new Map();
 
 	constructor(templateConfig) {
 		this.templateConfig = templateConfig;

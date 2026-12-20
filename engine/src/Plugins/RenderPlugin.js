@@ -3,11 +3,6 @@ import TemplateRender from "../TemplateRender.js";
 import { ProxyWrap } from "../Util/Objects/ProxyWrap.js";
 
 export default function RenderPlugin(config) {
-	let extensionMap;
-	config.on("buildawesome.extensionmap", (map) => {
-		extensionMap = map;
-	});
-
 	config.addAsyncFilter("renderContent", async function (content, templateLang, data = {}) {
 		if (typeof templateLang !== "string") {
 			data = templateLang;
@@ -16,7 +11,7 @@ export default function RenderPlugin(config) {
 		templateLang ||= this.page.templateSyntax;
 
 		// An explicit "md" uses the site's amended Markdown engine without Liquid preprocessing.
-		const renderer = new TemplateRender(templateLang, extensionMap);
+		const renderer = new TemplateRender(templateLang, config.extensionMap);
 		const render = await renderer.compile(content, renderer.getEnginesList(templateLang));
 
 		if (!isPlainObject(data)) {

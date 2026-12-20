@@ -113,7 +113,9 @@ class TemplateMap {
 		this.#dependencyMapInitialized = true;
 
 		// Should come before individual entry additions
-		this.config.uses.initializeUserConfigurationApiCollections();
+		for (const name of this.getUserConfigCollectionNames()) {
+			this.config.uses.map.addConfigCollectionName(name);
+		}
 
 		for (let entry of this.map) {
 			this.#addEntryToGlobalDependencyGraph(entry);
@@ -213,13 +215,6 @@ class TemplateMap {
 			return this.getMapEntryForInputPath(inputPath);
 		});
 
-		await this.config.events.emitLazy("buildawesome.contentmap", () => {
-			return {
-				inputPathToUrl: this.generateInputUrlContentMap(orderedMap),
-				urlToInputPath: this.generateUrlMap(orderedMap),
-			};
-		});
-
 		await this.populateContentDataInMap(orderedMap);
 
 		this.populateCollectionsWithContent();
@@ -228,28 +223,7 @@ class TemplateMap {
 		this.checkForDuplicatePermalinks();
 		this.checkForMissingFileExtensions();
 
-		await this.config.events.emitLazy("buildawesome.layouts", () => this.generateLayoutsMap());
-	}
-
-	generateInputUrlContentMap(orderedMap) {
-		let entries = {};
-		for (let entry of orderedMap) {
-			entries[entry.inputPath] = entry._pages.map((entry) => entry.url);
-		}
-		return entries;
-	}
-
-	generateUrlMap(orderedMap) {
-		let entries = {};
-		for (let entry of orderedMap) {
-			for (let page of entry._pages) {
-				// duplicate urls throw an error, so we can return non array here
-				entries[page.url] = {
-					inputPath: entry.inputPath,
-				};
-			}
-		}
-		return entries;
+		this.config.uses.addLayoutsToMap(await this.generateLayoutsMap());
 	}
 
 	hasMapEntryForInputPath(inputPath) {

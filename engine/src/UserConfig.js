@@ -1,7 +1,6 @@
 import { DeepCopy, isPlainObject } from "@11ty/eleventy-utils";
 
 import { createDebug } from "./Util/DebugLogUtil.js";
-import EventEmitter from "./Util/AsyncEventEmitter.js";
 import satisfies from "semver/functions/satisfies.js";
 import pkg from "../package.json" with { type: "json" };
 import BaseError from "./Errors/BaseError.js";
@@ -25,8 +24,7 @@ class UserConfigError extends BaseError {
 export default class UserConfig {
 	/** @type {boolean} */
 	#quietModeLocked = false;
-	/** @type {number|undefined} */
-	#uniqueId;
+	#hooks = new Map();
 	/** @type {number} */
 	#concurrency = 1;
 
@@ -40,20 +38,12 @@ export default class UserConfig {
 		this.errorReporting = {};
 
 		this.reset();
-		this.#uniqueId = Math.random();
-	}
-
-	// Internally used in TemplateContent for cache keys
-	_getUniqueId() {
-		return this.#uniqueId;
 	}
 
 	reset() {
 		debug("Resetting EleventyConfig to initial values.");
 
-		/** @type {EventEmitter} */
-		this.events = new EventEmitter();
-		this.events.setMaxListeners(25); // defaults to 10
+		this.#hooks.clear();
 
 		/** @type {BenchmarkManager} */
 		this.benchmarkManager = new BenchmarkManager();
@@ -130,26 +120,20 @@ export default class UserConfig {
 		}
 	}
 
-	/*
-	 * Events
-	 */
-
-	// Duplicate event bindings are avoided with the `reset` method above.
-	// A new EventEmitter instance is created when the config is reset.
-	on(eventName, callback) {
-		return this.events.on(eventName, callback);
+	on(name, callback) {
+		if (!this.#hooks.has(name)) this.#hooks.set(name, []);
+		this.#hooks.get(name).push(callback);
 	}
 
-	once(eventName, callback) {
-		return this.events.once(eventName, callback);
-	}
-
-	emit(eventName, ...args) {
-		return this.events.emit(eventName, ...args);
-	}
-
-	setEventEmitterMode(mode) {
-		this.events.setHandlerMode(mode);
+	async emit(name, details) {
+		const hooks = this.#hooks.get(name);
+		if (!hooks) return;
+		// Await in registration order. Hooks registered during dispatch start next build.
+		const count = hooks.length;
+		for (let i = 0; i < count; i++) {
+			const hook = hooks[i];
+			await hook(details);
+		}
 	}
 
 	getFilter(name) {
@@ -414,7 +398,6 @@ export default class UserConfig {
 			watchThrottleWaitTime: this.watchThrottleWaitTime,
 			fileCompilers: this.fileCompilers,
 			quietMode: this.quietMode,
-			events: this.events,
 			benchmarkManager: this.benchmarkManager,
 			useTemplateCache: this.useTemplateCache,
 			libraryAmendments: this.libraryAmendments,

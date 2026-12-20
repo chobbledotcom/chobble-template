@@ -12,8 +12,6 @@ class GlobalDependencyMap {
 	static COLLECTION_PREFIX = "__collection:"; // must match TemplateDepGraph key
 
 	#map;
-	#templateConfig;
-	#cachedUserConfigurationCollectionApiNames;
 
 	static isCollection(entry) {
 		return entry.startsWith(this.COLLECTION_PREFIX);
@@ -27,41 +25,6 @@ class GlobalDependencyMap {
 
 	static getCollectionKeyForEntry(entry) {
 		return `${GlobalDependencyMap.COLLECTION_PREFIX}${entry}`;
-	}
-
-	setTemplateConfig(templateConfig) {
-		this.#templateConfig = templateConfig;
-
-		// These have leading dot slashes, but so do the paths from Eleventy
-		this.#templateConfig.userConfig.events.once("eleventy.layouts", async (layouts) => {
-			await this.addLayoutsToMap(layouts);
-		});
-	}
-
-	get userConfigurationCollectionApiNames() {
-		if (this.#cachedUserConfigurationCollectionApiNames) {
-			return this.#cachedUserConfigurationCollectionApiNames;
-		}
-		return Object.keys(this.#templateConfig.userConfig.getCollections()) || [];
-	}
-
-	initializeUserConfigurationApiCollections() {
-		this.addCollectionApiNames(this.userConfigurationCollectionApiNames);
-	}
-
-	// For Testing
-	setCollectionApiNames(names = []) {
-		this.#cachedUserConfigurationCollectionApiNames = names;
-	}
-
-	addCollectionApiNames(names = []) {
-		if (!names || names.length === 0) {
-			return;
-		}
-
-		for (let collectionName of names) {
-			this.map.addConfigCollectionName(collectionName);
-		}
 	}
 
 	filterOutLayouts(nodes = []) {
@@ -103,7 +66,7 @@ class GlobalDependencyMap {
 	}
 
 	// Eleventy Layouts don’t show up in the dependency graph, so we handle those separately
-	async addLayoutsToMap(layouts) {
+	addLayoutsToMap(layouts) {
 		let normalizedLayouts = this.normalizeLayoutsObject(layouts);
 
 		// Clear out any previous layout relationships to make way for the new ones

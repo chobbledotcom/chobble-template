@@ -15,6 +15,8 @@ export default class TemplateConfig {
 	userConfig = new UserConfig();
 	existsCache = new ExistsCache();
 	usesGraph = new GlobalDependencyMap();
+	// Pagination clones share reads and compiled functions until the file or config changes.
+	templateCache = new Map();
 	#config;
 
 	constructor(directories, logger) {
@@ -22,7 +24,6 @@ export default class TemplateConfig {
 		this.userConfig.directories = directories;
 		this.userConfig.logger = logger;
 		this.userConfig.exists = (file) => this.existsCache.exists(file);
-		this.usesGraph.setTemplateConfig(this);
 	}
 
 	async #loadSiteConfig() {
@@ -47,7 +48,6 @@ export default class TemplateConfig {
 		const config = Merge(defaults, site);
 		config.directories = this.directories.getUserspaceInstance();
 		user.pathPrefix = config.pathPrefix;
-		await user.events.emit("buildawesome.beforeconfig", user);
 		for (const plugin of user.plugins) {
 			try {
 				await plugin(user);

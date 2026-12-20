@@ -24,7 +24,6 @@ export class Files {
 		this.fileIgnores = this.getIgnores();
 		this.extraIgnores = this.getIncludesAndDataDirs();
 		this.uniqueIgnores = this.getIgnoreGlobs();
-		this.config.events.emit("buildawesome.ignores", this.uniqueIgnores);
 	}
 
 	get dirs() {

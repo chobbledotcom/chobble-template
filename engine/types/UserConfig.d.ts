@@ -1,5 +1,7 @@
 import type { ServerRoutes } from "@chobble/dev-server";
 
+type BuildEvent = "eleventy.before" | "eleventy.after" | "eleventy.reset" | "eleventy.afterwatch";
+
 interface FileCompiler {
     outputFileExtension: string;
     useLayouts: boolean;
@@ -16,7 +18,6 @@ export default class UserConfig {
     watchTargetsConfigReset: Set<any>;
     fileCompilers: Map<string, FileCompiler>;
     ignores: Set<any>;
-    events: EventEmitter;
     /** @type {object} */
     directories: object;
     /** @type {undefined} */
@@ -25,7 +26,6 @@ export default class UserConfig {
     pathPrefix: string;
     /** @type {object} */
     errorReporting: object;
-    _getUniqueId(): number | undefined;
     reset(): void;
     /** @type {BenchmarkManager} */
     benchmarkManager: BenchmarkManager | undefined;
@@ -55,10 +55,8 @@ export default class UserConfig {
     /** @type {object} */
     libraryAmendments: object;
     versionCheck(compatibleRange: any): void;
-    on(eventName: any, callback: any): EventEmitter;
-    once(eventName: any, callback: any): EventEmitter;
-    emit(eventName: any, ...args: any[]): Promise<void[]>;
-    setEventEmitterMode(mode: any): void;
+    on(name: BuildEvent, callback: (details: any) => unknown): void;
+    emit(name: BuildEvent, details?: unknown): Promise<void>;
     getFilter(name: any): any;
     addFilter(name: any, callback: any): void;
     addAsyncFilter(name: any, callback: any): void;
@@ -109,7 +107,6 @@ export default class UserConfig {
         watchThrottleWaitTime: number | undefined;
         fileCompilers: Map<string, FileCompiler>;
         quietMode: boolean | undefined;
-        events: EventEmitter;
         benchmarkManager: BenchmarkManager | undefined;
         useTemplateCache: boolean | undefined;
         libraryAmendments: any;
@@ -117,5 +114,4 @@ export default class UserConfig {
     };
     #private;
 }
-import EventEmitter from "./Util/AsyncEventEmitter.js";
 import BenchmarkManager from "./Benchmark/BenchmarkManager.js";

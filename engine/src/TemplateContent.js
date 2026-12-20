@@ -8,7 +8,6 @@ import TemplateData from "./Data/TemplateData.js";
 import TemplateRender from "./TemplateRender.js";
 import BaseError from "./Errors/BaseError.js";
 import ErrorUtil from "./Errors/ErrorUtil.js";
-import eventBus from "./EventBus.js";
 
 const debug = createDebug("TemplateContent");
 
@@ -149,41 +148,24 @@ class TemplateContent {
 		return this.readingPromise;
 	}
 
-	/* Incremental builds cache the Template instances (in TemplateWriter) but
-	 * these template specific caches are important for Pagination */
-	static cache(path, content) {
-		this._inputCache.set(TemplatePath.absolutePath(path), content);
-	}
-
-	static getCached(path) {
-		return this._inputCache.get(TemplatePath.absolutePath(path));
-	}
-
-	static deleteFromInputCache(path) {
-		this._inputCache.delete(TemplatePath.absolutePath(path));
+	get fileCache() {
+		if (!this.config.useTemplateCache) return;
+		const { templateCache } = this.eleventyConfig;
+		const path = TemplatePath.addLeadingDotSlash(this.inputPath);
+		if (!templateCache.has(path)) templateCache.set(path, {});
+		return templateCache.get(path);
 	}
 
 	getInputContent() {
-		let templateBenchmark = this.bench.get("Template Read");
-		templateBenchmark.before();
-
-		let content;
-
-		if (this.config.useTemplateCache) {
-			content = TemplateContent.getCached(this.inputPath);
+		const benchmark = this.bench.get("Template Read");
+		benchmark.before();
+		try {
+			const cache = this.fileCache;
+			if (!cache) return readFileSync(this.inputPath, "utf8");
+			return (cache.source ??= readFileSync(this.inputPath, "utf8"));
+		} finally {
+			benchmark.after();
 		}
-
-		if (!content && content !== "") {
-			content = readFileSync(this.inputPath, "utf8");
-
-			if (this.config.useTemplateCache) {
-				TemplateContent.cache(this.inputPath, content);
-			}
-		}
-
-		templateBenchmark.after();
-
-		return content;
 	}
 
 	async getPreRender() {
@@ -199,14 +181,11 @@ class TemplateContent {
 		const syntax = renderer.getEnginesList(engineOverride);
 		let cache;
 		let key;
-		if (this.config.useTemplateCache) {
-			cache = TemplateContent._compileCache.get(this.inputPath);
-			if (!cache) {
-				cache = new Map();
-				TemplateContent._compileCache.set(this.inputPath, cache);
-			}
+		const file = this.fileCache;
+		if (file) {
+			cache = file.compiled ??= new Map();
 			// The same text may be a page body, a permalink or a computed value.
-			key = `${this.eleventyConfig.userConfig._getUniqueId()}:${syntax}:${bypassMarkdown}:${str}`;
+			key = `${syntax}:${bypassMarkdown}:${str}`;
 			if (cache.has(key)) {
 				this.bench.get("(count) Template Compile Cache Hit").incrementCount();
 				return cache.get(key);
@@ -374,24 +353,5 @@ class TemplateContent {
 		return !isFullTemplate && uses.getDependencies(incrementalFile) === false;
 	}
 }
-
-TemplateContent._inputCache = new Map();
-TemplateContent._compileCache = new Map();
-eventBus.on("buildawesome.resourcemodified", (path) => {
-	// delete from input cache
-	TemplateContent.deleteFromInputCache(path);
-
-	// delete from compile cache
-	let normalized = TemplatePath.addLeadingDotSlash(path);
-	let compileCache = TemplateContent._compileCache.get(normalized);
-	if (compileCache) {
-		compileCache.clear();
-	}
-});
-
-// Used when the configuration file reset https://github.com/11ty/eleventy/issues/2147
-eventBus.on("buildawesome.compilecachereset", () => {
-	TemplateContent._compileCache = new Map();
-});
 
 export default TemplateContent;

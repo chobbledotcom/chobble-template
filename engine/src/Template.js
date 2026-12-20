@@ -93,9 +93,8 @@ class Template extends TemplateContent {
 	}
 
 	getLayout(layoutKey) {
-		// already cached downstream in TemplateLayout -> TemplateCache
 		try {
-			return TemplateLayout.getTemplate(layoutKey, this.eleventyConfig, this.extensionMap);
+			return TemplateLayout.getTemplate(layoutKey, this.extensionMap);
 		} catch (e) {
 			throw new BaseError(
 				`Problem creating an Eleventy Layout for the "${this.inputPath}" template file.`,
