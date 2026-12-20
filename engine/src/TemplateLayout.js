@@ -3,8 +3,8 @@ import { Merge, TemplatePath } from "@11ty/eleventy-utils";
 import TemplateContent from "./TemplateContent.js";
 
 function resolveLayout(key, extensionMap) {
-	const { config, templateConfig } = extensionMap;
-	const { directories, existsCache } = templateConfig;
+	const { config } = extensionMap;
+	const { directories, existsCache } = config;
 	const name = config.layoutAliases[key] || key;
 	const lookup = (file) => {
 		const path = directories.getLayoutPath(file);

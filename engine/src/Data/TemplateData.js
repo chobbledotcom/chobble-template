@@ -24,9 +24,9 @@ class TemplateData {
 	#directoryFiles = new Map();
 	#localData = new Map();
 
-	constructor(templateConfig, fileSystemSearch, env) {
-		this.config = templateConfig.getConfig();
-		this.dirs = templateConfig.directories;
+	constructor(config, fileSystemSearch, env) {
+		this.config = config;
+		this.dirs = config.directories;
 		this.inputDir = path.join(this.dirs.input, ".");
 		this.fileSystemSearch = fileSystemSearch;
 		this.env = env;
@@ -44,7 +44,7 @@ class TemplateData {
 			version,
 			generator: `Eleventy (Build Awesome) v${version}`,
 			env: { ...this.env },
-			directories: { ...this.dirs.getUserspaceInstance() },
+			directories: { ...this.dirs },
 		});
 		return data;
 	}

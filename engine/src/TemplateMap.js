@@ -21,9 +21,9 @@ class TemplateMap {
 	inputPathMap = new Map();
 	#deferred = [];
 
-	constructor(entries, userConfig) {
+	constructor(entries, config) {
 		this.map = entries;
-		this.userConfig = userConfig;
+		this.config = config;
 		for (const entry of entries) {
 			entry.data.collections = this.collectionsData;
 			this.inputPathMap.set(entry.inputPath, entry);
@@ -31,7 +31,7 @@ class TemplateMap {
 	}
 
 	async #setCollection(name) {
-		const configured = this.userConfig.getCollections();
+		const configured = this.config.collections;
 		const items = Object.hasOwn(configured, name)
 			? await configured[name](this.collection)
 			: this.collection.getFilteredByTag(name);
@@ -79,7 +79,7 @@ class TemplateMap {
 
 	async populateContentDataInMap(orderedMap) {
 		const deferred = [];
-		const concurrency = this.userConfig.getConcurrency();
+		const { concurrency } = this.config;
 		const render = async (page) => {
 			page.templateContent = await page.template.render(page.rawInput, page.data);
 		};
@@ -190,7 +190,7 @@ ${outputPaths[page.outputPath]
 
 	checkForMissingFileExtensions() {
 		// disabled in config
-		if (this.userConfig?.errorReporting?.allowMissingExtensions === true) {
+		if (this.config.errorReporting.allowMissingExtensions === true) {
 			return;
 		}
 

@@ -1,65 +1,34 @@
-import { Merge } from "@11ty/eleventy-utils";
 import BaseError from "./Errors/BaseError.js";
 import UserConfig from "./UserConfig.js";
-import ExistsCache from "./Util/ExistsCache.js";
+import ProjectDirectories from "./Util/ProjectDirectories.js";
 import { importProjectModule } from "./Util/ProjectModules.js";
-import defaultConfig from "./defaultConfig.js";
+import registerDefaults from "./defaultConfig.js";
 
 export const CONFIG_FILE = "./.eleventy.js";
 
 class ConfigError extends BaseError {}
-class PluginError extends BaseError {}
 
-export default class TemplateConfig {
-	userConfig = new UserConfig();
-	existsCache = new ExistsCache();
-	usesGraph;
-	// Only file inputs and compiled functions survive a watch rebuild, never page data.
-	templateCache = new Map();
-	#config;
-
-	constructor(directories, logger) {
-		this.directories = directories;
-		this.userConfig.directories = directories;
-		this.userConfig.logger = logger;
-		this.userConfig.exists = (file) => this.existsCache.exists(file);
-	}
-
-	async #loadSiteConfig() {
-		try {
-			const configure = await importProjectModule(CONFIG_FILE);
-			if (typeof configure !== "function") {
-				throw new TypeError("Expected a default export function in .eleventy.js");
-			}
-			return await configure(this.userConfig);
-		} catch (error) {
-			throw new ConfigError(`Error in your Eleventy config file '${CONFIG_FILE}'.`, error);
+export async function loadConfig(options, logger) {
+	const config = new UserConfig(new ProjectDirectories(options), logger);
+	registerDefaults(config);
+	try {
+		const configure = await importProjectModule(CONFIG_FILE);
+		if (typeof configure !== "function") {
+			throw new TypeError("Expected a default export function in .eleventy.js");
 		}
-	}
-
-	async init() {
-		const user = this.userConfig;
-		const defaults = defaultConfig(user);
-		const site = await this.#loadSiteConfig();
-		if (site?.dir) this.directories.setViaConfigObject(site.dir);
-
-		// Plugins read the finalized directories and path prefix when they register.
-		const config = Merge(defaults, site);
-		config.directories = this.directories.getUserspaceInstance();
-		user.pathPrefix = config.pathPrefix;
-		for (const plugin of user.plugins) {
-			try {
-				await plugin(user);
-			} catch (error) {
-				throw new PluginError(`Error processing ${plugin.name || "anonymous"} plugin`, error);
-			}
+		const site = await configure(config);
+		if (site?.dir) {
+			config.dir = site.dir;
+			config.directories.apply(site.dir);
 		}
-
-		this.#config = Merge(config, user.getMergingConfigObject());
+		if (site?.pathPrefix !== undefined) config.pathPrefix = site.pathPrefix;
+		if (site?.keys) Object.assign(config.keys, site.keys);
+	} catch (error) {
+		throw new ConfigError(`Error in your Eleventy config file '${CONFIG_FILE}'.`, error);
 	}
 
-	getConfig() {
-		if (!this.#config) throw new Error("Configuration must be initialized before use.");
-		return this.#config;
-	}
+	// Plugins see the final paths, and register into the same tables used by renderers.
+	Object.freeze(config.directories);
+	await config.runPlugins();
+	return config;
 }

@@ -1,309 +1,72 @@
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import path from "node:path";
 import { TemplatePath } from "@11ty/eleventy-utils";
-import { isDynamicPattern } from "../Util/GlobMatcher.js";
+import { isDynamicPattern } from "./GlobMatcher.js";
 
-/* Directories internally should always use *nix forward slashes */
+const relative = (file) => path.isAbsolute(file) ? path.relative(".", file) : file;
+const directory = (dir) => {
+	const normalized = TemplatePath.standardizeFilePath(dir);
+	return normalized.endsWith("/") ? normalized : `${normalized}/`;
+};
+
 export default class ProjectDirectories {
-	static defaults = {
-		input: "./",
-		data: "./_data/", // Relative to input directory
-		includes: "./_includes/", // Relative to input directory
-		layouts: "./_layouts/", // Relative to input directory
-		output: "./_site/",
-	};
+	input = "./";
+	inputFile;
+	inputGlob;
+	output = "./_site/";
 
-	#raw = {};
-
-	#dirs = {};
-
-	inputFile = undefined;
-	inputGlob = undefined;
-
-	static relativeToProjectRoot(fileOrDir) {
-		return this.normalizePath(TemplatePath.relativePath(fileOrDir));
+	constructor({ input, inputDir, output }) {
+		if (input) this.#setInput(input, inputDir);
+		if (output !== undefined) this.output = directory(relative(output));
+		this.#setSubdirectories({});
 	}
 
-	// Add leading dot slash
-	// Use forward slashes
-	static normalizePath(fileOrDir) {
-		return TemplatePath.standardizeFilePath(fileOrDir);
-	}
-
-	// Must be a directory
-	// Always include a trailing slash
-	static normalizeDirectory(dir) {
-		return this.addTrailingSlash(this.normalizePath(dir));
-	}
-
-	normalizeDirectoryPathRelativeToInputDirectory(filePath) {
-		return ProjectDirectories.normalizeDirectory(path.join(this.input, filePath));
-	}
-
-	static addTrailingSlash(path) {
-		if (path.slice(-1) === "/") {
-			return path;
-		}
-		return path + "/";
-	}
-
-	setViaConfigObject(configDirs = {}) {
-		// input must come last
-		let inputChanged = false;
-		if (
-			configDirs.input &&
-			ProjectDirectories.normalizeDirectory(configDirs.input) !== this.input
-		) {
-			this.#setInputRaw(configDirs.input);
-			inputChanged = true;
-		}
-
-		// If falsy or an empty string, the current directory is used.
-		if (configDirs.output !== undefined) {
-			if (ProjectDirectories.normalizeDirectory(configDirs.output) !== this.output) {
-				this.setOutput(configDirs.output);
-			}
-		}
-
-		// Input relative directory, if falsy or an empty string, inputDir is used!
-		// Always set if input changed, e.g. input is `src` and data is `../_data` (resulting in `./_data`) we still want to set data to this new value
-		if (configDirs.data !== undefined) {
-			if (
-				inputChanged ||
-				this.normalizeDirectoryPathRelativeToInputDirectory(configDirs.data || "") !== this.data
-			) {
-				this.setData(configDirs.data);
-			}
-		}
-
-		// Input relative directory, if falsy or an empty string, inputDir is used!
-		if (configDirs.includes !== undefined) {
-			if (
-				inputChanged ||
-				this.normalizeDirectoryPathRelativeToInputDirectory(configDirs.includes || "") !==
-					this.includes
-			) {
-				this.setIncludes(configDirs.includes);
-			}
-		}
-
-		// Input relative directory, if falsy or an empty string, inputDir is used!
-		if (configDirs.layouts !== undefined) {
-			if (
-				inputChanged ||
-				this.normalizeDirectoryPathRelativeToInputDirectory(configDirs.layouts || "") !==
-					this.layouts
-			) {
-				this.setLayouts(configDirs.layouts);
-			}
-		}
-
-		if (inputChanged) {
-			this.updateInputDependencies();
-		}
-	}
-
-	updateInputDependencies() {
-		// raw first, fall back to Eleventy defaults if not yet set
-		this.setData(this.#raw.data ?? ProjectDirectories.defaults.data);
-		this.setIncludes(this.#raw.includes ?? ProjectDirectories.defaults.includes);
-
-		// Should not include this if not explicitly opted-in
-		if (this.#raw.layouts !== undefined) {
-			this.setLayouts(this.#raw.layouts ?? ProjectDirectories.defaults.layouts);
-		}
-	}
-
-	/* Relative to project root, must exist */
-	#setInputRaw(dirOrFile, inputDir = undefined) {
-		if (!dirOrFile) {
-			// input must exist if inputDir is not set.
+	#setInput(input, inputDir) {
+		const file = relative(input) || ".";
+		const stat = statSync(file, { throwIfNoEntry: false });
+		if (stat?.isDirectory()) {
+			this.input = directory(file);
 			return;
 		}
-
-		// Normalize absolute paths to relative, #3805 #3896
-		if (path.isAbsolute(dirOrFile)) {
-			dirOrFile = path.relative(".", dirOrFile);
-		}
-
-		// Input has to exist (assumed glob if it does not exist)
-		let inputExists = existsSync(dirOrFile);
-		let inputExistsAndIsDirectory = inputExists && statSync(dirOrFile).isDirectory();
-
-		if (inputExistsAndIsDirectory) {
-			// is not a file or glob
-			this.#dirs.input = ProjectDirectories.normalizeDirectory(dirOrFile);
+		if (stat) {
+			this.inputFile = TemplatePath.standardizeFilePath(file);
+		} else if (isDynamicPattern(file)) {
+			this.inputGlob = file;
 		} else {
-			if (inputExists) {
-				this.inputFile = ProjectDirectories.normalizePath(dirOrFile);
-			} else {
-				if (!isDynamicPattern(dirOrFile)) {
-					throw new Error(
-						`The "${dirOrFile}" \`input\` parameter (directory or file path) must exist on the file system (unless detected as a glob by the \`tinyglobby\` package)`,
-					);
-				}
-
-				this.inputGlob = dirOrFile;
-			}
-
-			// Explicit Eleventy option for inputDir
-			if (inputDir) {
-				// Changed in 3.0: must exist
-				if (!existsSync(inputDir)) {
-					throw new Error("Directory must exist (via inputDir option to Eleventy constructor).");
-				}
-
-				this.#dirs.input = ProjectDirectories.normalizeDirectory(inputDir);
-			} else {
-				// the input directory is implied to be the parent directory of the
-				// file, unless inputDir is explicitly specified (via Eleventy constructor `options`)
-				this.#dirs.input = ProjectDirectories.normalizeDirectory(
-					TemplatePath.getDirFromFilePath(dirOrFile), // works with globs
-				);
-			}
+			throw new Error(`The input path "${input}" must exist or be a glob.`);
 		}
-	}
-
-	setInput(dirOrFile, inputDir = undefined) {
-		this.#setInputRaw(dirOrFile, inputDir); // does not update
-		this.updateInputDependencies();
-	}
-
-	/* Relative to input dir */
-	setIncludes(dir) {
-		if (dir !== undefined) {
-			// falsy or an empty string is valid (falls back to input dir)
-			this.#raw.includes = dir;
-			this.#dirs.includes = ProjectDirectories.normalizeDirectory(
-				TemplatePath.join(this.input, dir || ""),
-			);
+		if (inputDir && !statSync(inputDir, { throwIfNoEntry: false })?.isDirectory()) {
+			throw new Error(`Input directory "${inputDir}" must exist.`);
 		}
+		this.input = directory(inputDir ? relative(inputDir) : TemplatePath.getDirFromFilePath(file));
 	}
 
-	/* Relative to input dir */
-	/* Optional */
-	setLayouts(dir) {
-		if (dir !== undefined) {
-			// falsy or an empty string is valid (falls back to input dir)
-			this.#raw.layouts = dir;
-			this.#dirs.layouts = ProjectDirectories.normalizeDirectory(
-				TemplatePath.join(this.input, dir || ""),
-			);
-		}
+	#setSubdirectories({ data = "_data", includes = "_includes", layouts }) {
+		// These paths are input-relative. An empty string means the input itself;
+		// omitting layouts makes layout lookup use the includes directory.
+		const child = (dir) => directory(TemplatePath.join(this.input, dir || ""));
+		this.data = child(data);
+		this.includes = child(includes);
+		this.layouts = layouts === undefined ? undefined : child(layouts);
 	}
 
-	/* Relative to input dir */
-	setData(dir) {
-		if (dir !== undefined) {
-			// falsy or an empty string is valid (falls back to input dir)
-			// TODO must exist if specified
-			this.#raw.data = dir;
-			this.#dirs.data = ProjectDirectories.normalizeDirectory(
-				TemplatePath.join(this.input, dir || ""),
-			);
-		}
-	}
-
-	/* Relative to project root */
-	setOutput(dir) {
-		if (dir !== undefined) {
-			// Normalize absolute paths to relative, #3805 #3896
-			if (path.isAbsolute(dir)) {
-				dir = path.relative(".", dir);
-			}
-
-			this.#dirs.output = ProjectDirectories.normalizeDirectory(dir || "");
-		}
-	}
-
-	get input() {
-		return this.#dirs.input || ProjectDirectories.defaults.input;
-	}
-
-	get data() {
-		return this.#dirs.data || ProjectDirectories.defaults.data;
-	}
-
-	get includes() {
-		return this.#dirs.includes || ProjectDirectories.defaults.includes;
-	}
-
-	get layouts() {
-		// explicit opt-in, no fallback.
-		return this.#dirs.layouts;
-	}
-
-	get output() {
-		return this.#dirs.output || ProjectDirectories.defaults.output;
+	apply(dir) {
+		if (dir.input && directory(relative(dir.input)) !== this.input) this.#setInput(dir.input);
+		if (dir.output !== undefined) this.output = directory(relative(dir.output));
+		this.#setSubdirectories(dir);
 	}
 
 	isTemplateFile(filePath) {
-		// Watch events already include the input directory.
 		if (!filePath.startsWith(this.input)) return false;
-		for (const directory of [this.layouts, this.includes, this.data]) {
-			if (directory && directory !== this.input && filePath.startsWith(directory)) return false;
+		for (const dir of [this.layouts, this.includes, this.data]) {
+			if (dir && dir !== this.input && filePath.startsWith(dir)) return false;
 		}
 		return true;
 	}
 
-	// for a hypothetical Eleventy layout file
-	getLayoutPath(filePathRelativeToLayoutDir) {
+	getLayoutPath(file) {
 		return TemplatePath.addLeadingDotSlash(
-			TemplatePath.join(
-				this.layouts || this.includes,
-				TemplatePath.standardizeFilePath(filePathRelativeToLayoutDir),
-			),
+			TemplatePath.join(this.layouts || this.includes, TemplatePath.standardizeFilePath(file)),
 		);
-	}
-
-	getProjectPath(filePath) {
-		return TemplatePath.addLeadingDotSlash(
-			TemplatePath.join(".", TemplatePath.standardizeFilePath(filePath)),
-		);
-	}
-
-	static getRelativeTo(targetPath, cwd) {
-		return path.relative(cwd, path.join(path.resolve("."), targetPath));
-	}
-
-	// Access the data without being able to set the data.
-	getUserspaceInstance() {
-		let d = this;
-
-		return {
-			get input() {
-				return d.input;
-			},
-			get inputFile() {
-				return d.inputFile;
-			},
-			get inputGlob() {
-				return d.inputGlob;
-			},
-			get data() {
-				return d.data;
-			},
-			get includes() {
-				return d.includes;
-			},
-			get layouts() {
-				return d.layouts;
-			},
-			get output() {
-				return d.output;
-			},
-		};
-	}
-
-	toString() {
-		return {
-			input: this.input,
-			inputFile: this.inputFile,
-			inputGlob: this.inputGlob,
-			data: this.data,
-			includes: this.includes,
-			layouts: this.layouts,
-			output: this.output,
-		};
 	}
 }

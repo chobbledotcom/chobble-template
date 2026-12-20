@@ -54,13 +54,13 @@ async function writeFiles(plan) {
 }
 
 export default class TemplatePassthrough {
-	constructor({ templateConfig, fileSystemSearch, incrementalFiles, dryRun }) {
-		this.directories = templateConfig.directories;
-		this.existsCache = templateConfig.existsCache;
+	constructor({ config, fileSystemSearch, incrementalFiles, dryRun }) {
+		this.directories = config.directories;
+		this.existsCache = config.existsCache;
 		this.search = fileSystemSearch;
 		this.changes = incrementalFiles;
 		this.dryRun = dryRun;
-		this.rules = Object.entries(templateConfig.getConfig().passthroughCopies).map(
+		this.rules = Object.entries(config.passthroughCopies).map(
 			([source, target]) => copyRule(source, target, this.existsCache),
 		);
 		this.globs = this.rules.map((rule) => rule.glob);

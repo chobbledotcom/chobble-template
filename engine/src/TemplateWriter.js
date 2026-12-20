@@ -52,13 +52,13 @@ export default class TemplateWriter {
 	}
 
 	async #render(paths) {
-		const { templateConfig, extensionMap } = this.build;
+		const { config, extensionMap } = this.build;
 		const inputs = paths.filter((path) => extensionMap.hasEngine(path));
 		const changed = this.#changedInputs(inputs);
 		const entries = await Promise.all(inputs.map((path) => this.#entry(path)));
-		const graph = new TemplateDepGraph(entries, templateConfig.userConfig.getCollections());
+		const graph = new TemplateDepGraph(entries, config.collections);
 		if (changed) {
-			const { write, content } = graph.select(changed, templateConfig.usesGraph);
+			const { write, content } = graph.select(changed, config.usesGraph);
 			for (const { template, inputPath } of entries) {
 				if (write.has(inputPath)) continue;
 				template.renderMode = content.has(inputPath) ? "content" : "skip";
@@ -66,7 +66,7 @@ export default class TemplateWriter {
 			}
 		}
 
-		const map = new TemplateMap(entries, templateConfig.userConfig);
+		const map = new TemplateMap(entries, config);
 		await map.cache(graph);
 		const pages = await Promise.all(entries.map((entry) => this.#generate(entry)));
 		return { graph, pages: pages.flat() };
@@ -78,7 +78,7 @@ export default class TemplateWriter {
 			this.files.passthrough.copyAll(),
 			this.#render(paths),
 		]);
-		this.build.templateConfig.usesGraph = graph;
+		this.build.config.usesGraph = graph;
 		this.copyCount = passthroughCopy.size;
 		return { passthroughCopy, templates: pages };
 	}

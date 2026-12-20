@@ -15,21 +15,23 @@ import {
   withTempDir,
 } from "#test/test-utils.js";
 
+const buildWithConfig = (dir, config) => {
+  createTempFile(dir, ".eleventy.js", config);
+  execFileSync(process.execPath, [path.join(rootDir, "engine/cli.js")], {
+    cwd: dir,
+    stdio: "pipe",
+  });
+};
+
 describe("passthrough copies", () => {
-  const build = (dir, copies) => {
-    createTempFile(
+  const build = (dir, copies) =>
+    buildWithConfig(
       dir,
-      ".eleventy.js",
       `export default config => {
          for (const source of ${JSON.stringify(copies)}) config.addPassthroughCopy(source);
          return { dir: { input: "src" } };
        };`,
     );
-    execFileSync(process.execPath, [path.join(rootDir, "engine/cli.js")], {
-      cwd: dir,
-      stdio: "pipe",
-    });
-  };
 
   test("publishes the same favicon under assets and at the site root", () => {
     withTempDir("favicon", (dir) => {
@@ -77,6 +79,35 @@ describe("passthrough copies", () => {
       expect(() => build(dir, [rules])).toThrow(/must stay inside/);
       expect(fs.existsSync(path.join(dir, "_site-other/data.txt"))).toBe(false);
     });
+  });
+});
+
+test("nested plugins see final paths and run after earlier registrations", () => {
+  withTempDir("plugin-order", (dir) => {
+    fs.mkdirSync(path.join(dir, "posts"));
+    createTempFile(dir, "posts/index.liquid", '{{ "story" | linkTo }}');
+    buildWithConfig(
+      dir,
+      `export default config => {
+         config.addPlugin(async first => {
+           await Promise.resolve();
+           first.addPlugin(last => {
+             const label = last.getFilter("label");
+             last.addAsyncFilter("linkTo", async function (slug) {
+               return last.pathPrefix + label(slug) + this.page.url;
+             });
+           });
+           first.addFilter("label", () => "old");
+         });
+         config.addPlugin(second => {
+           second.addFilter("label", slug => second.directories.input.slice(2) + slug);
+         });
+         return { dir: { input: "posts", output: "public" }, pathPrefix: "/blog/" };
+       };`,
+    );
+    expect(fs.readFileSync(path.join(dir, "public/index.html"), "utf8")).toBe(
+      "/blog/posts/story/",
+    );
   });
 });
 

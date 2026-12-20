@@ -27,7 +27,7 @@ class Template extends TemplateContent {
 	constructor(inputPath, extensionMap) {
 		super(inputPath, extensionMap);
 		this.file = templateFileInfo(inputPath, extensionMap);
-		this.logger = extensionMap.templateConfig.userConfig.logger;
+		this.logger = this.config.logger;
 	}
 
 	getLayout(layoutKey) {
@@ -53,7 +53,7 @@ class Template extends TemplateContent {
 		} else {
 			permalink = await this.renderPermalink(permalink, data);
 		}
-		return outputLocations(permalink, this.extensionMap.templateConfig.directories.output);
+		return outputLocations(permalink, this.config.directories.output);
 	}
 
 	async getData(templateData) {

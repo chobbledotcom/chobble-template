@@ -1,6 +1,7 @@
 import type { ServerRoutes } from "@chobble/dev-server";
 
 type BuildEvent = "eleventy.before" | "eleventy.after" | "eleventy.reset" | "eleventy.afterwatch";
+type Callback = (...args: any[]) => unknown;
 
 interface FileCompiler {
     outputFileExtension: string;
@@ -8,104 +9,46 @@ interface FileCompiler {
     compile(source: string, path: string): (data: unknown) => Promise<string> | undefined;
 }
 
-/**
- * Eleventy’s user-land Configuration API
- * @module 11ty/eleventy/UserConfig
- */
+/** API passed to the site's configuration function and its plugins. */
 export default class UserConfig {
-    plugins: Array<(config: UserConfig) => unknown>;
-    additionalWatchTargets: any[];
-    watchTargetsConfigReset: Set<any>;
-    fileCompilers: Map<string, FileCompiler>;
-    ignores: Set<any>;
-    /** @type {object} */
-    directories: object;
-    /** @type {undefined} */
-    logger: undefined;
-    /** @type {string} */
-    pathPrefix: string;
-    /** @type {object} */
-    errorReporting: object;
-    reset(): void;
-    collections: object;
-    /** @type {object} */
-    liquid: object;
-    /** @type {object} */
-    javascript: object;
-    passthroughCopies: Record<string, string | true>;
-    /** @type {object} */
-    layoutAliases: object;
-    layoutResolution: boolean | undefined;
-    /** @type {object} */
-    transforms: object;
-    useGitIgnore: boolean | undefined;
-    watchIgnores: Set<any> | undefined;
-    serverRoutes: ServerRoutes;
-    /** @type {object} */
-    globalData: object;
-    /** @type {object} */
-    chokidarConfig: object;
-    watchThrottleWaitTime: number | undefined;
-    quietMode: boolean | undefined;
-    useTemplateCache: boolean | undefined;
-    /** @type {object} */
-    libraryAmendments: object;
-    versionCheck(compatibleRange: any): void;
+    readonly directories: {
+        readonly input: string;
+        readonly inputFile?: string;
+        readonly inputGlob?: string;
+        readonly output: string;
+        readonly data: string;
+        readonly includes: string;
+        readonly layouts?: string;
+    };
+    readonly pathPrefix: string;
+    readonly ignores: Set<string>;
+    readonly watchIgnores: Set<string>;
+    versionCheck(compatibleRange: string): void;
     on(name: BuildEvent, callback: (details: any) => unknown): void;
-    emit(name: BuildEvent, details?: unknown): Promise<void>;
-    getFilter(name: any): any;
-    addFilter(name: any, callback: any): void;
-    addAsyncFilter(name: any, callback: any): void;
-    addShortcode(name: any, callback: any): void;
-    addAsyncShortcode(name: any, callback: any): void;
-    addJavaScriptFunction(name: any, callback: any): void;
+    getFilter(name: string): Callback | undefined;
+    addFilter(name: string, callback: Callback): void;
+    addAsyncFilter(name: string, callback: Callback): void;
+    addShortcode(name: string, callback: Callback): void;
+    addAsyncShortcode(name: string, callback: Callback): void;
+    addJavaScriptFunction(name: string, callback: Callback): void;
     addPlugin(plugin: (config: UserConfig) => unknown): void;
     addPassthroughCopy(source: string | Record<string, string>): this;
-    amendLibrary(engineName: any, callback: any): void;
-    setLiquidOptions(options: any): void;
-    setUseGitIgnore(enabled: any): void;
-    addWatchTarget(additionalWatchTargets: any, options?: {}): void;
+    amendLibrary(engineName: "liquid" | "md", callback: Callback): void;
+    setLiquidOptions(options: object): void;
+    setUseGitIgnore(enabled: boolean): void;
+    addWatchTarget(target: string, options?: { resetConfig?: boolean }): void;
     setServerOptions(options: { onRequest: ServerRoutes }): void;
-    setChokidarConfig(options?: {}): void;
+    setChokidarConfig(options?: object): void;
     setWatchThrottleWaitTime(time?: number): void;
-    _setQuietModeOverride(quietMode: any): void;
-    setQuietMode(quietMode: any): void;
+    setQuietMode(enabled: boolean): void;
     addExtension(extension: string, compiler: FileCompiler): void;
-    setUseTemplateCache(bypass: any): void;
-    addGlobalData(name: any, data: any): this;
-    addTransform(name: any, callback: any): void;
-    addLayoutAlias(from: any, to: any): void;
-    setLayoutResolution(resolution: any): void;
-    enableLayoutResolution(): void;
-    configureErrorReporting(options?: {}): void;
-    getCollections(): any;
-    addCollection(name: any, callback: any): void;
-    augmentFunctionContext(fn: any, options: any): (this: any, ...args: any[]) => any;
-    setConcurrency(number: any): void;
-    getConcurrency(): number;
-    getMergingConfigObject(): {
-        transforms: any;
-        globalData: any;
-        layoutAliases: any;
-        layoutResolution: boolean | undefined;
-        passthroughCopies: Record<string, string | true>;
-        liquidOptions: any;
-        liquidFilters: any;
-        liquidShortcodes: any;
-        javascriptFunctions: any;
-        useGitIgnore: boolean | undefined;
-        ignores: Set<any>;
-        watchIgnores: Set<any> | undefined;
-        additionalWatchTargets: any[];
-        watchTargetsConfigReset: Set<any>;
-        serverRoutes: ServerRoutes;
-        chokidarConfig: any;
-        watchThrottleWaitTime: number | undefined;
-        fileCompilers: Map<string, FileCompiler>;
-        quietMode: boolean | undefined;
-        useTemplateCache: boolean | undefined;
-        libraryAmendments: any;
-        errorReporting: any;
-    };
+    setUseTemplateCache(enabled: boolean): void;
+    addGlobalData(name: string, data: unknown): this;
+    addTransform(name: string, callback: Callback): void;
+    addLayoutAlias(from: string, to: string): void;
+    setLayoutResolution(enabled: boolean): void;
+    configureErrorReporting(options?: { allowMissingExtensions?: boolean }): void;
+    addCollection(name: string, callback: Callback): void;
+    setConcurrency(number: number): void;
     #private;
 }

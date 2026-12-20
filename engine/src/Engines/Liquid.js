@@ -1,12 +1,23 @@
 import { Tokenizer, TokenKind, evalToken, Liquid as LiquidJs } from "liquidjs";
 import { TemplatePath } from "@11ty/eleventy-utils";
 
-import { augmentObject } from "./Util/ContextAugmenter.js";
+// Strict Liquid contexts throw when reading missing variables. Keep those
+// lookups lazy so callbacks that don't need a page can run without one.
+function bindScope(target, context) {
+	for (const key of ["page", "eleventy"]) {
+		if (context.strictVariables) {
+			target[key] = () => context.get([key]);
+		} else {
+			const value = context.get([key]);
+			if (value) target[key] = value;
+		}
+	}
+	return target;
+}
 
 export default class Liquid {
-	constructor(templateConfig) {
-		const config = templateConfig.getConfig();
-		const { includes, input } = templateConfig.directories;
+	constructor(config) {
+		const { includes, input } = config.directories;
 		this.liquidOptions = config.liquidOptions;
 		this.liquidLib = new LiquidJs({
 			root: [includes, input],
@@ -15,7 +26,7 @@ export default class Liquid {
 			jsTruthy: true,
 			...this.liquidOptions,
 		});
-		for (const amend of config.libraryAmendments.liquid || []) {
+		for (const amend of config.libraryAmendments.liquid) {
 			amend(this.liquidLib);
 		}
 		for (const [name, filter] of Object.entries(config.liquidFilters)) {
@@ -27,42 +38,9 @@ export default class Liquid {
 	}
 
 	static wrapFilter(fn) {
-		/**
-		 * @this {object}
-		 */
 		return function (...args) {
-			// TODO ArgumentHelper.wrapFilter(fn);
-
-			// Set this.eleventy and this.page
-			if (typeof this.context?.get === "function") {
-				augmentObject(this, {
-					source: this.context,
-					getter: (key, context) => context.get([key]),
-
-					lazy: this.context.strictVariables,
-				});
-			}
-
-			// We *don’t* wrap this in an EleventyFilterError because Liquid has a better error message with line/column information in the template
-			return fn.call(this, ...args);
+			return fn.apply(bindScope(this, this.context), args);
 		};
-	}
-
-	// Shortcodes
-	static normalizeScope(context) {
-		let obj = {};
-		if (context) {
-			obj.ctx = context; // Full context available on `ctx`
-
-			// Set this.eleventy and this.page
-			augmentObject(obj, {
-				source: context,
-				getter: (key, context) => context.get([key]),
-				lazy: context.strictVariables,
-			});
-		}
-
-		return obj;
 	}
 
 	static parseArguments(args) {
@@ -93,7 +71,7 @@ export default class Liquid {
 				for (const token of this.orderedArgs) {
 					args.push(yield evalToken(token, ctx));
 				}
-				return yield fn.call(Liquid.normalizeScope(ctx), ...args);
+				return yield fn.apply(bindScope({ ctx }, ctx), args);
 			},
 		};
 	}

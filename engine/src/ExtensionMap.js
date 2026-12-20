@@ -10,21 +10,20 @@ export default class ExtensionMap {
 	#markdown;
 	layouts = new Map();
 
-	constructor(templateConfig) {
-		this.templateConfig = templateConfig;
-		this.config = templateConfig.getConfig();
-		this.compilers = this.config.fileCompilers;
+	constructor(config) {
+		this.config = config;
+		this.compilers = config.fileCompilers;
 		this.extensions = [...BUILTIN_EXTENSIONS, ...this.compilers.keys()];
 	}
 
 	get liquid() {
-		return (this.#liquid ??= new Liquid(this.templateConfig));
+		return (this.#liquid ??= new Liquid(this.config));
 	}
 
 	get markdown() {
 		if (!this.#markdown) {
 			const md = markdownIt({ html: true }).disable("code");
-			for (const amend of this.config.libraryAmendments.md || []) {
+			for (const amend of this.config.libraryAmendments.md) {
 				amend(md);
 			}
 			this.#markdown = md;

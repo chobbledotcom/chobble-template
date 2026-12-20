@@ -4,7 +4,7 @@ import { HtmlTransformer } from "./Util/HtmlTransformer.js";
 import memoize from "./Util/MemoizeFunction.js";
 import { runTransforms } from "./Util/TransformsUtil.js";
 
-export default function defaultConfig(config) {
+export default function registerDefaults(config) {
 	const htmlTransformer = new HtmlTransformer();
 	config.htmlTransformer = htmlTransformer;
 	config.addTransform("@11ty/eleventy/html-transformer", function (content) {
@@ -25,9 +25,4 @@ export default function defaultConfig(config) {
 	config.addFilter("renderTransforms", function (content, page, baseHref) {
 		return runTransforms(content, page || this.page, config.transforms, config.logger, baseHref);
 	});
-
-	return {
-		pathPrefix: "/",
-		keys: { layout: "layout", engineOverride: "templateEngineOverride" },
-	};
 }

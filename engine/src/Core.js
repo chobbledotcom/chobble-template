@@ -7,11 +7,10 @@ import { ErrorHandler } from "./Errors/ErrorHandler.js";
 import ExtensionMap from "./ExtensionMap.js";
 import { Files } from "./Files.js";
 import FileSystemSearch from "./FileSystemSearch.js";
-import TemplateConfig, { CONFIG_FILE } from "./TemplateConfig.js";
+import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
 import TemplateWriter from "./TemplateWriter.js";
 import ConsoleLogger from "./Util/ConsoleLogger.js";
 import { isGlobMatch } from "./Util/GlobMatcher.js";
-import ProjectDirectories from "./Util/ProjectDirectories.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
 
 export default class Core {
@@ -44,38 +43,31 @@ export default class Core {
 
 	// The file index and compiled functions cannot survive a change of directories.
 	async #configure() {
-		const directories = new ProjectDirectories();
-		directories.setInput(this.options.input, this.options.inputDir);
-		directories.setOutput(this.options.output);
-		const config = new TemplateConfig(directories, this.#logger);
-		const quiet = process.env.DEBUG ? true : this.options.quietMode;
-		if (quiet !== undefined) config.userConfig._setQuietModeOverride(quiet);
-
 		// Site modules read these at import time.
 		process.env.ELEVENTY_VERSION = pkg.version;
 		process.env.ELEVENTY_ROOT = this.env.root;
 		process.env.ELEVENTY_SOURCE = this.env.source;
 		process.env.ELEVENTY_RUN_MODE = this.runMode;
-		await config.init();
-		this.eleventyConfig = config;
-		this.config = config.getConfig();
-		this.#logger.isVerbose = !this.config.quietMode;
+		this.config = await loadConfig(this.options, this.#logger);
+		const quiet = this.options.quietMode ?? this.config.quietMode;
+		this.#logger.isVerbose = !process.env.DEBUG && !quiet;
 		this.fileSystemSearch = new FileSystemSearch();
 	}
 
 	#createWriter(changes) {
-		const extensionMap = new ExtensionMap(this.eleventyConfig);
-		this.eleventyConfig.userConfig.extensionMap = extensionMap;
-		const templateData = new TemplateData(this.eleventyConfig, this.fileSystemSearch, this.env);
+		const { config, fileSystemSearch } = this;
+		const extensionMap = new ExtensionMap(config);
+		config.extensionMap = extensionMap;
+		const templateData = new TemplateData(config, fileSystemSearch, this.env);
 
 		// A layout, include or global data change requires a full build.
 		const incremental = this.incremental &&
-			changes.every((file) => this.eleventyConfig.directories.isTemplateFile(file));
+			changes.every((file) => config.directories.isTemplateFile(file));
 		const build = {
-			templateConfig: this.eleventyConfig,
+			config,
 			templateData,
 			extensionMap,
-			fileSystemSearch: this.fileSystemSearch,
+			fileSystemSearch,
 			dryRun: this.options.dryRun ?? false,
 			incrementalFiles: incremental ? changes : [],
 		};
@@ -90,25 +82,25 @@ export default class Core {
 	async #build(changes, reset = false) {
 		const start = performance.now();
 		if (!this.config || reset) await this.#configure();
-		else if (!changes.length) this.eleventyConfig.templateCache.clear();
+		else if (!changes.length) this.config.templateCache.clear();
 		const writer = this.#createWriter(reset ? [] : changes);
-		const { userConfig } = this.eleventyConfig;
-		const { directories } = this.config;
+		const { config } = this;
+		const { directories } = config;
 		const details = {
 			directories,
 			inputDir: directories.input,
-			dir: this.config.dir,
+			dir: config.dir,
 			runMode: this.runMode,
 			outputMode: "fs",
 			incremental: this.incremental,
 		};
 		let color = "green";
 		try {
-			await userConfig.emit("eleventy.before", details);
+			await config.emit("eleventy.before", details);
 			const { passthroughCopy, templates } = await writer.write();
 			details.results = templates;
-			details.uses = this.eleventyConfig.usesGraph;
-			await userConfig.emit("eleventy.after", details);
+			details.uses = config.usesGraph;
+			await config.emit("eleventy.after", details);
 			return [passthroughCopy, templates];
 		} catch (error) {
 			color = "red";
@@ -151,7 +143,7 @@ export default class Core {
 		const { Watch } = await import("./Watch.js");
 		await this.#watcher?.close();
 		if (this.#closing) return;
-		const watcher = new Watch(this.eleventyConfig);
+		const watcher = new Watch(this.config);
 		this.#watcher = watcher;
 		watcher.watchTargets(new Set([
 			...this.config.additionalWatchTargets,
@@ -188,7 +180,7 @@ export default class Core {
 				this.#pending = new Map();
 				try {
 					await this.#rebuild(batch);
-					await this.eleventyConfig.userConfig.emit("eleventy.afterwatch");
+					await this.config.emit("eleventy.afterwatch");
 				} catch (error) {
 					if (this.env.source === "cli" || !(error instanceof BaseError)) throw error;
 					this.#errors.once("error", error, "Eleventy watch error");
@@ -214,11 +206,11 @@ export default class Core {
 		for (const [file, event] of batch) {
 			if (event === "add") this.fileSystemSearch.add(file);
 			if (event === "unlink") this.fileSystemSearch.delete(file);
-			this.eleventyConfig.existsCache.set(file, event !== "unlink");
-			this.eleventyConfig.templateCache.delete(file);
+			this.config.existsCache.set(file, event !== "unlink");
+			this.config.templateCache.delete(file);
 		}
 		this.#logger.forceLog(`Build starting…${reset ? " (configuration reset)" : ""}`);
-		if (reset) await this.eleventyConfig.userConfig.emit("eleventy.reset");
+		if (reset) await this.config.emit("eleventy.reset");
 		const [copies, templates] = await this.#build(changes, reset);
 		if (this.#closing) return;
 		if (reset) await this.#startWatch();

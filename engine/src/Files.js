@@ -12,9 +12,8 @@ const debug = createDebug("Files");
 
 export class Files {
 	constructor(build) {
-		const { templateConfig, extensionMap, fileSystemSearch } = build;
-		this.templateConfig = templateConfig;
-		this.config = templateConfig.getConfig();
+		const { config, extensionMap, fileSystemSearch } = build;
+		this.config = config;
 		this.fileSystemSearch = fileSystemSearch;
 		this.passthrough = new TemplatePassthrough(build);
 
@@ -26,7 +25,7 @@ export class Files {
 	}
 
 	get dirs() {
-		return this.templateConfig.directories;
+		return this.config.directories;
 	}
 
 	get inputDir() {
@@ -77,7 +76,7 @@ export class Files {
 		for (let ignorePath of ignoreFiles) {
 			ignorePath = TemplatePath.normalize(ignorePath);
 
-			if (this.templateConfig.existsCache.exists(ignorePath)) {
+			if (this.config.existsCache.exists(ignorePath)) {
 				let ignoreContent = readFileSync(ignorePath, "utf8");
 				if (ignoreContent) {
 					let dir = TemplatePath.getDirFromFilePath(ignorePath);
@@ -119,7 +118,7 @@ export class Files {
 					let path = TemplateGlob.normalizePath(dir, "/", line);
 					path = TemplatePath.addLeadingDotSlash(TemplatePath.relativePath(path));
 
-					if (this.templateConfig.existsCache.isDirectory(path)) {
+					if (this.config.existsCache.isDirectory(path)) {
 						return path + "/**";
 					}
 					return path;

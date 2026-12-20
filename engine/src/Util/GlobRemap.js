@@ -1,5 +1,4 @@
 import path from "node:path";
-import ProjectDirectories from "./ProjectDirectories.js";
 import { normalizeSeparators } from "./PathNormalizer.js";
 
 // even on Windows (in cmd.exe) these paths are normalized to forward slashes
@@ -68,7 +67,7 @@ class GlobRemap {
 	static remapInput(entry, cwd) {
 		if (cwd) {
 			if (!entry.startsWith("**" + SEP) && !entry.startsWith(`.git${SEP}**`)) {
-				return normalizeSeparators(ProjectDirectories.getRelativeTo(entry, cwd));
+				return normalizeSeparators(path.relative(cwd, path.join(path.resolve("."), entry)));
 			}
 		}
 		return entry;

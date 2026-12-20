@@ -16,10 +16,7 @@ export class Watch {
 	#ignoredGlobs = [];
 
 	constructor(config) {
-		if (!config || config.constructor.name !== "TemplateConfig") {
-			throw new Error("Internal error: Missing or invalid `config` argument.");
-		}
-		this.templateConfig = config;
+		this.config = config;
 	}
 
 	getChokidarConfig() {
@@ -31,7 +28,7 @@ export class Watch {
 					pollInterval: 25,
 				},
 			},
-			this.templateConfig.userConfig.chokidarConfig,
+			this.config.chokidarConfig,
 		);
 
 		// unsupported: using your own `ignored`
@@ -67,7 +64,7 @@ export class Watch {
 	}
 
 	#isDirectory(path) {
-		return this.templateConfig.existsCache.isDirectory(path);
+		return this.config.existsCache.isDirectory(path);
 	}
 
 	async start() {
@@ -98,7 +95,7 @@ export class Watch {
 		const existing = [];
 		const missing = [];
 		for (const path of this.#targets) {
-			const group = this.templateConfig.existsCache.exists(path) ? existing : missing;
+			const group = this.config.existsCache.exists(path) ? existing : missing;
 			group.push(path);
 		}
 		this.#chokidar = chokidar.watch(existing, options);

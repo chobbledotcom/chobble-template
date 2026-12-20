@@ -1,105 +1,59 @@
 import { DeepCopy, isPlainObject } from "@11ty/eleventy-utils";
-
-import { createDebug } from "./Util/DebugLogUtil.js";
 import satisfies from "semver/functions/satisfies.js";
 import pkg from "../package.json" with { type: "json" };
 import BaseError from "./Errors/BaseError.js";
 import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
-import { augmentFunction } from "./Engines/Util/ContextAugmenter.js";
+import ExistsCache from "./Util/ExistsCache.js";
 
-const debug = createDebug("UserConfig");
+class UserConfigError extends BaseError {}
+class PluginError extends BaseError {}
 
-class UserConfigError extends BaseError {
-	// TypeScript slop
-	constructor(message, originalError) {
-		super(message, originalError);
+const defaultIgnores = ["**/node_modules/**", ".git/**"];
+
+function register(registry, name, callback, kind) {
+	if (typeof callback !== "function") {
+		throw new UserConfigError(`Invalid definition for "${name}" ${kind}.`);
 	}
+	registry[name] = callback;
 }
 
-/**
- * Eleventy’s user-land Configuration API
- * @module 11ty/eleventy/UserConfig
- */
+// A configuration reload creates a new instance, including its hooks and caches.
 export default class UserConfig {
-	/** @type {boolean} */
-	#quietModeLocked = false;
 	#hooks = new Map();
-	/** @type {number} */
-	#concurrency = 1;
+	#plugins = [];
+	existsCache = new ExistsCache();
+	templateCache = new Map();
+	usesGraph;
+	pathPrefix = "/";
+	keys = { layout: "layout", engineOverride: "templateEngineOverride" };
+	collections = {};
+	liquidOptions = {};
+	liquidFilters = {};
+	liquidShortcodes = {};
+	javascriptFunctions = {};
+	libraryAmendments = { liquid: [], md: [] };
+	transforms = {};
+	globalData = {};
+	layoutAliases = {};
+	layoutResolution = true;
+	passthroughCopies = {};
+	fileCompilers = new Map();
+	ignores = new Set(defaultIgnores);
+	watchIgnores = new Set(defaultIgnores);
+	additionalWatchTargets = new Set();
+	watchTargetsConfigReset = new Set();
+	watchThrottleWaitTime = 100;
+	chokidarConfig = {};
+	serverRoutes = {};
+	errorReporting = {};
+	useGitIgnore = true;
+	useTemplateCache = true;
+	quietMode = false;
+	concurrency = 1;
 
-	constructor() {
-		this.directories = {};
-		/** @type {undefined} */
-		this.logger;
-		/** @type {string} */
-		this.pathPrefix;
-		/** @type {object} */
-		this.errorReporting = {};
-
-		this.reset();
-	}
-
-	reset() {
-		debug("Resetting EleventyConfig to initial values.");
-
-		this.#hooks.clear();
-
-		this.collections = {};
-
-		/** @type {object} */
-		this.liquid = {
-			options: {},
-			filters: {},
-			shortcodes: {},
-		};
-
-		/** @type {object} */
-		this.javascript = {
-			functions: {},
-		};
-
-		/** @type {object} */
-		this.passthroughCopies = {};
-
-		/** @type {object} */
-		this.layoutAliases = {};
-		this.layoutResolution = true; // extension-less layout files
-
-		/** @type {object} */
-		this.transforms = {};
-
-		this.useGitIgnore = true;
-
-		let defaultIgnores = new Set();
-		defaultIgnores.add("**/node_modules/**");
-		defaultIgnores.add(".git/**"); // TODO `**/.git/**`
-		this.ignores = new Set(defaultIgnores);
-		this.watchIgnores = new Set(defaultIgnores);
-
-		this.fileCompilers = new Map();
-		this.additionalWatchTargets = [];
-		this.watchTargetsConfigReset = new Set();
-		this.serverRoutes = {};
-		/** @type {object} */
-		this.globalData = {};
-		/** @type {object} */
-		this.chokidarConfig = {};
-		this.watchThrottleWaitTime = 100; //ms
-
-		this.quietMode = false;
-
-		this.plugins = [];
-
-		this.useTemplateCache = true;
-
-		/** @type {object} */
-		this.libraryAmendments = {};
-
-		/** @type {object} */
-		this.errorReporting = {};
-
-		// Before using os.availableParallelism(); see https://github.com/11ty/eleventy/issues/3596
-		this.#concurrency = 1;
+	constructor(directories, logger) {
+		this.directories = directories;
+		this.logger = logger;
 	}
 
 	versionCheck(compatibleRange) {
@@ -116,7 +70,7 @@ export default class UserConfig {
 	async emit(name, details) {
 		const hooks = this.#hooks.get(name);
 		if (!hooks) return;
-		// Await in registration order. Hooks registered during dispatch start next build.
+		// Hooks added during dispatch start with the next event.
 		const count = hooks.length;
 		for (let i = 0; i < count; i++) {
 			const hook = hooks[i];
@@ -124,69 +78,71 @@ export default class UserConfig {
 		}
 	}
 
+	addPlugin(plugin) {
+		if (typeof plugin !== "function") throw new UserConfigError("addPlugin expects a function.");
+		this.#plugins.push(plugin);
+	}
+
+	async runPlugins() {
+		// A plugin can enqueue another plugin. Finish earlier registrations first.
+		for (const plugin of this.#plugins) {
+			try {
+				await plugin(this);
+			} catch (error) {
+				throw new PluginError(`Error processing ${plugin.name || "anonymous"} plugin`, error);
+			}
+		}
+		this.#plugins.length = 0;
+	}
+
 	getFilter(name) {
-		return this.liquid.filters[name] || this.javascript.functions[name];
+		return this.liquidFilters[name] ?? this.javascriptFunctions[name];
 	}
 
-	#add(target, name, callback, { description, functionName }) {
-		if (typeof callback !== "function") {
-			throw new Error(`Invalid definition for "${name}" ${description}.`);
-		}
-		if (target[name]) {
-			debug(`Overwriting ${description} "%o" via %o`, name, functionName);
-		}
-		target[name] = callback;
-	}
-
-	/*
-	 * Filters
-	 */
-
+	// Liquid awaits both kinds of callback. Computed data and permalinks can
+	// also call filters and shortcodes as JavaScript functions.
 	addFilter(name, callback) {
-		this.#add(this.liquid.filters, name, callback, {
-			description: "Filter",
-			functionName: "addFilter",
-		});
-		this.addJavaScriptFunction(name, callback);
+		register(this.liquidFilters, name, callback, "Filter");
+		this.javascriptFunctions[name] = callback;
 	}
 
 	addAsyncFilter(name, callback) {
 		this.addFilter(name, callback);
 	}
 
-	/*
-	 * Shortcodes
-	 */
-
 	addShortcode(name, callback) {
-		this.#add(this.liquid.shortcodes, name, callback, {
-			description: "Shortcode",
-			functionName: "addShortcode",
-		});
-		this.addJavaScriptFunction(name, callback);
+		register(this.liquidShortcodes, name, callback, "Shortcode");
+		this.javascriptFunctions[name] = callback;
 	}
 
 	addAsyncShortcode(name, callback) {
 		this.addShortcode(name, callback);
 	}
 
-	// Filters and shortcodes are also available to computed data and permalinks.
 	addJavaScriptFunction(name, callback) {
-		this.#add(this.javascript.functions, name, callback, {
-			description: "JavaScript Function",
-			functionName: "addJavaScriptFunction",
-		});
+		register(this.javascriptFunctions, name, callback, "JavaScript Function");
 	}
 
-	// Run plugins in registration order once the project's path prefix is known.
-	addPlugin(plugin) {
-		if (typeof plugin !== "function") {
-			throw new UserConfigError("addPlugin expects a function.");
+	addTransform(name, callback) {
+		register(this.transforms, name, callback, "Transform");
+	}
+
+	addCollection(name, callback) {
+		if (Object.hasOwn(this.collections, name)) {
+			throw new UserConfigError(`config.addCollection(${name}) already exists. Try a different name for your collection.`);
 		}
-		this.plugins.push(plugin);
+		register(this.collections, name, callback, "Collection");
 	}
 
-	// A string preserves input-relative paths; a mapping supplies an output path.
+	addGlobalData(name, data) {
+		if (isPlainObject(this.globalData[name]) && isPlainObject(data)) {
+			DeepCopy(this.globalData[name], data);
+		} else {
+			this.globalData[name] = data;
+		}
+		return this;
+	}
+
 	addPassthroughCopy(source, options) {
 		if (options !== undefined) {
 			throw new UserConfigError("addPassthroughCopy no longer accepts recursive-copy options.");
@@ -204,67 +160,6 @@ export default class UserConfig {
 		return this;
 	}
 
-	amendLibrary(engineName, callback) {
-		let name = engineName.toLowerCase();
-		if (!this.libraryAmendments[name]) {
-			this.libraryAmendments[name] = [];
-		}
-
-		this.libraryAmendments[name].push(callback);
-	}
-
-	setLiquidOptions(options) {
-		this.liquid.options = options;
-	}
-
-	setUseGitIgnore(enabled) {
-		this.useGitIgnore = !!enabled;
-	}
-
-	addWatchTarget(additionalWatchTargets, options = {}) {
-		// Reset the config when the target path changes
-		if (options.resetConfig) {
-			this.watchTargetsConfigReset.add(additionalWatchTargets);
-		}
-
-		this.additionalWatchTargets.push(additionalWatchTargets);
-	}
-
-	// The image plugin registers its on-demand image handler through this API.
-	setServerOptions(options) {
-		if (!isPlainObject(options.onRequest) || Object.keys(options).length !== 1) {
-			throw new UserConfigError("setServerOptions only accepts an onRequest route map.");
-		}
-		Object.assign(this.serverRoutes, options.onRequest);
-	}
-
-	setChokidarConfig(options = {}) {
-		this.chokidarConfig = options;
-	}
-
-	setWatchThrottleWaitTime(time = 0) {
-		this.watchThrottleWaitTime = time;
-	}
-
-	/* Internal method for CLI --quiet */
-	_setQuietModeOverride(quietMode) {
-		this.setQuietMode(quietMode);
-		this.#quietModeLocked = true;
-	}
-
-	setQuietMode(quietMode) {
-		if (this.#quietModeLocked) {
-			debug(
-				"Attempt to `setQuietMode(%o)` ignored, --quiet command line argument override in place.",
-				!!quietMode,
-			);
-			// override via CLI takes precedence
-			return;
-		}
-
-		this.quietMode = !!quietMode;
-	}
-
 	addExtension(extension, compiler) {
 		if (typeof extension !== "string" || !/^[a-z0-9]+$/.test(extension) || typeof compiler?.compile !== "function") {
 			throw new UserConfigError("addExtension expects a file extension and a compiler.");
@@ -275,119 +170,64 @@ export default class UserConfig {
 		this.fileCompilers.set(extension, compiler);
 	}
 
-	setUseTemplateCache(bypass) {
-		this.useTemplateCache = !!bypass;
-	}
-
-	addGlobalData(name, data) {
-		if (this.globalData[name]) {
-			if (isPlainObject(this.globalData[name]) && isPlainObject(data)) {
-				DeepCopy(this.globalData[name], data);
-			} else {
-				debug("Warning: overwriting a previous value set with addGlobalData(%o)", name);
-				this.globalData[name] = data;
-			}
-		} else {
-			this.globalData[name] = data;
-		}
-		return this;
-	}
-
-	addTransform(name, callback) {
-		this.#add(this.transforms, name, callback, {
-			description: "Transform",
-			functionName: "addTransform",
-		});
+	amendLibrary(engineName, callback) {
+		const amendments = this.libraryAmendments[engineName.toLowerCase()];
+		if (!amendments) throw new UserConfigError(`Unsupported library: ${engineName}`);
+		amendments.push(callback);
 	}
 
 	addLayoutAlias(from, to) {
 		this.layoutAliases[from] = to;
 	}
 
-	setLayoutResolution(resolution) {
-		this.layoutResolution = !!resolution;
+	addWatchTarget(target, { resetConfig } = {}) {
+		this.additionalWatchTargets.add(target);
+		if (resetConfig) this.watchTargetsConfigReset.add(target);
 	}
 
-	// compat
-	enableLayoutResolution() {
-		this.layoutResolution = true;
-	}
-
-	configureErrorReporting(options = {}) {
-		// allowMissingExtensions: true
-		Object.assign(this.errorReporting, options);
-	}
-
-	/*
-	 * Collections
-	 */
-
-	// get config defined collections
-	getCollections() {
-		return this.collections;
-	}
-
-	addCollection(name, callback) {
-		if (this.collections[name]) {
-			throw new UserConfigError(
-				`config.addCollection(${name}) already exists. Try a different name for your collection.`,
-			);
+	setServerOptions(options) {
+		if (!isPlainObject(options.onRequest) || Object.keys(options).length !== 1) {
+			throw new UserConfigError("setServerOptions only accepts an onRequest route map.");
 		}
-
-		this.collections[name] = callback;
-	}
-
-	augmentFunctionContext(fn, options) {
-		let t = typeof fn;
-		if (t !== "function") {
-			throw new UserConfigError(
-				"Invalid type passed to `augmentFunctionContext`—function was expected and received: " + t,
-			);
-		}
-
-		return augmentFunction(fn, options);
+		Object.assign(this.serverRoutes, options.onRequest);
 	}
 
 	setConcurrency(number) {
-		if (typeof number !== "number") {
-			throw new UserConfigError("Argument passed to `setConcurrency` must be a number.");
+		if (!Number.isSafeInteger(number) || number < 1) {
+			throw new UserConfigError("Argument passed to `setConcurrency` must be a positive integer.");
 		}
-
-		this.#concurrency = number;
+		this.concurrency = number;
 	}
 
-	getConcurrency() {
-		return this.#concurrency;
+	setLiquidOptions(options) {
+		this.liquidOptions = options;
 	}
 
-	getMergingConfigObject() {
-		return {
-			transforms: this.transforms,
-			globalData: this.globalData,
-			layoutAliases: this.layoutAliases,
-			layoutResolution: this.layoutResolution,
-			passthroughCopies: this.passthroughCopies,
+	setChokidarConfig(options = {}) {
+		this.chokidarConfig = options;
+	}
 
-			// Liquid
-			liquidOptions: this.liquid.options,
-			liquidFilters: this.liquid.filters,
-			liquidShortcodes: this.liquid.shortcodes,
+	setWatchThrottleWaitTime(time = 0) {
+		this.watchThrottleWaitTime = time;
+	}
 
-			javascriptFunctions: this.javascript.functions,
+	setQuietMode(enabled) {
+		this.quietMode = !!enabled;
+	}
 
-			useGitIgnore: this.useGitIgnore,
-			ignores: this.ignores,
-			watchIgnores: this.watchIgnores,
-			additionalWatchTargets: this.additionalWatchTargets,
-			watchTargetsConfigReset: this.watchTargetsConfigReset,
-			serverRoutes: this.serverRoutes,
-			chokidarConfig: this.chokidarConfig,
-			watchThrottleWaitTime: this.watchThrottleWaitTime,
-			fileCompilers: this.fileCompilers,
-			quietMode: this.quietMode,
-			useTemplateCache: this.useTemplateCache,
-			libraryAmendments: this.libraryAmendments,
-			errorReporting: this.errorReporting,
-		};
+	setUseGitIgnore(enabled) {
+		this.useGitIgnore = !!enabled;
+	}
+
+	setUseTemplateCache(enabled) {
+		this.useTemplateCache = !!enabled;
+	}
+
+	setLayoutResolution(enabled) {
+		this.layoutResolution = !!enabled;
+	}
+
+	configureErrorReporting(options) {
+		Object.assign(this.errorReporting, options);
 	}
 }

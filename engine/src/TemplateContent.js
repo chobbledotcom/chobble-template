@@ -24,7 +24,7 @@ class TemplateContent {
 		this.config = extensionMap.config;
 		this.templateRender = new TemplateRender(inputPath, extensionMap);
 		if (this.config.useTemplateCache) {
-			const { templateCache } = extensionMap.templateConfig;
+			const { templateCache } = this.config;
 			const path = TemplatePath.addLeadingDotSlash(inputPath);
 			if (!templateCache.has(path)) templateCache.set(path, {});
 			this.#file = templateCache.get(path);
