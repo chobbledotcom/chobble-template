@@ -7,7 +7,78 @@ import {
   outputLocations,
 } from "#engine/TemplatePermalink.js";
 import { useSharedSite } from "#test/test-site-factory.js";
-import { createTempFile, fs, path, withTempDir } from "#test/test-utils.js";
+import {
+  createTempFile,
+  fs,
+  path,
+  rootDir,
+  withTempDir,
+} from "#test/test-utils.js";
+
+describe("passthrough copies", () => {
+  const build = (dir, copies) => {
+    createTempFile(
+      dir,
+      ".eleventy.js",
+      `export default config => {
+         for (const source of ${JSON.stringify(copies)}) config.addPassthroughCopy(source);
+         return { dir: { input: "src" } };
+       };`,
+    );
+    execFileSync(process.execPath, [path.join(rootDir, "engine/cli.js")], {
+      cwd: dir,
+      stdio: "pipe",
+    });
+  };
+
+  test("publishes the same favicon under assets and at the site root", () => {
+    withTempDir("favicon", (dir) => {
+      fs.mkdirSync(path.join(dir, "src/assets/favicon"), { recursive: true });
+      const icon = Buffer.from([0, 255, 128, 1]);
+      createTempFile(dir, "src/assets/favicon/site.ico", icon);
+      build(dir, ["src/assets", { "src/assets/favicon/*": "/" }]);
+      for (const file of ["assets/favicon/site.ico", "site.ico"]) {
+        expect(fs.readFileSync(path.join(dir, "_site", file))).toEqual(icon);
+      }
+    });
+  });
+
+  test("leaves templates in a static directory unrendered", () => {
+    withTempDir("static-html", (dir) => {
+      fs.mkdirSync(path.join(dir, "src/files"), { recursive: true });
+      createTempFile(dir, "src/files/help.html", "{{ page.url }}");
+      build(dir, ["src/files"]);
+      const output = path.join(dir, "_site/files");
+      expect(fs.readdirSync(output)).toEqual(["help.html"]);
+      expect(fs.readFileSync(path.join(output, "help.html"), "utf8")).toBe(
+        "{{ page.url }}",
+      );
+    });
+  });
+
+  test("rejects conflicting destinations before copying either file", () => {
+    withTempDir("copy-conflict", (dir) => {
+      fs.mkdirSync(path.join(dir, "src"));
+      createTempFile(dir, "src/first.txt", "first");
+      createTempFile(dir, "src/second.txt", "second");
+      const rules = { "src/first.txt": "out.txt", "src/second.txt": "out.txt" };
+      expect(() => build(dir, [rules])).toThrow(
+        /both .*first.*second.*out\.txt/i,
+      );
+      expect(fs.existsSync(path.join(dir, "_site/out.txt"))).toBe(false);
+    });
+  });
+
+  test("rejects a sibling path sharing the output directory prefix", () => {
+    withTempDir("copy-escape", (dir) => {
+      fs.mkdirSync(path.join(dir, "src"));
+      createTempFile(dir, "src/data.txt", "private");
+      const rules = { "src/data.txt": "../_site-other/data.txt" };
+      expect(() => build(dir, [rules])).toThrow(/must stay inside/);
+      expect(fs.existsSync(path.join(dir, "_site-other/data.txt"))).toBe(false);
+    });
+  });
+});
 
 test("a re-exported config dependency reloads through a package alias", () => {
   withTempDir("config-reload", (dir) => {

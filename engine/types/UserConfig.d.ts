@@ -34,8 +34,7 @@ export default class UserConfig {
     liquid: object;
     /** @type {object} */
     javascript: object;
-    /** @type {object} */
-    passthroughCopies: object;
+    passthroughCopies: Record<string, string | true>;
     /** @type {object} */
     layoutAliases: object;
     layoutResolution: boolean | undefined;
@@ -54,7 +53,6 @@ export default class UserConfig {
     useTemplateCache: boolean | undefined;
     /** @type {object} */
     libraryAmendments: object;
-    serverPassthroughCopyBehavior: any;
     versionCheck(compatibleRange: any): void;
     on(eventName: any, callback: any): EventEmitter;
     once(eventName: any, callback: any): EventEmitter;
@@ -67,18 +65,7 @@ export default class UserConfig {
     addAsyncShortcode(name: any, callback: any): void;
     addJavaScriptFunction(name: any, callback: any): void;
     addPlugin(plugin: (config: UserConfig) => unknown): void;
-    /**
-     * Adds a path to a file or directory to the list of pass-through copies
-     * which are copied as-is to the output.
-     *
-     * @param {string|object} fileOrDir The path to the file or directory that should
-     * be copied. OR an object where the key is the input glob and the property is the output directory
-     * @param {object} copyOptions options for recursive-copy.
-     * see https://www.npmjs.com/package/recursive-copy#arguments
-     * default options are defined in TemplatePassthrough copyOptionsDefault
-     * @returns {any} a reference to the `EleventyConfig` object.
-     */
-    addPassthroughCopy(fileOrDir: string | object, copyOptions?: object): any;
+    addPassthroughCopy(source: string | Record<string, string>): this;
     amendLibrary(engineName: any, callback: any): void;
     setLiquidOptions(options: any): void;
     setUseGitIgnore(enabled: any): void;
@@ -90,7 +77,6 @@ export default class UserConfig {
     setQuietMode(quietMode: any): void;
     addExtension(extension: string, compiler: FileCompiler): void;
     setUseTemplateCache(bypass: any): void;
-    setServerPassthroughCopyBehavior(behavior: any): void;
     addGlobalData(name: any, data: any): this;
     addTransform(name: any, callback: any): void;
     addLayoutAlias(from: any, to: any): void;
@@ -107,7 +93,7 @@ export default class UserConfig {
         globalData: any;
         layoutAliases: any;
         layoutResolution: boolean | undefined;
-        passthroughCopies: any;
+        passthroughCopies: Record<string, string | true>;
         liquidOptions: any;
         liquidFilters: any;
         liquidShortcodes: any;
@@ -126,7 +112,6 @@ export default class UserConfig {
         benchmarkManager: BenchmarkManager | undefined;
         useTemplateCache: boolean | undefined;
         libraryAmendments: any;
-        serverPassthroughCopyBehavior: any;
         errorReporting: any;
     };
     #private;

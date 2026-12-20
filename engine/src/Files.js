@@ -6,18 +6,18 @@ import { createDebug } from "./Util/DebugLogUtil.js";
 import DirContains from "./Util/DirContains.js";
 import TemplateGlob from "./TemplateGlob.js";
 import { LOCAL_DATA_SUFFIX } from "./Data/TemplateData.js";
-import checkPassthroughCopyBehavior from "./Util/PassthroughCopyBehaviorCheck.js";
+import TemplatePassthrough from "./TemplatePassthrough.js";
 
 const debug = createDebug("Files");
 
 export class Files {
-	constructor({ templateConfig, extensionMap, fileSystemSearch, runMode }, passthroughManager) {
+	constructor(build) {
+		const { templateConfig, extensionMap, fileSystemSearch } = build;
 		this.templateConfig = templateConfig;
 		this.config = templateConfig.getConfig();
 		this.aggregateBench = this.config.benchmarkManager.get("Aggregate");
 		this.fileSystemSearch = fileSystemSearch;
-		this.runMode = runMode;
-		this.passthroughManager = passthroughManager;
+		this.passthrough = new TemplatePassthrough(build);
 
 		const input = this.dirs.inputFile || this.dirs.inputGlob;
 		this.templateGlobs = input ? TemplateGlob.map([input]) : extensionMap.getGlobs(this.inputDir);
@@ -51,10 +51,6 @@ export class Files {
 		return this.dirs.data;
 	}
 
-	get passthroughGlobs() {
-		return this.passthroughManager.getConfigPathGlobs();
-	}
-
 	normalizeIgnoreEntry(entry) {
 		if (!entry.startsWith("**/")) {
 			return TemplateGlob.normalizePath(".", entry);
@@ -63,13 +59,8 @@ export class Files {
 	}
 
 	getIgnoreGlobs() {
-		let uniqueIgnores = new Set();
-		for (let ignore of this.fileIgnores) {
-			uniqueIgnores.add(ignore);
-		}
-		for (let ignore of this.extraIgnores) {
-			uniqueIgnores.add(ignore);
-		}
+		// Static files are copied verbatim, even when their extension is a template format.
+		const uniqueIgnores = new Set([...this.fileIgnores, ...this.extraIgnores, ...this.passthrough.globs]);
 
 		for (let ignore of this.config.ignores) {
 			uniqueIgnores.add(this.normalizeIgnoreEntry(ignore));
@@ -174,41 +165,8 @@ export class Files {
 		return paths;
 	}
 
-	getIncrementalFileShapes(paths, incrementalFilePaths) {
-		if (!incrementalFilePaths || incrementalFilePaths.length === 0) {
-			return {};
-		}
-
-		let passthroughIncrementalPaths = this.passthroughManager.filterToPassthroughCopyFilesOnly(
-			paths,
-			incrementalFilePaths,
-		);
-		let shapes = {};
-
-		for (let incrementalFilePath of incrementalFilePaths) {
-			if (passthroughIncrementalPaths.includes(incrementalFilePath)) {
-				shapes[incrementalFilePath] = "copy";
-			} else if (paths.includes(incrementalFilePath)) {
-				shapes[incrementalFilePath] = "template";
-			}
-			// otherwise: include/layout/unknown
-		}
-
-		return shapes;
-	}
-
-	/* For `eleventy --watch` */
 	getGlobWatcherFiles() {
-		let directoryGlobs = this.getIncludesAndDataDirs();
-
-		let globs = this.templateGlobs;
-
-		if (checkPassthroughCopyBehavior(this.config, this.runMode)) {
-			return globs.concat(directoryGlobs);
-		}
-
-		// Revert to old passthroughcopy copy files behavior
-		return globs.concat(this.passthroughGlobs).concat(directoryGlobs);
+		return this.templateGlobs.concat(this.passthrough.globs, this.extraIgnores);
 	}
 
 	/* For `eleventy --watch` */

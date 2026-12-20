@@ -1,7 +1,5 @@
 import { Merge, TemplatePath } from "@11ty/eleventy-utils";
 
-import { Watch } from "./Watch.js";
-
 function stringifyOptions(options) {
 	return JSON.stringify(options, function replacer(key, value) {
 		if (typeof value === "function") {
@@ -12,15 +10,10 @@ function stringifyOptions(options) {
 	});
 }
 
-import BaseError from "./Errors/BaseError.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import PathPrefixer from "./Util/PathPrefixer.js";
-import checkPassthroughCopyBehavior from "./Util/PassthroughCopyBehaviorCheck.js";
-import { isGlobMatch } from "./Util/GlobMatcher.js";
 
 const debug = createDebug("Serve");
-
-class ServeConfigError extends BaseError {}
 
 const DEFAULT_SERVER_OPTIONS = {
 	port: 8080,
@@ -32,53 +25,9 @@ const DEFAULT_SERVER_OPTIONS = {
 
 export default class Serve {
 	#options;
-	#eleventyConfig;
 	#savedConfigOptions;
-	#aliases;
 	#initOptionsFetched = false;
-	#chokidar;
-	// these are *not* normalized
-	#watchTargets = new Set();
 	#logger;
-
-	get config() {
-		if (!this.eleventyConfig) {
-			throw new ServeConfigError("You need to set the eleventyConfig property on Serve.");
-		}
-
-		return this.eleventyConfig.getConfig();
-	}
-
-	set config(config) {
-		throw new Error("It’s not allowed to set config on Serve. Set eleventyConfig instead.");
-	}
-
-	setAliases(aliases) {
-		this.#aliases = aliases;
-
-		if (this._server && "setAliases" in this._server) {
-			this._server.setAliases(aliases);
-		}
-	}
-
-	get eleventyConfig() {
-		if (!this.#eleventyConfig) {
-			throw new ServeConfigError("You need to set the eleventyConfig property on Serve.");
-		}
-
-		return this.#eleventyConfig;
-	}
-
-	set eleventyConfig(config) {
-		this.#eleventyConfig = config;
-
-		if (checkPassthroughCopyBehavior(this.#eleventyConfig.userConfig, "serve")) {
-			this.#eleventyConfig.userConfig.events.on("buildawesome.passthrough", ({ map }) => {
-				// for-free passthrough copy
-				this.setAliases(map);
-			});
-		}
-	}
 
 	get logger() {
 		if (!this.#logger) {
@@ -159,14 +108,7 @@ export default class Serve {
 		}
 
 		const { default: serverModule } = await import("@11ty/eleventy-dev-server");
-		const copyWatch = new Watch(this.eleventyConfig);
-		copyWatch.watchTargets(this.#watchTargets);
-		await copyWatch.start();
-		this.#chokidar = copyWatch;
-		this.options.chokidar = copyWatch;
 		this._server = serverModule.getServer("eleventy-server", this.outputDir, this.options);
-
-		this.setAliases(this.#aliases);
 	}
 
 	getSetupCallback() {
@@ -235,11 +177,6 @@ export default class Serve {
 		}
 	}
 
-	// when the configuration file changes (but server options *may* not, which would otherwise trigger restart())
-	resetConfig() {
-		this.#watchTargets = new Set();
-	}
-
 	// Restart the server entirely
 	async restart() {
 		// Blow away cached options
@@ -249,22 +186,6 @@ export default class Serve {
 
 		// saved --port in `serve()`
 		await this.serve(this._commandLinePort);
-	}
-
-	// checkPassthroughCopyBehavior check is called upstream in Core.js
-	watchPassthroughCopy(globs = []) {
-		for (let glob of globs) {
-			this.#watchTargets.add(glob);
-		}
-
-		// if the watcher has already started, add the targets
-		if (this.#chokidar) {
-			this.#chokidar.watchTargets(globs);
-		}
-	}
-
-	isEmulatedPassthroughCopyMatch(filepath) {
-		return isGlobMatch(filepath, Array.from(this.#watchTargets));
 	}
 
 	hasOptionsChanged() {
@@ -286,16 +207,14 @@ export default class Serve {
 			return;
 		}
 
-		const includes = this.eleventyConfig.directories.includes;
+		const includes = this.config.directories.includes;
 		const cssOnly = files.every((file) =>
 			file.endsWith(".css") && !TemplatePath.startsWithSubPath(file, includes),
 		);
-		const stylesheets = new Set();
-		for (const { map } of copies) {
-			for (const path in map) {
-				if (path.endsWith(".css") && files.includes(TemplatePath.addLeadingDotSlash(path))) {
-					stylesheets.add("/" + TemplatePath.stripLeadingSubPath(map[path], this.outputDir));
-				}
+		const stylesheets = [];
+		for (const [output, source] of copies) {
+			if (source.endsWith(".css") && files.includes(source)) {
+				stylesheets.push("/" + TemplatePath.stripLeadingSubPath(output, this.outputDir));
 			}
 		}
 
@@ -304,7 +223,7 @@ export default class Serve {
 			files,
 			subtype: cssOnly ? "css" : undefined,
 			build: {
-				stylesheets: Array.from(stylesheets),
+				stylesheets,
 				templates: templates.map(({ url, inputPath, content }) => ({
 					url: PathPrefixer.joinUrlParts(prefix, url),
 					inputPath,

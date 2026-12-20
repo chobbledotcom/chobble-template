@@ -117,7 +117,6 @@ export default class UserConfig {
 
 		/** @type {object} */
 		this.libraryAmendments = {};
-		this.serverPassthroughCopyBehavior = "copy"; // or "passthrough"
 
 		/** @type {object} */
 		this.errorReporting = {};
@@ -220,32 +219,21 @@ export default class UserConfig {
 		this.plugins.push(plugin);
 	}
 
-	/**
-	 * Adds a path to a file or directory to the list of pass-through copies
-	 * which are copied as-is to the output.
-	 *
-	 * @param {string|object} fileOrDir The path to the file or directory that should
-	 * be copied. OR an object where the key is the input glob and the property is the output directory
-	 * @param {object} copyOptions options for recursive-copy.
-	 * see https://www.npmjs.com/package/recursive-copy#arguments
-	 * default options are defined in TemplatePassthrough copyOptionsDefault
-	 * @returns {any} a reference to the `EleventyConfig` object.
-	 */
-	addPassthroughCopy(fileOrDir, copyOptions = {}) {
-		if (copyOptions.mode) {
-			throw new Error(
-				"Invalid `mode` option for `addPassthroughCopy`. Received: '" + copyOptions.mode + "'",
-			);
+	// A string preserves input-relative paths; a mapping supplies an output path.
+	addPassthroughCopy(source, options) {
+		if (options !== undefined) {
+			throw new UserConfigError("addPassthroughCopy no longer accepts recursive-copy options.");
 		}
-
-		if (typeof fileOrDir === "string") {
-			this.passthroughCopies[fileOrDir] = { outputPath: true, copyOptions };
+		if (typeof source === "string") {
+			this.passthroughCopies[source] = true;
 		} else {
-			for (let [inputPath, outputPath] of Object.entries(fileOrDir)) {
-				this.passthroughCopies[inputPath] = { outputPath, copyOptions };
+			for (const [input, output] of Object.entries(source)) {
+				if (typeof output !== "string") {
+					throw new UserConfigError(`Expected an output path for passthrough copy '${input}'.`);
+				}
+				this.passthroughCopies[input] = output;
 			}
 		}
-
 		return this;
 	}
 
@@ -322,12 +310,6 @@ export default class UserConfig {
 
 	setUseTemplateCache(bypass) {
 		this.useTemplateCache = !!bypass;
-	}
-
-	// "passthrough" is the default, no other value is explicitly required in code
-	// but opt-out via "copy" is suggested
-	setServerPassthroughCopyBehavior(behavior) {
-		this.serverPassthroughCopyBehavior = behavior;
 	}
 
 	addGlobalData(name, data) {
@@ -437,7 +419,6 @@ export default class UserConfig {
 			benchmarkManager: this.benchmarkManager,
 			useTemplateCache: this.useTemplateCache,
 			libraryAmendments: this.libraryAmendments,
-			serverPassthroughCopyBehavior: this.serverPassthroughCopyBehavior,
 			errorReporting: this.errorReporting,
 		};
 	}

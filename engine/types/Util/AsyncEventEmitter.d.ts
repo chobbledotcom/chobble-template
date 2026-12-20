@@ -17,8 +17,6 @@ export type HandlerModeType = "parallel" | "sequential";
  * @typedef {'parallel'|'sequential'} HandlerModeType
  */
 declare class AsyncEventEmitter extends EventEmitter<any> {
-    constructor(...args: any[]);
-    reset(): void;
     /**
      * @param {string} type
      *

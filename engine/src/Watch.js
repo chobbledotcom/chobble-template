@@ -42,11 +42,6 @@ export class Watch {
 		return options;
 	}
 
-	// alias for watchTargets() (backwards compat)
-	add(targets = []) {
-		this.watchTargets(targets);
-	}
-
 	watchTargets(targets = []) {
 		const added = [];
 		for (const target of targets) {
@@ -113,16 +108,8 @@ export class Watch {
 		if (missing.length) this.#chokidar.add(missing);
 	}
 
-	getWatched() {
-		return this.#chokidar.getWatched();
-	}
-
 	on(event, callback) {
 		this.#chokidar.on(event, callback);
-	}
-
-	emit(event, ...args) {
-		this.#chokidar.emit(event, ...args);
 	}
 
 	async close() {

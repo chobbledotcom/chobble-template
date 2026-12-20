@@ -3,8 +3,6 @@ import path from "node:path";
 import { TemplatePath } from "@11ty/eleventy-utils";
 import { isDynamicPattern } from "../Util/GlobMatcher.js";
 
-import DirContains from "./DirContains.js";
-
 /* Directories internally should always use *nix forward slashes */
 export default class ProjectDirectories {
 	static defaults = {
@@ -262,14 +260,6 @@ export default class ProjectDirectories {
 		return TemplatePath.addLeadingDotSlash(
 			TemplatePath.join(".", TemplatePath.standardizeFilePath(filePath)),
 		);
-	}
-
-	isFileInProjectFolder(filePath) {
-		return DirContains(TemplatePath.getWorkingDir(), filePath);
-	}
-
-	isFileInOutputFolder(filePath) {
-		return DirContains(this.output, filePath);
 	}
 
 	static getRelativeTo(targetPath, cwd) {

@@ -25,7 +25,6 @@ class AsyncEventEmitter extends EventEmitter {
 		"buildawesome.contentmap": ["eleventy.contentMap", "buildawesome.contentmap"],
 		"buildawesome.layouts": ["eleventy.layouts", "buildawesome.layouts"],
 		"buildawesome.datafiles": ["eleventy.dataFiles", "buildawesome.datafiles"],
-		"buildawesome.passthrough": ["eleventy.passthrough", "buildawesome.passthrough"],
 		"buildawesome.config": ["eleventy.config", "buildawesome.config"],
 		"buildawesome.env": ["eleventy.env", "buildawesome.env"],
 		"buildawesome.extensionmap": ["eleventy.extensionmap", "buildawesome.extensionmap"],
@@ -38,26 +37,7 @@ class AsyncEventEmitter extends EventEmitter {
 			"eleventy.compileCacheReset",
 			"buildawesome.compilecachereset",
 		],
-
-		"buildawesome#copy": ["eleventy#copy", "buildawesome#copy"],
 	};
-
-	// TypeScript slop
-	constructor(...args) {
-		super(...args);
-	}
-
-	reset() {
-		// `eleventy#` event type listeners are removed at the start of each build (singletons)
-		for (let type of this.eventNames()) {
-			if (
-				typeof type === "string" &&
-				(type.startsWith("eleventy#") || type.startsWith("buildawesome#"))
-			) {
-				this.removeAllListeners(type);
-			}
-		}
-	}
 
 	/**
 	 * @param {string} type

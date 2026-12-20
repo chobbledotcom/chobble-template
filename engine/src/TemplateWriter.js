@@ -13,6 +13,7 @@ class TemplateError extends BaseError {}
 class TemplateWriter {
 	#incrementalFiles;
 	#templates;
+	copyCount = 0;
 	writeCount = 0;
 	skippedCount = 0;
 
@@ -54,12 +55,12 @@ class TemplateWriter {
 		};
 	}
 
-	// incrementalFileShape is `template` or `copy` (for passthrough file copy)
-	async #addToTemplateMapIncrementalBuild(incrementalFileShapes, paths) {
+	async #addToTemplateMapIncrementalBuild(paths) {
+		const changedTemplates = new Set(this.#incrementalFiles.filter((file) => paths.includes(file)));
 		const templates = paths.map((path) => this.createTemplate(path).template);
 		const isRelevant = (template) => this.#incrementalFiles.some((file) =>
 			template.isFileRelevantToThisTemplate(file, {
-				isFullTemplate: incrementalFileShapes[file] === "template",
+				isFullTemplate: changedTemplates.has(file),
 			}),
 		);
 
@@ -120,39 +121,15 @@ class TemplateWriter {
 		this.templateMap.addAllToGlobalDependencyGraph();
 	}
 
-	async #addToTemplateMap(paths) {
-		const incrementalFileShapes = this.files.getIncrementalFileShapes(paths, this.#incrementalFiles);
-
-		// Filter out passthrough copy files
-		paths = paths.filter((path) => {
-			if (!this.extensionMap.hasEngine(path)) {
-				return false;
-			}
-
-			if (incrementalFileShapes[path] === "copy") {
-				this.skippedCount++;
-				// Filters out templates if the incremental file is a passthrough copy file
-				return false;
-			}
-
-			return true;
-		});
-
-		if (this.#incrementalFiles?.length > 0) {
-			await this.#addToTemplateMapIncrementalBuild(incrementalFileShapes, paths);
-		} else {
-			await this.#addToTemplateMapFullBuild(paths);
-		}
-	}
-
 	async createTemplateMap(paths) {
 		this.templateMap = new TemplateMap(this.templateConfig);
-
-		await this.#addToTemplateMap(paths);
+		const templates = paths.filter((file) => this.extensionMap.hasEngine(file));
+		if (this.#incrementalFiles.length) {
+			await this.#addToTemplateMapIncrementalBuild(templates);
+		} else {
+			await this.#addToTemplateMapFullBuild(templates);
+		}
 		await this.templateMap.cache();
-
-		// Return is used by tests
-		return this.templateMap;
 	}
 
 	async #generateTemplate(mapEntry) {
@@ -207,14 +184,14 @@ class TemplateWriter {
 	async write() {
 		const paths = await this.files.getFiles();
 		const pages = this.generateTemplates(paths).then((pending) => Promise.all(pending));
-		const copies = this.files.passthroughManager.copyAll(paths, pages);
-		const [passthroughCopy, templates] = await Promise.all([copies, pages]);
+		const [passthroughCopy, templates] = await Promise.all([this.files.passthrough.copyAll(), pages]);
+		this.copyCount = passthroughCopy.size;
 		return { passthroughCopy, templates: templates.flat().filter(Boolean) };
 	}
 
 	getMetadata() {
 		return {
-			...this.files.passthroughManager.getMetadata(),
+			copyCount: this.copyCount,
 			skipCount: this.skippedCount,
 			writeCount: this.writeCount,
 		};

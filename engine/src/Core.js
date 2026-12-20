@@ -9,17 +9,11 @@ import ExtensionMap from "./ExtensionMap.js";
 import { Files } from "./Files.js";
 import FileSystemSearch from "./FileSystemSearch.js";
 import TemplateConfig, { CONFIG_FILE } from "./TemplateConfig.js";
-import TemplatePassthroughManager from "./TemplatePassthroughManager.js";
 import TemplateWriter from "./TemplateWriter.js";
 import ConsoleLogger from "./Util/ConsoleLogger.js";
-import { createDebug } from "./Util/DebugLogUtil.js";
-import { readableFileSize } from "./Util/FileSize.js";
 import { isGlobMatch } from "./Util/GlobMatcher.js";
-import checkPassthroughCopyBehavior from "./Util/PassthroughCopyBehaviorCheck.js";
 import ProjectDirectories from "./Util/ProjectDirectories.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
-
-const debug = createDebug("Core");
 
 export default class Core {
 	#logger = new ConsoleLogger();
@@ -76,7 +70,7 @@ export default class Core {
 			const { default: Serve } = await import("./Serve.js");
 			this.eleventyServe ??= new Serve();
 			this.eleventyServe.logger = this.#logger;
-			this.eleventyServe.eleventyConfig = config;
+			this.eleventyServe.config = this.config;
 			this.eleventyServe.setOutputDir(directories.output);
 		}
 	}
@@ -99,15 +93,10 @@ export default class Core {
 			templates: this.#templates,
 			extensionMap,
 			fileSystemSearch: this.fileSystemSearch,
-			runMode: this.runMode,
 			dryRun: this.options.dryRun ?? false,
 			incrementalFiles: incremental ? changes : [],
 		};
-		const copies = new TemplatePassthroughManager(build);
-		this.files = new Files(build, copies);
-		if (checkPassthroughCopyBehavior(this.config, this.runMode)) {
-			this.eleventyServe.watchPassthroughCopy(this.files.passthroughGlobs);
-		}
+		this.files = new Files(build);
 		return new TemplateWriter(build, this.files);
 	}
 
@@ -121,7 +110,6 @@ export default class Core {
 			await this.#configure();
 		} else {
 			this.config.benchmarkManager.reset();
-			this.config.events.reset();
 		}
 		const writer = await this.#createWriter(reset ? [] : changes);
 		const { events, directories } = this.config;
@@ -152,8 +140,7 @@ export default class Core {
 		}
 	}
 
-	#logBuild({ copyCount, copySize, skipCount, writeCount }, elapsed, color) {
-		if (copyCount) debug("Total passthrough copy aggregate size: %o", readableFileSize(copySize));
+	#logBuild({ copyCount, skipCount, writeCount }, elapsed, color) {
 		const copied = copyCount ? `Copied ${chalk.bold(copyCount)} ` : "";
 		const written = `Wrote ${chalk.bold(writeCount)} ${writeCount === 1 ? "file" : "files"}`;
 		const skipped = skipCount ? ` (skipped ${skipCount})` : "";
@@ -203,10 +190,8 @@ export default class Core {
 	#enqueue(event, path) {
 		if (this.#closing) return;
 		const file = TemplatePath.standardizeFilePath(path);
-		if (!this.eleventyServe?.isEmulatedPassthroughCopyMatch(path)) {
-			const action = { add: "added", change: "changed", unlink: "deleted" }[event];
-			this.#logger.forceLog(`File ${action}: ${TemplatePath.stripLeadingDotSlash(file)}`);
-		}
+		const action = { add: "added", change: "changed", unlink: "deleted" }[event];
+		this.#logger.forceLog(`File ${action}: ${TemplatePath.stripLeadingDotSlash(file)}`);
 		// An add followed by a change still needs inserting into the file index.
 		if (event !== "change" || !this.#pending.has(file)) this.#pending.set(file, event);
 		if (this.#building) return;
@@ -260,7 +245,6 @@ export default class Core {
 		if (reset) {
 			await this.config.events.emit("buildawesome.reset");
 			await eventBus.emit("buildawesome.compilecachereset");
-			this.eleventyServe?.resetConfig();
 		}
 		const [copies, templates] = await this.#build(changes, reset);
 		if (this.#closing) return;
