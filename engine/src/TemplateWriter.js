@@ -8,93 +8,33 @@ import { createDebug } from "./Util/DebugLogUtil.js";
 
 const debug = createDebug("TemplateWriter");
 
-class TemplateWriterMissingConfigArgError extends BaseError {}
-class PassthroughCopyError extends BaseError {}
 class TemplateError extends BaseError {}
 
 class TemplateWriter {
-	#eleventyFiles;
-	#passthroughManager;
-	#errorHandler;
-	#logger;
-	#extensionMap;
-	#incrementalFiles = [];
+	#incrementalFiles;
+	#templates;
+	writeCount = 0;
+	skippedCount = 0;
 
-	constructor(templateData, templateConfig) {
-		if (!templateConfig) {
-			throw new TemplateWriterMissingConfigArgError("Missing config argument.");
-		}
+	constructor({ templateConfig, extensionMap, dryRun, incrementalFiles, templateData, templates }, files) {
 		this.templateConfig = templateConfig;
 		this.config = templateConfig.getConfig();
+		this.extensionMap = extensionMap;
+		this.isDryRun = dryRun;
+		this.#incrementalFiles = incrementalFiles;
+		this.files = files;
 		this.templateData = templateData;
-		this.isDryRun = false;
-		this.writeCount = 0;
-		this.renderCount = 0;
-		this.skippedCount = 0;
-
-		this._templatePathCache = new Map();
-	}
-
-	/* Getter for error handler */
-	get errorHandler() {
-		if (!this.#errorHandler) {
-			throw new Error("Internal error: missing ErrorHandler instance.");
-		}
-
-		return this.#errorHandler;
-	}
-
-	get logger() {
-		if (!this.#logger) {
-			throw new Error("Internal error: missing ConsoleLogger instance.");
-		}
-
-		return this.#logger;
-	}
-
-	set logger(logger) {
-		this.#logger = logger;
-	}
-
-	/* For testing */
-	overrideConfig(config) {
-		this.config = config;
-	}
-
-	restart() {
-		this.writeCount = 0;
-		this.renderCount = 0;
-		this.skippedCount = 0;
-	}
-
-	set extensionMap(extensionMap) {
-		this.#extensionMap = extensionMap;
-	}
-
-	get extensionMap() {
-		if (!this.#extensionMap) {
-			throw new Error("Internal error: missing `extensionMap` in TemplateWriter.");
-		}
-		return this.#extensionMap;
-	}
-
-	setPassthroughManager(mgr) {
-		this.#passthroughManager = mgr;
-	}
-
-	setEleventyFiles(eleventyFiles) {
-		this.#eleventyFiles = eleventyFiles;
+		this.#templates = templates;
+		this.logger = templateConfig.userConfig.logger;
 	}
 
 	createTemplate(path) {
-		let tmpl = this._templatePathCache.get(path);
+		let tmpl = this.#templates?.get(path);
 		let wasCached = false;
 
 		if (tmpl) {
 			wasCached = true;
 			tmpl.reset();
-			// Update config for https://github.com/11ty/eleventy/issues/3468
-			// TODO reset other constructor things here like inputDir/outputDir
 			tmpl.resetCachedTemplate({
 				templateData: this.templateData,
 				extensionMap: this.extensionMap,
@@ -103,7 +43,7 @@ class TemplateWriter {
 		} else {
 			tmpl = new Template(path, this.templateData, this.extensionMap, this.templateConfig);
 			tmpl.logger = this.logger;
-			this._templatePathCache.set(path, tmpl);
+			this.#templates?.set(path, tmpl);
 		}
 
 		tmpl.setTransforms(this.config.transforms);
@@ -181,7 +121,7 @@ class TemplateWriter {
 	}
 
 	async #addToTemplateMap(paths) {
-		const incrementalFileShapes = this.#eleventyFiles.getIncrementalFileShapes(paths, this.#incrementalFiles);
+		const incrementalFileShapes = this.files.getIncrementalFileShapes(paths, this.#incrementalFiles);
 
 		// Filter out passthrough copy files
 		paths = paths.filter((path) => {
@@ -217,20 +157,8 @@ class TemplateWriter {
 
 	async #generateTemplate(mapEntry) {
 		const pages = await mapEntry.template.generateMapEntry(mapEntry, this.isDryRun);
-		for (const page of mapEntry._pages) this.renderCount += page.template.renderCount;
 		this.writeCount += pages.length;
 		return pages;
-	}
-
-	async writePassthroughCopy(templateExtensionPaths) {
-		if (!this.#passthroughManager) {
-			throw new Error("Internal error: Missing `passthroughManager` instance.");
-		}
-
-		return this.#passthroughManager.copyAll(templateExtensionPaths).catch((e) => {
-			this.errorHandler.warn(e, "Error with passthrough copy");
-			return Promise.reject(new PassthroughCopyError("Having trouble copying", e));
-		});
 	}
 
 	async generateTemplates(paths) {
@@ -277,58 +205,19 @@ class TemplateWriter {
 	}
 
 	async write() {
-		let paths = await this.#eleventyFiles.getFiles();
-
-		// This must happen before writePassthroughCopy
-		this.templateConfig.userConfig.emit("buildawesome#beforerender");
-
-		let aggregatePassthroughCopyPromise = this.writePassthroughCopy(paths);
-
-		let templatesPromise = Promise.all(await this.generateTemplates(paths)).then((results) => {
-			this.templateConfig.userConfig.emit("buildawesome#render");
-
-			return results;
-		});
-
-		return Promise.all([aggregatePassthroughCopyPromise, templatesPromise]).then(
-			async ([passthroughCopyResults, templateResults]) => {
-				return {
-					passthroughCopy: passthroughCopyResults,
-					// New in 3.0: flatten and filter out falsy templates
-					templates: templateResults.flat().filter(Boolean),
-				};
-			},
-			(e) => {
-				return Promise.reject(e);
-			},
-		);
-	}
-
-	setDryRun(isDryRun) {
-		this.isDryRun = Boolean(isDryRun);
-	}
-
-	setIncrementalFiles(files = []) {
-		this.#incrementalFiles = files;
-		this.#passthroughManager?.setIncrementalFiles(files);
-	}
-	resetIncremental() {
-		this.#incrementalFiles = [];
-		this.#passthroughManager?.resetIncremental();
+		const paths = await this.files.getFiles();
+		const pages = this.generateTemplates(paths).then((pending) => Promise.all(pending));
+		const copies = this.files.passthroughManager.copyAll(paths, pages);
+		const [passthroughCopy, templates] = await Promise.all([copies, pages]);
+		return { passthroughCopy, templates: templates.flat().filter(Boolean) };
 	}
 
 	getMetadata() {
 		return {
-			// copyCount, copySize
-			...(this.#passthroughManager?.getMetadata() || {}),
+			...this.files.passthroughManager.getMetadata(),
 			skipCount: this.skippedCount,
 			writeCount: this.writeCount,
-			renderCount: this.renderCount,
 		};
-	}
-
-	get caches() {
-		return ["_templatePathCache"];
 	}
 }
 

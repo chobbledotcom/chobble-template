@@ -1,386 +1,285 @@
 import { TemplatePath } from "@11ty/eleventy-utils";
-
-import { CoreFs } from "./CoreFs.js";
-import Serve from "./Serve.js";
-import { Watch } from "./Watch.js";
-import WatchQueue from "./WatchQueue.js";
-import { CONFIG_FILE } from "./TemplateConfig.js";
-import { WatchedModules } from "./Util/ProjectModules.js";
+import pkg from "../package.json" with { type: "json" };
+import chalk from "./Adapters/Packages/chalk.js";
+import TemplateData from "./Data/TemplateData.js";
 import BaseError from "./Errors/BaseError.js";
-
-// Utils
-import { createDebug } from "./Util/DebugLogUtil.js";
-import checkPassthroughCopyBehavior from "./Util/PassthroughCopyBehaviorCheck.js";
-import PathPrefixer from "./Util/PathPrefixer.js";
-import { isGlobMatch } from "./Util/GlobMatcher.js";
+import { ErrorHandler } from "./Errors/ErrorHandler.js";
 import eventBus from "./EventBus.js";
+import ExtensionMap from "./ExtensionMap.js";
+import { Files } from "./Files.js";
+import FileSystemSearch from "./FileSystemSearch.js";
+import TemplateConfig, { CONFIG_FILE } from "./TemplateConfig.js";
+import TemplatePassthroughManager from "./TemplatePassthroughManager.js";
+import TemplateWriter from "./TemplateWriter.js";
+import ConsoleLogger from "./Util/ConsoleLogger.js";
+import { createDebug } from "./Util/DebugLogUtil.js";
+import { readableFileSize } from "./Util/FileSize.js";
+import { isGlobMatch } from "./Util/GlobMatcher.js";
+import checkPassthroughCopyBehavior from "./Util/PassthroughCopyBehaviorCheck.js";
+import ProjectDirectories from "./Util/ProjectDirectories.js";
+import { WatchedModules } from "./Util/ProjectModules.js";
 
 const debug = createDebug("Core");
 
-export default class Core extends CoreFs {
-	/** @type {boolean} */
-	#isStopping = false;
+export default class Core {
+	#logger = new ConsoleLogger();
+	#errors = new ErrorHandler();
+	#modules;
+	#templates;
+	#watcher;
+	#pending;
+	#timer;
+	#building = false;
+	#closing;
 
-	/** @type {WatchQueue} */
-	#watchQueue;
-
-	#watchDelay;
-	#interrupted = false;
-
-	get watchQueue() {
-		if (!this.#watchQueue) {
-			this.#watchQueue = new WatchQueue();
-		}
-		return this.#watchQueue;
+	constructor(options = {}) {
+		this.options = options;
+		this.runMode = options.runMode ?? "build";
+		this.incremental = options.incremental ?? false;
+		this.#errors.logger = this.#logger;
+		this.env = {
+			source: options.source ?? "script",
+			runMode: this.runMode,
+			config: TemplatePath.absolutePath(CONFIG_FILE),
+			root: TemplatePath.getWorkingDir(),
+		};
 	}
 
-	async initializeConfig() {
-		if (this.runMode !== "build") this.modules ??= new WatchedModules();
-		await super.initializeConfig();
-
-		// Careful to make sure the previous server closes on SIGINT, issue #3873
-		if (!this.eleventyServe) {
-			/** @type {object} */
-			this.eleventyServe = new Serve();
-		}
-
-		this.eleventyServe.logger = this.logger;
-		this.eleventyServe.eleventyConfig = this.eleventyConfig;
+	static getVersion() {
+		return pkg.version;
 	}
 
-	async resetConfig() {
-		await super.resetConfig();
+	// The file index and cached templates belong to one configuration, not
+	// to an individual build. Neither can survive a change of directories.
+	async #configure() {
+		const directories = new ProjectDirectories();
+		directories.setInput(this.options.input, this.options.inputDir);
+		directories.setOutput(this.options.output);
+		const config = new TemplateConfig(directories, this.#logger);
+		const quiet = process.env.DEBUG ? true : this.options.quietMode;
+		if (quiet !== undefined) config.userConfig._setQuietModeOverride(quiet);
 
-		// TODO set this.eleventyServe with this.getChokidarConfig()
+		// Site modules read these at import time.
+		process.env.ELEVENTY_VERSION = pkg.version;
+		process.env.ELEVENTY_ROOT = this.env.root;
+		process.env.ELEVENTY_SOURCE = this.env.source;
+		process.env.ELEVENTY_RUN_MODE = this.runMode;
+		await config.init();
+		this.eleventyConfig = config;
+		this.config = config.getConfig();
+		this.#logger.isVerbose = !this.config.quietMode;
+		this.config.benchmarkManager.setLogger(this.#logger);
+		this.fileSystemSearch = new FileSystemSearch();
+		if (this.#modules) this.#templates = new Map();
+
+		if (this.runMode === "serve") {
+			const { default: Serve } = await import("./Serve.js");
+			this.eleventyServe ??= new Serve();
+			this.eleventyServe.logger = this.#logger;
+			this.eleventyServe.eleventyConfig = config;
+			this.eleventyServe.setOutputDir(directories.output);
+		}
+	}
+
+	async #createWriter(changes) {
+		const { events, directories } = this.config;
+		await events.emit("buildawesome.config", this.eleventyConfig);
+		await events.emit("buildawesome.env", this.env);
+		const extensionMap = new ExtensionMap(this.eleventyConfig);
+		await events.emit("buildawesome.extensionmap", extensionMap);
+		const templateData = new TemplateData(this.eleventyConfig, this.fileSystemSearch, this.env);
+		await events.emit("buildawesome.directories", directories);
+
+		// A layout, include or global data change requires a full build.
+		const incremental = this.incremental &&
+			changes.every((file) => this.eleventyConfig.directories.isTemplateFile(file));
+		const build = {
+			templateConfig: this.eleventyConfig,
+			templateData,
+			templates: this.#templates,
+			extensionMap,
+			fileSystemSearch: this.fileSystemSearch,
+			runMode: this.runMode,
+			dryRun: this.options.dryRun ?? false,
+			incrementalFiles: incremental ? changes : [],
+		};
+		const copies = new TemplatePassthroughManager(build);
+		this.files = new Files(build, copies);
 		if (checkPassthroughCopyBehavior(this.config, this.runMode)) {
-			this.eleventyServe.resetConfig();
+			this.eleventyServe.watchPassthroughCopy(this.files.passthroughGlobs);
+		}
+		return new TemplateWriter(build, this.files);
+	}
+
+	async write() {
+		return this.#build([]);
+	}
+
+	async #build(changes, reset = false) {
+		const start = performance.now();
+		if (!this.config || reset) {
+			await this.#configure();
+		} else {
+			this.config.benchmarkManager.reset();
+			this.config.events.reset();
+		}
+		const writer = await this.#createWriter(reset ? [] : changes);
+		const { events, directories } = this.config;
+		const details = {
+			directories,
+			inputDir: directories.input,
+			dir: this.config.dir,
+			runMode: this.runMode,
+			outputMode: "fs",
+			incremental: this.incremental,
+		};
+		let color = "green";
+		try {
+			await events.emit("buildawesome.before", details);
+			const { passthroughCopy, templates } = await writer.write();
+			details.results = templates;
+			details.uses = this.eleventyConfig.usesGraph.map;
+			await events.emit("buildawesome.after", details);
+			return [passthroughCopy, templates];
+		} catch (error) {
+			color = "red";
+			const severity = this.env.source === "cli" ? "fatal" : "error";
+			this.#errors.once(severity, error, "Problem writing Eleventy templates");
+			throw error;
+		} finally {
+			this.config.benchmarkManager.finish();
+			this.#logBuild(writer.getMetadata(), performance.now() - start, color);
 		}
 	}
 
-	/**
-	 * Starts Eleventy.
-	 */
-	async init() {
+	#logBuild({ copyCount, copySize, skipCount, writeCount }, elapsed, color) {
+		if (copyCount) debug("Total passthrough copy aggregate size: %o", readableFileSize(copySize));
+		const copied = copyCount ? `Copied ${chalk.bold(copyCount)} ` : "";
+		const written = `Wrote ${chalk.bold(writeCount)} ${writeCount === 1 ? "file" : "files"}`;
+		const skipped = skipCount ? ` (skipped ${skipCount})` : "";
+		const duration = chalk.bold((elapsed / 1000).toFixed(2));
+		const average = elapsed >= 1000 && writeCount > 1 ? `${(elapsed / writeCount).toFixed(1)}ms each, ` : "";
+		const version = chalk.gray(`(${average}v${pkg.version}, ${TemplatePath.stripLeadingDotSlash(CONFIG_FILE)})`);
+		this.#logger.logWithOptions({
+			message: `${copied}${written}${skipped} in ${duration} seconds ${version}`,
+			color,
+			force: true,
+		});
+	}
+
+	async watch() {
+		this.#modules = new WatchedModules();
+		this.#pending = new Map();
 		try {
-			await super.init();
+			await this.write();
+			await this.#startWatch();
+			this.#logger.forceLog("Waiting…");
 		} catch (error) {
-			this.modules?.close();
-			this.modules = undefined;
+			await this.close();
 			throw error;
 		}
+	}
 
-		// eleventyServe is always available, even when not in --serve mode
-		// TODO directorynorm
-		this.eleventyServe.setOutputDir(this.outputDir);
-
-		if (checkPassthroughCopyBehavior(this.config, this.runMode)) {
-			this.eleventyServe.watchPassthroughCopy(
-				this.eleventyFiles.getGlobWatcherFilesForPassthroughCopy(),
-			);
+	async #startWatch() {
+		const { Watch } = await import("./Watch.js");
+		await this.#watcher?.close();
+		if (this.#closing) return;
+		const watcher = new Watch(this.eleventyConfig);
+		this.#watcher = watcher;
+		watcher.watchTargets(new Set([
+			...this.config.additionalWatchTargets,
+			...this.files.getGlobWatcherFiles(),
+			...this.files.getIgnoreFiles(),
+			...this.files.getGlobWatcherTemplateDataFiles(),
+			...this.#modules.files(),
+		]));
+		watcher.addIgnores(this.files.getGlobWatcherIgnores());
+		await watcher.start();
+		for (const event of ["add", "change", "unlink"]) {
+			watcher.on(event, (path) => this.#enqueue(event, path));
 		}
 	}
 
-	/**
-	 * @param {string} changedFilePath - File that triggered a re-run (added or modified)
-	 */
-	#resetFileInWatchQueue(changedFilePath) {
-		// v3.1.0: `eleventy.templateModified` is no longer used internally
-		// v4.0.0-alpha.8 `eleventy.templateModified` event removed
-
-		// These listeners are *global*, not cleared even on config reset (v4.0.0-alpha.8 removed some arguments here)
-		eventBus.emit("buildawesome.resourcemodified", changedFilePath);
-
-		this.config.events.emit("buildawesome#templatemodified", changedFilePath);
+	#enqueue(event, path) {
+		if (this.#closing) return;
+		const file = TemplatePath.standardizeFilePath(path);
+		if (!this.eleventyServe?.isEmulatedPassthroughCopyMatch(path)) {
+			const action = { add: "added", change: "changed", unlink: "deleted" }[event];
+			this.#logger.forceLog(`File ${action}: ${TemplatePath.stripLeadingDotSlash(file)}`);
+		}
+		// An add followed by a change still needs inserting into the file index.
+		if (event !== "change" || !this.#pending.has(file)) this.#pending.set(file, event);
+		if (this.#building) return;
+		clearTimeout(this.#timer);
+		this.#timer = setTimeout(() => this.#drain(), this.config.watchThrottleWaitTime);
 	}
 
-	#shouldResetConfig(queue) {
-		const affected = this.modules.invalidate(queue);
-		if (affected.has(CONFIG_FILE)) return true;
+	async #drain() {
+		this.#building = true;
+		try {
+			// A build owns a snapshot. Edits received while it runs form the next batch.
+			while (this.#pending.size && !this.#closing) {
+				const batch = this.#pending;
+				this.#pending = new Map();
+				try {
+					await this.#rebuild(batch);
+					await this.config.events.emit("buildawesome.afterwatch");
+				} catch (error) {
+					if (this.env.source === "cli" || !(error instanceof BaseError)) throw error;
+					this.#errors.once("error", error, "Eleventy watch error");
+					await this.eleventyServe?.sendError({ error });
+				}
+			}
+			if (!this.#closing) this.#logger.forceLog("Waiting…");
+		} catch (error) {
+			this.#errors.once("fatal", error, "Eleventy fatal watch error");
+			await this.close();
+		} finally {
+			this.#building = false;
+		}
+	}
+
+	async #rebuild(batch) {
+		const changes = Array.from(batch.keys());
+		const affected = this.#modules.invalidate(changes);
 		const globs = Array.from(this.config.watchTargetsConfigReset, (target) =>
 			TemplatePath.convertToRecursiveGlobSync(target),
 		);
-		return globs.length > 0 && queue.some((file) => isGlobMatch(file, globs));
-	}
-
-	async #rewatch() {
-		if (this.watchQueue.isBuildRunning()) {
-			// this.logger.forceLog("Waiting for previous build to finish…");
-			return;
+		const reset = affected.has(CONFIG_FILE) || changes.some((file) => isGlobMatch(file, globs));
+		for (const [file, event] of batch) {
+			if (event === "add") this.fileSystemSearch.add(file);
+			if (event === "unlink") {
+				this.fileSystemSearch.delete(file);
+				this.#templates.delete(file);
+			}
+			this.eleventyConfig.existsCache.set(file, event !== "unlink");
+			await eventBus.emit("buildawesome.resourcemodified", file);
 		}
-
-		this.watchQueue.startBuild();
-
-		let queue = this.watchQueue.getActiveQueue();
-		let isResetConfig = this.#shouldResetConfig(queue);
-
-		for (let p of queue) {
-			this.#resetFileInWatchQueue(p, isResetConfig);
-		}
-
-		this.logger.forceLog(
-			`Build starting${queue.length > 1 ? ` (${queue.length} queued changes)` : ""}…` +
-				(isResetConfig ? " (configuration reset)" : ""),
-		);
-
-		await this.config.events.emit("buildawesome.beforewatch", queue);
-
-		// reset and reload global configuration
-		if (isResetConfig) {
-			// important: run this before config resets otherwise the handlers will disappear.
+		this.#logger.forceLog(`Build starting…${reset ? " (configuration reset)" : ""}`);
+		await this.config.events.emit("buildawesome.beforewatch", changes);
+		if (reset) {
 			await this.config.events.emit("buildawesome.reset");
-			await this.resetConfig();
+			await eventBus.emit("buildawesome.compilecachereset");
+			this.eleventyServe?.resetConfig();
 		}
-
-		await this.restart();
-		await this.init();
-
-		try {
-			let [passthroughCopyResults, templateResults] = await this.write();
-
-			if (isResetConfig) {
-				await this.startWatch();
-			} else {
-				this.watcher.watchTargets(this.modules.takeNewFiles());
-			}
-
-			// Is a CSS input file and is not in the includes folder
-			// TODO check output path file extension of this template (not input path)
-			// TODO add additional API for this, maybe a config callback?
-			let onlyCssChanges = this.watchQueue.hasAllQueueFiles((path) => {
-				return (
-					path.endsWith(".css") &&
-					// TODO how to make this work with relative includes?
-					!TemplatePath.startsWithSubPath(path, this.eleventyFiles.getIncludesDir())
-				);
-			});
-
-			// Maps passthrough copy files to output URLs for CSS live reload
-			let stylesheetUrls = new Set();
-			for (let entry of passthroughCopyResults) {
-				for (let filepath in entry.map) {
-					if (
-						filepath.endsWith(".css") &&
-						queue.includes(TemplatePath.addLeadingDotSlash(filepath))
-					) {
-						stylesheetUrls.add(
-							"/" + TemplatePath.stripLeadingSubPath(entry.map[filepath], this.outputDir),
-						);
-					}
-				}
-			}
-
-			let normalizedPathPrefix = PathPrefixer.normalizePathPrefix(this.config.pathPrefix);
-			let matchingTemplates = templateResults
-				.flat()
-				.filter((entry) => Boolean(entry))
-				.map((entry) => {
-					// only `url`, `inputPath`, and `content` are used: https://github.com/11ty/eleventy-dev-server/blob/1c658605f75224fdc76f68aebe7a412eeb4f1bc9/client/reload-client.js#L140
-					entry.url = PathPrefixer.joinUrlParts(normalizedPathPrefix, entry.url);
-					delete entry.rawInput; // Issue #3481
-					return entry;
-				});
-
-			await this.eleventyServe.reload({
-				files: queue,
-				subtype: onlyCssChanges ? "css" : undefined,
-				build: {
-					stylesheets: Array.from(stylesheetUrls),
-					templates: matchingTemplates,
-				},
-			});
-		} catch (error) {
-			if (this.source === "cli") {
-				throw error;
-			}
-			await this.eleventyServe.sendError({ error });
-		}
-
-		this.watchQueue.finishBuild();
-
-		// Re-fetch
-		let pendingQueue = this.watchQueue.getPendingQueue();
-		if (pendingQueue.length > 0) {
-			await this.#rewatch();
-		} else if (!this.#interrupted) {
-			// also logs in startWatch for initial build
-			this.logger.forceLog(`Waiting…`);
-		}
+		const [copies, templates] = await this.#build(changes, reset);
+		if (this.#closing) return;
+		if (reset) await this.#startWatch();
+		else this.#watcher.watchTargets(this.#modules.takeNewFiles());
+		await this.eleventyServe?.reload(changes, copies, templates);
 	}
 
-	/*
-	 * SIGINT
-	 */
-	interrupt() {
-		this.#interrupted = true;
-
-		// Clear the queue to prevent additional builds
-		this.watchQueue.reset();
-	}
-
-	/**
-	 * @returns {module:11ty/eleventy/src/Benchmark/BenchmarkGroup~BenchmarkGroup}
-	 */
-	get watcherBench() {
-		return this.bench.get("Watcher");
-	}
-
-	async waitThrottle() {
-		if (this.#watchDelay) {
-			clearTimeout(this.#watchDelay);
-		}
-
-		if (this.config.watchThrottleWaitTime > 0) {
-			let { promise, resolve } = Promise.withResolvers();
-
-			this.#watchDelay = setTimeout(resolve, this.config.watchThrottleWaitTime);
-
-			return promise;
-		}
-	}
-
-	// Triggers when files are modified on file system
-	async triggerWatchRunForPath(path) {
-		this.watchQueue.addToPendingQueue(path);
-
-		await this.waitThrottle();
-
-		try {
-			await this.#rewatch();
-			await this.config.events.emit("buildawesome.afterwatch");
-		} catch (e) {
-			if (this.source === "cli") {
-				// A rebuild happens after the CLI has returned. Stop watching on failure.
-				this.interrupt();
-				this.errorHandler.once("fatal", e, "Eleventy fatal watch error");
-				await this.close();
-				return;
-			}
-
-			this.watchQueue.finishBuild();
-			if (e instanceof BaseError) {
-				this.errorHandler.error(e, "Eleventy watch error");
-			} else {
-				this.errorHandler.fatal(e, "Eleventy fatal watch error");
-				await this.close();
-			}
-		}
-	}
-
-	/**
-	 * Set up watchers and benchmarks.
-	 *
-	 * @async
-	 * @method
-	 */
-	async startWatch() {
-		await this.watcher?.close();
-		const targets = new Set([
-			...this.config.additionalWatchTargets,
-			...this.eleventyFiles.getGlobWatcherFiles(),
-			...this.eleventyFiles.getIgnoreFiles(),
-			...this.eleventyFiles.getGlobWatcherTemplateDataFiles(),
-			...this.modules.files(),
-		]);
-		const ignores = this.eleventyFiles.getGlobWatcherIgnores();
-		debug("Watching for changes to: %o", targets);
-
-		this.watcher = new Watch(this.eleventyConfig);
-		this.watcher.watchTargets(targets);
-		this.watcher.addIgnores(ignores);
-
-		await this.watcher.start();
-
-		// This logs in #rewatch for rebuilds
-		if (this.buildCount <= 1) {
-			this.logger.forceLog("Waiting…");
-		}
-
-		this.watcher.on("change", async (path) => {
-			// Emulated passthrough copy logs from the server
-			if (!this.eleventyServe.isEmulatedPassthroughCopyMatch(path)) {
-				this.logger.forceLog(
-					`File changed: ${TemplatePath.stripLeadingDotSlash(TemplatePath.standardizeFilePath(path))}${this.watchQueue.isBuildRunning() ? " (queued for next build)" : ""}`,
-				);
-			}
-
-			// don’t await
-			this.triggerWatchRunForPath(path);
-		});
-
-		this.watcher.on("add", async (path) => {
-			// Emulated passthrough copy logs from the server
-			if (!this.eleventyServe.isEmulatedPassthroughCopyMatch(path)) {
-				this.logger.forceLog(
-					`File added: ${TemplatePath.stripLeadingDotSlash(TemplatePath.standardizeFilePath(path))}${this.watchQueue.isBuildRunning() ? " (queued for next build)" : ""}`,
-				);
-			}
-
-			this.fileSystemSearch.add(path);
-			// don’t await
-			this.triggerWatchRunForPath(path);
-		});
-
-		this.watcher.on("unlink", async (path) => {
-			// Emulated passthrough copy logs from the server
-			if (!this.eleventyServe.isEmulatedPassthroughCopyMatch(path)) {
-				this.logger.forceLog(
-					`File deleted: ${TemplatePath.stripLeadingDotSlash(TemplatePath.standardizeFilePath(path))}${this.watchQueue.isBuildRunning() ? " (queued for next build)" : ""}`,
-				);
-			}
-
-			this.fileSystemSearch.delete(path);
-			// don’t await
-			this.triggerWatchRunForPath(path);
-		});
-	}
-
-	/**
-	 * Start watching files
-	 *
-	 * @async
-	 * @method
-	 */
-	async watch() {
-		this.watcherBench.setMinimumThresholdMs(500);
-		this.watcherBench.reset();
-
-		await this.write();
-
-		let initWatchBench = this.watcherBench.get("Start up --watch");
-		initWatchBench.before();
-
-		await this.startWatch();
-
-		initWatchBench.after();
-
-		this.watcherBench.finish("Watch");
-	}
-
-	async close() {
-		// Prevent multiple invocations.
-		if (this.#isStopping) {
-			return this.#isStopping;
-		}
-
-		debug("Cleaning up chokidar and server instances, if they exist.");
-		this.modules?.close();
-		this.modules = undefined;
-		this.#isStopping = Promise.all([this.eleventyServe.close(), this.watcher?.close()]).then(() => {
-			this.#isStopping = false;
-		});
-
-		return this.#isStopping;
-	}
-
-	/**
-	 * Serve Eleventy on this port.
-	 *
-	 * @param {Number} port - The HTTP port to serve Eleventy from.
-	 */
-	async serve(port) {
-		// Port is optional and in this case likely via --port on the command line
-		// May defer to configuration API options `port` property
+	serve(port) {
 		return this.eleventyServe.serve(port);
+	}
+
+	close() {
+		if (!this.#closing) {
+			clearTimeout(this.#timer);
+			this.#modules?.close();
+			this.#closing = Promise.all([this.eleventyServe?.close(), this.#watcher?.close()]);
+		}
+		return this.#closing;
 	}
 }
 

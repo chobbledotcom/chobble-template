@@ -22,9 +22,6 @@ export default class TemplateConfig {
 		this.userConfig.directories = directories;
 		this.userConfig.logger = logger;
 		this.userConfig.exists = (file) => this.existsCache.exists(file);
-		this.userConfig.events.on("buildawesome#templatemodified", (file) => {
-			this.existsCache.set(file, true);
-		});
 		this.usesGraph.setTemplateConfig(this);
 	}
 

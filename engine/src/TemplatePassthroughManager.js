@@ -11,54 +11,24 @@ const debug = createDebug("TemplatePassthroughManager");
 class TemplatePassthroughManagerCopyError extends BaseError {}
 
 class TemplatePassthroughManager {
-	#isDryRun = false;
-	#afterBuild;
 	#queue = new Map();
-	#extensionMap;
+	count = 0;
+	size = 0;
+	conflictMap = {};
 
-	constructor(templateConfig) {
-		if (!templateConfig || templateConfig.constructor.name !== "TemplateConfig") {
-			throw new Error("Internal error: Missing or invalid `templateConfig` argument.");
-		}
-
+	constructor({ templateConfig, fileSystemSearch, extensionMap, runMode, dryRun, incrementalFiles }) {
 		this.templateConfig = templateConfig;
 		this.config = templateConfig.getConfig();
+		this.fileSystemSearch = fileSystemSearch;
+		this.extensionMap = extensionMap;
+		this.runMode = runMode;
+		this.dryRun = dryRun;
+		this.incrementalFiles = incrementalFiles;
 
 		// eleventy# event listeners are removed on each build
 		this.config.events.on("buildawesome#copy", ({ source, target, options }) => {
 			this.enqueueCopy(source, target, options);
 		});
-
-		this.config.events.on("buildawesome#beforerender", () => {
-			this.#afterBuild = Promise.withResolvers();
-		});
-
-		this.config.events.on("buildawesome#render", () => {
-			let { resolve } = this.#afterBuild;
-			resolve();
-		});
-
-		this.reset();
-	}
-
-	reset() {
-		this.count = 0;
-		this.size = 0;
-		this.conflictMap = {};
-		this.incrementalFiles = [];
-
-		this.#queue = new Map();
-	}
-
-	set extensionMap(extensionMap) {
-		this.#extensionMap = extensionMap;
-	}
-
-	get extensionMap() {
-		if (!this.#extensionMap) {
-			throw new Error("Internal error: missing `extensionMap` in TemplatePassthroughManager.");
-		}
-		return this.#extensionMap;
 	}
 
 	get inputDir() {
@@ -67,25 +37,6 @@ class TemplatePassthroughManager {
 
 	get outputDir() {
 		return this.templateConfig.directories.output;
-	}
-
-	setDryRun(isDryRun) {
-		this.#isDryRun = Boolean(isDryRun);
-	}
-
-	setRunMode(runMode) {
-		this.runMode = runMode;
-	}
-
-	setIncrementalFiles(paths) {
-		if (!paths || !Array.isArray(paths)) {
-			return;
-		}
-		this.incrementalFiles = paths;
-	}
-
-	resetIncremental() {
-		this.incrementalFiles = undefined;
 	}
 
 	#normalizePath(path, outputPath, copyOptions = {}) {
@@ -128,30 +79,15 @@ class TemplatePassthroughManager {
 		return matches;
 	}
 
-	getCopyCount() {
-		return this.count;
-	}
-
-	getCopySize() {
-		return this.size;
-	}
-
 	getMetadata() {
-		return {
-			copyCount: this.getCopyCount(),
-			copySize: this.getCopySize(),
-		};
-	}
-
-	setFileSystemSearch(fileSystemSearch) {
-		this.fileSystemSearch = fileSystemSearch;
+		return { copyCount: this.count, copySize: this.size };
 	}
 
 	getTemplatePassthroughForPath(path) {
 		let inst = new TemplatePassthrough(path, this.templateConfig);
 
 		inst.setFileSystemSearch(this.fileSystemSearch);
-		inst.setDryRun(this.#isDryRun);
+		inst.setDryRun(this.dryRun);
 		inst.setRunMode(this.runMode);
 
 		return inst;
@@ -330,15 +266,6 @@ class TemplatePassthroughManager {
 		return entries;
 	}
 
-	async #waitForTemplatesRendered() {
-		if (!this.#afterBuild) {
-			return Promise.resolve(); // immediately resolve
-		}
-
-		let { promise } = this.#afterBuild;
-		return promise;
-	}
-
 	enqueueCopy(source, target, copyOptions) {
 		let key = `${source}=>${target}`;
 
@@ -355,34 +282,23 @@ class TemplatePassthroughManager {
 		passthrough.setCheckSourceDirectory(true);
 		passthrough.setIsAlreadyNormalized(true);
 		passthrough.setRunMode(this.runMode);
-		passthrough.setDryRun(this.#isDryRun);
+		passthrough.setDryRun(this.dryRun);
 
 		this.#queue.set(key, this.copyPassthrough(passthrough));
 	}
 
-	async copyAll(templateExtensionPaths) {
-		debug("TemplatePassthrough copy started.");
-		let normalizedPaths = this.getAllNormalizedPaths(templateExtensionPaths);
-
-		let passthroughs = normalizedPaths.map((path) => this.getTemplatePassthroughForPath(path));
-
-		let promises = passthroughs.map((pass) => this.copyPassthrough(pass));
-
-		await this.#waitForTemplatesRendered();
-
-		for (let [key, afterBuildCopyPromises] of this.#queue) {
-			promises.push(afterBuildCopyPromises);
-		}
-
-		return Promise.all(promises).then(async (results) => {
-			let aliases = this.getAliasesFromPassthroughResults(results);
-			await this.config.events.emit("buildawesome.passthrough", {
-				map: aliases,
-			});
-
-			debug(`TemplatePassthrough copy finished. Current count: ${this.count} (size: ${this.size})`);
-			return results;
+	async copyAll(paths, rendered) {
+		const jobs = this.getAllNormalizedPaths(paths).map((path) =>
+			this.copyPassthrough(this.getTemplatePassthroughForPath(path)),
+		);
+		// Copy configured assets alongside rendering, then include any copies
+		// requested by transforms before publishing aliases to the dev server.
+		const [results] = await Promise.all([Promise.all(jobs), rendered]);
+		if (this.#queue.size) results.push(...await Promise.all(this.#queue.values()));
+		await this.config.events.emit("buildawesome.passthrough", {
+			map: this.getAliasesFromPassthroughResults(results),
 		});
+		return results;
 	}
 }
 

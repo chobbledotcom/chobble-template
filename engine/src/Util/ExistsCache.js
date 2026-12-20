@@ -24,6 +24,10 @@ class ExistsCache {
 	}
 
 	set(path, isExist) {
+		const relative = TemplatePath.stripLeadingDotSlash(path);
+		this.#exists.delete(relative);
+		this.#dirs.delete(relative);
+		this.#dirs.delete(path);
 		this.#exists.set(TemplatePath.addLeadingDotSlash(path), Boolean(isExist));
 	}
 

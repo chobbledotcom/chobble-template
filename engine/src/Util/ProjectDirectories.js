@@ -240,30 +240,12 @@ export default class ProjectDirectories {
 	}
 
 	isTemplateFile(filePath) {
-		let inputPath = this.getInputPath(filePath);
-		// TODO use DirContains
-		if (this.layouts && inputPath.startsWith(this.layouts)) {
-			return false;
+		// Watch events already include the input directory.
+		if (!filePath.startsWith(this.input)) return false;
+		for (const directory of [this.layouts, this.includes, this.data]) {
+			if (directory && directory !== this.input && filePath.startsWith(directory)) return false;
 		}
-
-		// if this.includes is "" (and thus is the same directory as this.input)
-		// we don’t actually know if this is a template file, so defer
-		if (this.includes && this.includes !== this.input) {
-			if (inputPath.startsWith(this.includes)) {
-				return false;
-			}
-		}
-
-		// TODO use DirContains
-		return inputPath.startsWith(this.input);
-	}
-
-	// for a hypothetical template file
-	getInputPath(filePathRelativeToInputDir) {
-		// TODO change ~/ to project root dir
-		return TemplatePath.addLeadingDotSlash(
-			TemplatePath.join(this.input, TemplatePath.standardizeFilePath(filePathRelativeToInputDir)),
-		);
+		return true;
 	}
 
 	// for a hypothetical Eleventy layout file

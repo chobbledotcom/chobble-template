@@ -76,8 +76,6 @@ class Template extends TemplateContent {
 		// Incremental builds can request just the content of a dependency, or skip it entirely.
 		this.renderMode = "write";
 		this.#dataCache = undefined;
-
-		this.renderCount = 0;
 	}
 
 	resetCaches(types) {
@@ -193,7 +191,6 @@ class Template extends TemplateContent {
 		// @cachedproperty
 		if (!this.#cacheRenderedPromise) {
 			this.#cacheRenderedPromise = this.render(pageEntry.rawInput, pageEntry.data);
-			this.renderCount++;
 		}
 
 		return this.#cacheRenderedPromise;

@@ -11,18 +11,20 @@ import checkPassthroughCopyBehavior from "./Util/PassthroughCopyBehaviorCheck.js
 const debug = createDebug("Files");
 
 export class Files {
-	#extensionMap;
-
-	constructor(templateConfig) {
-		if (!templateConfig) {
-			throw new Error("Internal error: Missing `templateConfig`` argument.");
-		}
-
+	constructor({ templateConfig, extensionMap, fileSystemSearch, runMode }, passthroughManager) {
 		this.templateConfig = templateConfig;
 		this.config = templateConfig.getConfig();
 		this.aggregateBench = this.config.benchmarkManager.get("Aggregate");
+		this.fileSystemSearch = fileSystemSearch;
+		this.runMode = runMode;
+		this.passthroughManager = passthroughManager;
 
-		this.eleventyIgnoreContent = false;
+		const input = this.dirs.inputFile || this.dirs.inputGlob;
+		this.templateGlobs = input ? TemplateGlob.map([input]) : extensionMap.getGlobs(this.inputDir);
+		this.fileIgnores = this.getIgnores();
+		this.extraIgnores = this.getIncludesAndDataDirs();
+		this.uniqueIgnores = this.getIgnoreGlobs();
+		this.config.events.emit("buildawesome.ignores", this.uniqueIgnores);
 	}
 
 	get dirs() {
@@ -49,89 +51,13 @@ export class Files {
 		return this.dirs.data;
 	}
 
-	// Backwards compat
-	getDataDir() {
-		return this.dataDir;
-	}
-
-	setFileSystemSearch(fileSystemSearch) {
-		this.fileSystemSearch = fileSystemSearch;
-	}
-
-	init() {
-		if (this.dirs.inputFile || this.dirs.inputGlob) {
-			this.templateGlobs = TemplateGlob.map([this.dirs.inputFile || this.dirs.inputGlob]);
-		} else {
-			// Input is a directory
-			this.templateGlobs = this.extensionMap.getGlobs(this.inputDir);
-		}
-
-		this.setupGlobs();
-	}
-
 	get passthroughGlobs() {
 		return this.passthroughManager.getConfigPathGlobs();
 	}
 
-	restart() {
-		this.setupGlobs();
-		this._glob = null;
-	}
-
-	/* For testing */
-	_setConfig(config) {
-		if (!config.ignores) {
-			config.ignores = new Set();
-			config.ignores.add("**/node_modules/**");
-		}
-
-		this.config = config;
-
-		this.init();
-	}
-
-	/* Set command root for local project paths */
-	// This is only used by tests
-	_setLocalPathRoot(dir) {
-		this.localPathRoot = dir;
-	}
-
-	set extensionMap(extensionMap) {
-		this.#extensionMap = extensionMap;
-	}
-
-	get extensionMap() {
-		// for tests
-		if (!this.#extensionMap) {
-			throw new Error("Internal error: missing `extensionMap` in EleventyFiles.");
-		}
-		return this.#extensionMap;
-	}
-
-	setRunMode(runMode) {
-		this.runMode = runMode;
-	}
-
-	setPassthroughManager(mgr) {
-		this.passthroughManager = mgr;
-	}
-
-	setupGlobs() {
-		this.fileIgnores = this.getIgnores();
-		this.extraIgnores = this.getIncludesAndDataDirs();
-		this.uniqueIgnores = this.getIgnoreGlobs();
-
-		// Conditional added for tests that don’t have a config
-		if (this.config?.events) {
-			this.config.events.emit("buildawesome.ignores", this.uniqueIgnores);
-		}
-
-		this.normalizedTemplateGlobs = this.templateGlobs;
-	}
-
 	normalizeIgnoreEntry(entry) {
 		if (!entry.startsWith("**/")) {
-			return TemplateGlob.normalizePath(this.localPathRoot || ".", entry);
+			return TemplateGlob.normalizePath(".", entry);
 		}
 		return entry;
 	}
@@ -145,7 +71,6 @@ export class Files {
 			uniqueIgnores.add(ignore);
 		}
 
-		// Placing the config ignores last here is important to the tests
 		for (let ignore of this.config.ignores) {
 			uniqueIgnores.add(this.normalizeIgnoreEntry(ignore));
 		}
@@ -215,22 +140,8 @@ export class Files {
 		return ignores;
 	}
 
-	/* Tests only */
-	_setEleventyIgnoreContent(content) {
-		this.eleventyIgnoreContent = content;
-	}
-
 	getIgnores() {
-		let files = new Set();
-
-		for (let ignore of this.getFileIgnores(this.getIgnoreFiles())) {
-			files.add(ignore);
-		}
-
-		// testing API
-		if (this.eleventyIgnoreContent !== false) {
-			files.add(this.eleventyIgnoreContent);
-		}
+		const files = new Set(this.getFileIgnores(this.getIgnoreFiles()));
 
 		// Make sure output dir isn’t in the input dir (or it will ignore all input!)
 		// input: . and output: . (skip ignore)
@@ -246,57 +157,17 @@ export class Files {
 	}
 
 	getIgnoreFiles() {
-		let ignoreFiles = new Set();
-		let rootDirectory = this.localPathRoot || ".";
-
-		if (this.config.useGitIgnore) {
-			ignoreFiles.add(TemplatePath.join(rootDirectory, ".gitignore"));
-		}
-
-		if (this.eleventyIgnoreContent === false) {
-			let absoluteInputDir = TemplatePath.absolutePath(this.inputDir);
-			ignoreFiles.add(TemplatePath.join(rootDirectory, ".eleventyignore"));
-
-			if (rootDirectory !== absoluteInputDir) {
-				ignoreFiles.add(TemplatePath.join(this.inputDir, ".eleventyignore"));
-			}
-		}
-
-		return Array.from(ignoreFiles);
-	}
-
-	/* Backwards compat */
-	getIncludesDir() {
-		return this.includesDir;
-	}
-
-	/* Backwards compat */
-	getLayoutsDir() {
-		return this.layoutsDir;
-	}
-
-	getFileGlobs() {
-		return this.normalizedTemplateGlobs;
-	}
-
-	getRawFiles() {
-		return this.templateGlobs;
-	}
-
-	_globSearch() {
-		let globs = this.getFileGlobs();
-
-		// returns a promise
-		debug("Searching for: %o", globs);
-		return this.fileSystemSearch.search("templates", globs, {
-			ignore: this.uniqueIgnores,
-		});
+		const files = new Set([".eleventyignore", TemplatePath.join(this.inputDir, ".eleventyignore")]);
+		if (this.config.useGitIgnore) files.add(".gitignore");
+		return Array.from(files);
 	}
 
 	async getFiles() {
-		let bench = this.aggregateBench.get("Searching the file system (templates)");
+		const bench = this.aggregateBench.get("Searching the file system (templates)");
 		bench.before();
-		let globResults = await this._globSearch();
+		const globResults = await this.fileSystemSearch.search("templates", this.templateGlobs, {
+			ignore: this.uniqueIgnores,
+		});
 		let paths = TemplatePath.addLeadingDotSlashArray(globResults);
 		bench.after();
 
@@ -338,11 +209,6 @@ export class Files {
 
 		// Revert to old passthroughcopy copy files behavior
 		return globs.concat(this.passthroughGlobs).concat(directoryGlobs);
-	}
-
-	/* For `eleventy --watch` */
-	getGlobWatcherFilesForPassthroughCopy() {
-		return this.passthroughGlobs;
 	}
 
 	/* For `eleventy --watch` */

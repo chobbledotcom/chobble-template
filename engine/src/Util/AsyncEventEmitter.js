@@ -39,12 +39,7 @@ class AsyncEventEmitter extends EventEmitter {
 			"buildawesome.compilecachereset",
 		],
 
-		"buildawesome#templatemodified": ["eleventy#templateModified", "buildawesome#templatemodified"],
 		"buildawesome#copy": ["eleventy#copy", "buildawesome#copy"],
-
-		// Internal but not aliased
-		// "buildawesome#beforerender",
-		// "buildawesome#render"
 	};
 
 	// TypeScript slop

@@ -1,4 +1,4 @@
-import { Merge } from "@11ty/eleventy-utils";
+import { Merge, TemplatePath } from "@11ty/eleventy-utils";
 
 import { Watch } from "./Watch.js";
 
@@ -274,7 +274,7 @@ export default class Serve {
 	}
 
 	// Live reload the server
-	async reload(reloadEvent = {}) {
+	async reload(files, copies, templates) {
 		if (!this._server) {
 			return;
 		}
@@ -283,8 +283,34 @@ export default class Serve {
 		if (this.hasOptionsChanged()) {
 			debug("Server options changed, we’re restarting the server");
 			await this.restart();
-		} else {
-			await this.server.reload(reloadEvent);
+			return;
 		}
+
+		const includes = this.eleventyConfig.directories.includes;
+		const cssOnly = files.every((file) =>
+			file.endsWith(".css") && !TemplatePath.startsWithSubPath(file, includes),
+		);
+		const stylesheets = new Set();
+		for (const { map } of copies) {
+			for (const path in map) {
+				if (path.endsWith(".css") && files.includes(TemplatePath.addLeadingDotSlash(path))) {
+					stylesheets.add("/" + TemplatePath.stripLeadingSubPath(map[path], this.outputDir));
+				}
+			}
+		}
+
+		const prefix = PathPrefixer.normalizePathPrefix(this.config.pathPrefix);
+		await this.server.reload({
+			files,
+			subtype: cssOnly ? "css" : undefined,
+			build: {
+				stylesheets: Array.from(stylesheets),
+				templates: templates.map(({ url, inputPath, content }) => ({
+					url: PathPrefixer.joinUrlParts(prefix, url),
+					inputPath,
+					content,
+				})),
+			},
+		});
 	}
 }

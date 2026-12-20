@@ -48,12 +48,9 @@ export async function run(args) {
 	const core = new Core({
 		source: "cli",
 		quietMode: values.quiet,
+		incremental: values.incremental,
 		runMode,
 	});
-	await core.init();
-	if (values.incremental) {
-		core.setIncrementalBuild(true);
-	}
 
 	if (runMode === "build") {
 		await core.write();
@@ -70,10 +67,7 @@ export async function run(args) {
 		throw error;
 	}
 
-	process.once("SIGINT", async () => {
-		core.interrupt();
-		await core.close();
-	});
+	process.once("SIGINT", () => core.close());
 	return true;
 }
 

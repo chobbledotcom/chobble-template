@@ -38,7 +38,6 @@ test("a re-exported config dependency reloads through a package alias", () => {
       import Core from "@chobble/engine";
       import { readFileSync, writeFileSync } from "node:fs";
       const core = new Core({ runMode: "watch", quietMode: true });
-      await core.init();
       try {
         await core.watch();
         const read = () => readFileSync("_site/index.html", "utf8");
