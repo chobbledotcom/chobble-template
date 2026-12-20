@@ -80,6 +80,27 @@ describe("passthrough copies", () => {
   });
 });
 
+// Use Node's real module cache, loader hooks and WebSocket outside Vitest's DOM.
+const runWatchingEngine = (dir, runMode, action) => {
+  const script = `
+    import Core from "@chobble/engine";
+    import { once } from "node:events";
+    import { readFileSync, writeFileSync } from "node:fs";
+    const core = new Core({ runMode: "${runMode}", incremental: true, quietMode: true });
+    try {
+      await core.watch();
+      ${action}
+    } finally {
+      await core.close();
+    }
+  `;
+  return execFileSync(
+    process.execPath,
+    ["--input-type=module", "--eval", script],
+    { cwd: dir, encoding: "utf8", timeout: 5000 },
+  );
+};
+
 test("a re-exported config dependency reloads through a package alias", () => {
   withTempDir("config-reload", (dir) => {
     const write = (file, text) => createTempFile(dir, file, text);
@@ -104,29 +125,47 @@ test("a re-exported config dependency reloads through a package alias", () => {
        };`,
     );
 
-    // Node's ESM hooks and module cache must be isolated from Vitest.
-    const script = `
-      import Core from "@chobble/engine";
-      import { readFileSync, writeFileSync } from "node:fs";
-      const core = new Core({ runMode: "watch", quietMode: true });
-      try {
-        await core.watch();
-        const read = () => readFileSync("_site/index.html", "utf8");
-        const initial = read();
-        const rebuilt = new Promise(resolve => process.once("rebuilt", resolve));
-        writeFileSync("title.js", 'export default "After";');
-        await rebuilt;
-        console.log(JSON.stringify([initial, read()]));
-      } finally {
-        await core.close();
-      }
-    `;
-    const result = execFileSync(
-      process.execPath,
-      ["--input-type=module", "--eval", script],
-      { cwd: dir, encoding: "utf8", timeout: 5000 },
+    const result = runWatchingEngine(
+      dir,
+      "watch",
+      `const read = () => readFileSync("_site/index.html", "utf8");
+       const initial = read();
+       const rebuilt = once(process, "rebuilt");
+       writeFileSync("title.js", 'export default "After";');
+       await rebuilt;
+       console.log(JSON.stringify([initial, read()]));`,
     );
     expect(result).toContain('["Before","After"]');
+  });
+});
+
+test("live reload targets the published stylesheet under the site prefix", () => {
+  withTempDir("serve-css", (dir) => {
+    fs.mkdirSync(path.join(dir, "src"));
+    createTempFile(dir, "src/style.css", "body { color: red; }");
+    createTempFile(
+      dir,
+      ".eleventy.js",
+      `export default config => {
+         config.addPassthroughCopy({ "src/style.css": "assets/site.css" });
+         return { dir: { input: "src" }, pathPrefix: "/project/" };
+       };`,
+    );
+
+    const result = runWatchingEngine(
+      dir,
+      "serve",
+      `const url = new URL(await core.serve(0));
+       const socket = new WebSocket("ws://" + url.host);
+       await once(socket, "message"); // connected
+       const update = once(socket, "message");
+       writeFileSync("src/style.css", "body { color: blue; }");
+       const [message] = await update;
+       const { subtype, build } = JSON.parse(message.data);
+       console.log(JSON.stringify([subtype, build.stylesheets]));
+       socket.close();`,
+    );
+    expect(result).toContain('["css",["/project/assets/site.css"]]');
   });
 });
 

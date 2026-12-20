@@ -101,8 +101,7 @@ export default class UserConfig {
 		this.fileCompilers = new Map();
 		this.additionalWatchTargets = [];
 		this.watchTargetsConfigReset = new Set();
-		/** @type {object} */
-		this.serverOptions = {};
+		this.serverRoutes = {};
 		/** @type {object} */
 		this.globalData = {};
 		/** @type {object} */
@@ -263,12 +262,12 @@ export default class UserConfig {
 		this.additionalWatchTargets.push(additionalWatchTargets);
 	}
 
-	setServerOptions(options = {}, override = false) {
-		if (override) {
-			this.serverOptions = options;
-		} else {
-			this.serverOptions = DeepCopy(this.serverOptions, options);
+	// The image plugin registers its on-demand image handler through this API.
+	setServerOptions(options) {
+		if (!isPlainObject(options.onRequest) || Object.keys(options).length !== 1) {
+			throw new UserConfigError("setServerOptions only accepts an onRequest route map.");
 		}
+		Object.assign(this.serverRoutes, options.onRequest);
 	}
 
 	setChokidarConfig(options = {}) {
@@ -410,7 +409,7 @@ export default class UserConfig {
 			watchIgnores: this.watchIgnores,
 			additionalWatchTargets: this.additionalWatchTargets,
 			watchTargetsConfigReset: this.watchTargetsConfigReset,
-			serverOptions: this.serverOptions,
+			serverRoutes: this.serverRoutes,
 			chokidarConfig: this.chokidarConfig,
 			watchThrottleWaitTime: this.watchThrottleWaitTime,
 			fileCompilers: this.fileCompilers,

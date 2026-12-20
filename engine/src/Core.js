@@ -21,6 +21,7 @@ export default class Core {
 	#modules;
 	#templates;
 	#watcher;
+	#server;
 	#pending;
 	#timer;
 	#building = false;
@@ -65,14 +66,6 @@ export default class Core {
 		this.config.benchmarkManager.setLogger(this.#logger);
 		this.fileSystemSearch = new FileSystemSearch();
 		if (this.#modules) this.#templates = new Map();
-
-		if (this.runMode === "serve") {
-			const { default: Serve } = await import("./Serve.js");
-			this.eleventyServe ??= new Serve();
-			this.eleventyServe.logger = this.#logger;
-			this.eleventyServe.config = this.config;
-			this.eleventyServe.setOutputDir(directories.output);
-		}
 	}
 
 	async #createWriter(changes) {
@@ -212,7 +205,7 @@ export default class Core {
 				} catch (error) {
 					if (this.env.source === "cli" || !(error instanceof BaseError)) throw error;
 					this.#errors.once("error", error, "Eleventy watch error");
-					await this.eleventyServe?.sendError({ error });
+					this.#server?.sendError(error);
 				}
 			}
 			if (!this.#closing) this.#logger.forceLog("Waiting…");
@@ -250,18 +243,20 @@ export default class Core {
 		if (this.#closing) return;
 		if (reset) await this.#startWatch();
 		else this.#watcher.watchTargets(this.#modules.takeNewFiles());
-		await this.eleventyServe?.reload(changes, copies, templates);
+		await this.#server?.reload(this.config, changes, copies, templates);
 	}
 
-	serve(port) {
-		return this.eleventyServe.serve(port);
+	async serve(port) {
+		const { default: Serve } = await import("./Serve.js");
+		this.#server = new Serve(this.#logger, port);
+		return this.#server.start(this.config);
 	}
 
 	close() {
 		if (!this.#closing) {
 			clearTimeout(this.#timer);
 			this.#modules?.close();
-			this.#closing = Promise.all([this.eleventyServe?.close(), this.#watcher?.close()]);
+			this.#closing = Promise.all([this.#server?.close(), this.#watcher?.close()]);
 		}
 		return this.#closing;
 	}

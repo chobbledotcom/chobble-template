@@ -1,3 +1,5 @@
+type ServerRoutes = Record<string, (request: { url: URL }) => unknown>;
+
 interface FileCompiler {
     outputFileExtension: string;
     useLayouts: boolean;
@@ -42,8 +44,7 @@ export default class UserConfig {
     transforms: object;
     useGitIgnore: boolean | undefined;
     watchIgnores: Set<any> | undefined;
-    /** @type {object} */
-    serverOptions: object;
+    serverRoutes: ServerRoutes;
     /** @type {object} */
     globalData: object;
     /** @type {object} */
@@ -70,7 +71,7 @@ export default class UserConfig {
     setLiquidOptions(options: any): void;
     setUseGitIgnore(enabled: any): void;
     addWatchTarget(additionalWatchTargets: any, options?: {}): void;
-    setServerOptions(options?: {}, override?: boolean): void;
+    setServerOptions(options: { onRequest: ServerRoutes }): void;
     setChokidarConfig(options?: {}): void;
     setWatchThrottleWaitTime(time?: number): void;
     _setQuietModeOverride(quietMode: any): void;
@@ -103,7 +104,7 @@ export default class UserConfig {
         watchIgnores: Set<any> | undefined;
         additionalWatchTargets: any[];
         watchTargetsConfigReset: Set<any>;
-        serverOptions: any;
+        serverRoutes: ServerRoutes;
         chokidarConfig: any;
         watchThrottleWaitTime: number | undefined;
         fileCompilers: Map<string, FileCompiler>;
