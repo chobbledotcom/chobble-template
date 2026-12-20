@@ -143,14 +143,14 @@ describe("batch operations", () => {
 });
 
 describe("startServer", () => {
-  // The real Eleventy Dev Server keeps handles open that stall vitest's
+  // The real dev server keeps handles open that stall vitest's
   // worker teardown, so the module is mocked here; serving real files is
   // exercised by the lighthouse/screenshot CLI paths.
   const mockDevServer = async (fetchImpl) => {
     const serve = vi.fn();
     const close = vi.fn(() => Promise.resolve());
     const getServer = vi.fn(() => ({ serve, close }));
-    vi.doMock("@11ty/eleventy-dev-server", () => ({
+    vi.doMock("@chobble/engine/dev-server", () => ({
       default: { getServer },
     }));
     vi.stubGlobal("fetch", vi.fn(fetchImpl));
@@ -161,7 +161,7 @@ describe("startServer", () => {
 
   const unmockDevServer = () => {
     vi.unstubAllGlobals();
-    vi.doUnmock("@11ty/eleventy-dev-server");
+    vi.doUnmock("@chobble/engine/dev-server");
     vi.resetModules();
   };
 

@@ -1,7 +1,6 @@
 /**
  * Shorthand ambient declarations for vendor packages that ship no types.
- * Imports from these modules type as `any`; give a package a real body
- * (like eleventy-dev-server.d.ts does) when a typed surface earns its keep.
+ * Imports from these modules type as `any` until given a typed declaration.
  */
 
 declare module "@11ty/eleventy-img";

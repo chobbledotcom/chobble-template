@@ -85,6 +85,7 @@ disagree with reality, regenerate rather than trusting either.
 | `.github/workflows/` | CI and the deployment workflows |
 | `.pages.yml` | Generated PagesCMS editing config |
 | `engine/` | Chobble's Node-only fork of Eleventy; [upstream revision](engine/package.json) and [MIT notice](engine/LICENSE) |
+| `engine/dev-server/` | Local fork of Eleventy Dev Server; [upstream revision](engine/dev-server/package.json) and [MIT notice](engine/dev-server/LICENSE) |
 | `.eleventy.js` | Site configuration: plugin and subsystem registration |
 | `CLAUDE.md` | Handwritten engineering policy for agents and maintainers |
 
@@ -143,8 +144,9 @@ Eleventy projects. In order:
    including `hreflang` targets, against the routes that were actually
    written.
 
-`npm run serve` starts the local engine with the Eleventy dev server and
-incremental rebuilds. Pagefind runs after the initial build succeeds.
+`npm run serve` starts the local engine with `@chobble/dev-server` and
+incremental rebuilds. Screenshots and Lighthouse use the same server with
+live reload disabled. Pagefind runs after the initial build succeeds.
 Build failures propagate directly from the engine, without parsing CLI logs.
 
 ## The Content Model

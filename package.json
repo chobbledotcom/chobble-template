@@ -55,7 +55,6 @@
 		"check:a11y": "node scripts/check-accessibility.js _site"
 	},
 	"devDependencies": {
-		"@11ty/eleventy-dev-server": "3.0.0-alpha.11",
 		"@biomejs/biome": "2.4.11",
 		"@types/node": "^22.10.0",
 		"@vitest/coverage-istanbul": "^3.2.7",

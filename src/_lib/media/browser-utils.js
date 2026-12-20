@@ -146,7 +146,7 @@ export const createBatchRunner =
 
 /**
  * Serve a built site directory for browser automation (screenshots,
- * lighthouse). Uses Eleventy Dev Server - the same server behind
+ * lighthouse). Uses the local dev server behind
  * `npm run serve` - with live reload off so pages are served exactly
  * as built, with no injected scripts.
  * @param {string} siteDir
@@ -154,18 +154,12 @@ export const createBatchRunner =
  * @returns {Promise<DevServerHandle>}
  */
 export const startServer = async (siteDir, port = 8080) => {
-  const { default: EleventyDevServer } = await import(
-    "@11ty/eleventy-dev-server"
-  );
-  const server = EleventyDevServer.getServer(
-    "chobble-template-tools",
-    siteDir,
-    {
-      liveReload: false,
-      portReassignmentRetryCount: 0,
-      logger: { info: log, log, error: logError },
-    },
-  );
+  const { default: DevServer } = await import("@chobble/engine/dev-server");
+  const server = DevServer.getServer("chobble-template-tools", siteDir, {
+    liveReload: false,
+    portReassignmentRetryCount: 0,
+    logger: { info: log, log, error: logError },
+  });
   server.serve(port);
 
   const baseUrl = `http://localhost:${port}`;

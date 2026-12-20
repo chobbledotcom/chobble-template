@@ -1,4 +1,4 @@
-import DevServer from "@11ty/eleventy-dev-server";
+import DevServer from "@chobble/dev-server";
 import { TemplatePath } from "@11ty/eleventy-utils";
 import PathPrefixer from "./Util/PathPrefixer.js";
 

@@ -1,4 +1,4 @@
-type ServerRoutes = Record<string, (request: { url: URL }) => unknown>;
+import type { ServerRoutes } from "@chobble/dev-server";
 
 interface FileCompiler {
     outputFileExtension: string;
