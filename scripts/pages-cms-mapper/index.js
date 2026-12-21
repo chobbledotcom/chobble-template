@@ -13,6 +13,7 @@ import YAML from "yaml";
  * @property {string} [component]
  */
 
+/** @typedef {YmlField & { type: "object", fields: YmlField[] }} ObjectField */
 /** @typedef {{ code: number, messageText: string, start: number, length: number }} Diagnostic */
 /** @typedef {{ interfaces: string[], generatedNames: Set<string>, diagnostics: Diagnostic[] }} TypeOutput */
 
@@ -74,10 +75,10 @@ const generateInterfaceName = (fieldName) => {
 };
 
 /**
- * Check if a field is a nested object type
  * @param {YmlField} field
+ * @returns {field is ObjectField}
  */
-const isNestedObjectType = (field) => field.type === "object" && field.fields;
+const isNestedObjectType = (field) => field.type === "object" && !!field.fields;
 
 /**
  * Generate interface name for a nested type
@@ -91,13 +92,13 @@ const generateNestedInterfaceName = (parentName, fieldName) => {
 };
 
 /**
- * Get the TypeScript type for a subfield, processing nested objects if needed
+ * Get the type of one value, registering nested objects if needed.
  * @param {YmlField} subField
  * @param {string} parentInterfaceName
  * @param {TypeOutput} output
  * @returns {string}
  */
-const getSubfieldType = (subField, parentInterfaceName, output) => {
+const getElementType = (subField, parentInterfaceName, output) => {
   if (!isNestedObjectType(subField)) {
     return mapFieldType(subField, output);
   }
@@ -109,56 +110,28 @@ const getSubfieldType = (subField, parentInterfaceName, output) => {
   if (!output.generatedNames.has(nestedName)) {
     registerType(subField, nestedName, output);
   }
-  return subField.list ? `${nestedName}[]` : nestedName;
-};
-
-/**
- * Extract the properties for a single object-type field
- * @param {YmlField} field
- * @param {string} interfaceName
- * @param {TypeOutput} output
- */
-const extractObjectFields = (field, interfaceName, output) => {
-  if (!field.fields) {
-    throw new Error(`Object field "${field.name}" has no fields to type`);
-  }
-  return field.fields.map((subField) => ({
-    name: subField.name,
-    type: getSubfieldType(subField, interfaceName, output),
-    required: subField.required === true,
-    label: subField.label,
-  }));
-};
-
-/**
- * Generate the TypeScript source for one interface
- * @param {string} interfaceName
- * @param {Array<{ name: string, type: string, required: boolean, label?: string }>} properties
- */
-const generateObjectTypeCode = (interfaceName, properties) => {
-  const lines = [`export interface ${interfaceName} {`];
-
-  for (const prop of properties) {
-    if (prop.label) lines.push(`  /** ${prop.label} */`);
-    lines.push(`  ${prop.name}${prop.required ? "" : "?"}: ${prop.type};`);
-  }
-
-  lines.push("}");
-  return lines.join("\n");
+  return nestedName;
 };
 
 /**
  * Generate an interface for an object field and record it in the output.
  * The name is claimed before descending into subfields so re-entrant
  * nesting can never recurse forever.
- * @param {YmlField} field
+ * @param {ObjectField} field
  * @param {string} interfaceName
  * @param {TypeOutput} output
  */
 const registerType = (field, interfaceName, output) => {
   output.generatedNames.add(interfaceName);
-  const properties = extractObjectFields(field, interfaceName, output);
-  output.interfaces.push(generateObjectTypeCode(interfaceName, properties));
+  const lines = [`export interface ${interfaceName} {`];
+  for (const prop of field.fields) {
+    const type = getElementType(prop, interfaceName, output);
+    const optional = prop.required === true ? "" : "?";
+    if (prop.label) lines.push(`  /** ${prop.label} */`);
+    lines.push(`  ${prop.name}${optional}: ${type}${prop.list ? "[]" : ""};`);
+  }
+  lines.push("}");
+  output.interfaces.push(lines.join("\n"));
 };
 
 /**

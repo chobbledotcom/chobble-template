@@ -41,12 +41,15 @@ test("CMS component fields enforce required properties and nested lists", () => 
         list: true
         fields:
           - { name: amount, type: number, required: true }
+          - { name: regions, type: string, list: true }
 content:
   - fields:
       - { name: offers, component: offer }`,
     `import type { PagesCMSOffer } from '#schema';
     const simple: PagesCMSOffer = { title: 'Basic' };
-    const priced: PagesCMSOffer = { title: 'Pro', prices: [{ amount: 10 }] };
+    const priced: PagesCMSOffer = { title: 'Pro', prices: [{ amount: 10, regions: ['GB'] }] };
+    // @ts-expect-error scalar lists reject a single string
+    const invalidRegion: PagesCMSOffer = { title: 'Pro', prices: [{ amount: 10, regions: 'GB' }] };
     // @ts-expect-error title is required
     const missing: PagesCMSOffer = {};
     // @ts-expect-error list entries require numeric amounts
