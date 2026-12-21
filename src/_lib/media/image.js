@@ -197,7 +197,7 @@ const configureImages = async (eleventyConfig) => {
   const { setupLogger } = await getEleventyImg();
   setupLogger(eleventyConfig, {});
 
-  eleventyConfig.addAsyncShortcode("image", imageShortcode);
+  eleventyConfig.addShortcode("image", imageShortcode);
   eleventyConfig.addFilter("normalizeImageUrl", normalizeImageUrl);
   eleventyConfig.addCollection("images", () =>
     imageFiles.map((i) => i.split("/")[2]).reverse(),

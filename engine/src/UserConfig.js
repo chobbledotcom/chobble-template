@@ -58,16 +58,8 @@ export default class UserConfig {
 		register(this.liquidFilters, name, callback, "Filter");
 	}
 
-	addAsyncFilter(name, callback) {
-		this.addFilter(name, callback);
-	}
-
 	addShortcode(name, callback) {
 		register(this.liquidShortcodes, name, callback, "Shortcode");
-	}
-
-	addAsyncShortcode(name, callback) {
-		this.addShortcode(name, callback);
 	}
 
 	addTransform(name, callback) {

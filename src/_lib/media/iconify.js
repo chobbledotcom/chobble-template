@@ -169,10 +169,7 @@ const socialIcon = async (platform, baseDir) => {
  * @param {import("#lib/types").UserConfig} eleventyConfig - Eleventy configuration object
  */
 export const configureIconify = (eleventyConfig) =>
-  registerFilters(
-    eleventyConfig,
-    "addAsyncFilter",
-  )({
+  registerFilters(eleventyConfig)({
     icon: getIcon,
     renderIcon,
     socialIcon,

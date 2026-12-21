@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { configureIconify } from "#media/iconify.js";
 import {
-  createMockEleventyConfig,
   fs,
   path,
   withConfiguredMock,
@@ -13,19 +12,10 @@ const SAMPLE_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg"><circle r="10"/></svg>';
 const ICONS_SUBDIR = "src/assets/icons/iconify";
 
-// Extract async filters once
 const { icon, renderIcon, socialIcon } =
-  withConfiguredMock(configureIconify)().asyncFilters;
+  withConfiguredMock(configureIconify)().filters;
 
 describe("iconify", () => {
-  describe("configureIconify", () => {
-    test("Registers icon as an async filter", () => {
-      const mockConfig = createMockEleventyConfig();
-      configureIconify(mockConfig);
-      expect(typeof mockConfig.asyncFilters.icon).toBe("function");
-    });
-  });
-
   describe("icon filter validation", () => {
     test("Throws for non-string input", async () => {
       await expect(icon(123)).rejects.toThrow(/Invalid icon identifier/);
@@ -156,10 +146,6 @@ describe("iconify", () => {
   });
 
   describe("renderIcon filter", () => {
-    test("Registers renderIcon as an async filter", () => {
-      expect(typeof renderIcon).toBe("function");
-    });
-
     test("Returns empty string for falsy values", async () => {
       expect(await renderIcon(null)).toBe("");
       expect(await renderIcon(undefined)).toBe("");
@@ -197,10 +183,6 @@ describe("iconify", () => {
   });
 
   describe("socialIcon filter", () => {
-    test("Registers socialIcon as an async filter", () => {
-      expect(typeof socialIcon).toBe("function");
-    });
-
     test("Throws for platform not in social-icons.json", async () => {
       await expect(socialIcon("NonExistentPlatform")).rejects.toThrow(
         /No social icon defined for "NonExistentPlatform"/,

@@ -38,7 +38,7 @@ const validatePageBodyContent = (content, layout, inputPath) => {
 export const splitBlocksForLayout = (blocks, tags, layouts) =>
   splitBlocksForColumns(blocks, getLayoutForTags(tags, layouts));
 
-/** @param {{ addFilter: Function }} eleventyConfig */
+/** @param {import("#lib/types").UserConfig} eleventyConfig */
 export const configureBlocks = (eleventyConfig) =>
   registerFilters(eleventyConfig)({
     blockContainerWidth: getBlockContainerWidth,

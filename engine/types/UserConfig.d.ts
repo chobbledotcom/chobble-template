@@ -23,9 +23,7 @@ export default class UserConfig {
     readonly watchIgnores: Set<string>;
     on(name: BuildEvent, callback: (details: any) => unknown): void;
     addFilter(name: string, callback: Callback): void;
-    addAsyncFilter(name: string, callback: Callback): void;
     addShortcode(name: string, callback: Callback): void;
-    addAsyncShortcode(name: string, callback: Callback): void;
     addPassthroughCopy(source: string | Record<string, string>): this;
     amendLibrary(engineName: "liquid" | "md", callback: Callback): void;
     setLiquidOptions(options: object): void;

@@ -2,7 +2,7 @@
  * Detects Eleventy filters and shortcodes that no template uses.
  *
  * The inverse gate to unregistered-collections: a filter registered in
- * src/_lib (via addFilter/addAsyncFilter/addShortcode/addAsyncShortcode
+ * src/_lib (via addFilter/addShortcode
  * or the central FILTERS registry) with no `| name` / `{% name %}`
  * reference in any template is dead code — it ships, gets tested, and
  * rots without ever rendering a page. Delete the registration (and the
@@ -28,8 +28,7 @@ import {
 } from "#test/test-utils.js";
 import { unique } from "#utils/fp/array.js";
 
-const REGISTRATION_PATTERN =
-  /\.add(?:Async)?(?:Filter|Shortcode)\(\s*\n?\s*"([^"]+)"/g;
+const REGISTRATION_PATTERN = /\.add(?:Filter|Shortcode)\(\s*"([^"]+)"/g;
 
 /** Every configure* module, so the helper-registered maps are seen too. */
 const CONFIGURE_MODULES = [
@@ -46,12 +45,7 @@ const CONFIGURE_MODULES = [
   configureVideo,
 ];
 
-const REGISTRATION_MAPS = [
-  "filters",
-  "asyncFilters",
-  "shortcodes",
-  "asyncShortcodes",
-];
+const REGISTRATION_MAPS = ["filters", "shortcodes"];
 
 const registeredNames = async () => {
   const mockConfig = createMockEleventyConfig();

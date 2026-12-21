@@ -22,6 +22,6 @@ export const configureVideo = (eleventyConfig) => {
     videoEmbedUrl,
     isYouTubeId,
     isBunnyVideo,
+    videoThumbnail,
   });
-  registerFilters(eleventyConfig, "addAsyncFilter")({ videoThumbnail });
 };

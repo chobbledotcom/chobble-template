@@ -47,15 +47,6 @@ describe("image", () => {
   // configureImages tests
   // ============================================
   describe("configureImages", () => {
-    test("Registers async image shortcode with Eleventy config", async () => {
-      const mockConfig = createMockEleventyConfig();
-
-      await configureImages(mockConfig);
-
-      expect("image" in mockConfig.asyncShortcodes).toBe(true);
-      expect(typeof mockConfig.asyncShortcodes.image).toBe("function");
-    });
-
     test("Registers images collection with Eleventy config", async () => {
       const mockConfig = createMockEleventyConfig();
 

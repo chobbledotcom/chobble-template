@@ -224,9 +224,7 @@ const renderSnippetShortcode = async (
 ) =>
   await renderSnippet(name, defaultString, process.cwd(), mdRenderer, language);
 
-/**
- * @param {{ addFilter: Function, addAsyncFilter: Function, addShortcode: Function, addAsyncShortcode: Function }} eleventyConfig
- */
+/** @param {import("#lib/types").UserConfig} eleventyConfig */
 const configureFileUtils = (eleventyConfig) => {
   const mdRenderer = createMarkdownRenderer();
 
@@ -235,15 +233,10 @@ const configureFileUtils = (eleventyConfig) => {
     snippet_blocks: snippetBlocksFilter,
     markdown: /** @param {string | null | undefined} str */ (str) =>
       str ? mdRenderer.render(str) : "",
-  });
-  registerFilters(
-    eleventyConfig,
-    "addAsyncFilter",
-  )({
     render_block_liquid: renderBlockLiquidFilter,
   });
 
-  eleventyConfig.addAsyncShortcode(
+  eleventyConfig.addShortcode(
     "render_snippet",
     /**
      * @param {string} name

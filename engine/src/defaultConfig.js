@@ -11,7 +11,7 @@ export default function registerDefaults(config) {
 		urlFilter(url, typeof override === "string" && override ? override : config.pathPrefix),
 	);
 	// Render embedded posts with their own page, language and collections.
-	config.addAsyncFilter("renderFile", (file, data) =>
+	config.addFilter("renderFile", (file, data) =>
 		config.extensionMap.liquid.liquidLib.renderFile(file, data),
 	);
 	// Authored Markdown is content, not another Liquid template.

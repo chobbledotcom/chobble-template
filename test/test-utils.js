@@ -223,9 +223,7 @@ const createArrayMethod = (propName) =>
 const createMockEleventyConfig = () => ({
   addCollection: createMapMethod("collections"),
   addFilter: createMapMethod("filters"),
-  addAsyncFilter: createMapMethod("asyncFilters"),
   addShortcode: createMapMethod("shortcodes"),
-  addAsyncShortcode: createMapMethod("asyncShortcodes"),
   addExtension: createMapMethod("extensions"),
   addTransform: createMapMethod("transforms"),
   addGlobalData: createMapMethod("globalData"),
@@ -279,17 +277,15 @@ const collectionApi = (items) => ({
 // Curried Config Mock Factories
 // ============================================
 
-/** Configure mock and return { mockConfig, filters, asyncFilters, collections, ... } */
+/** Run a configurator and expose its registered callbacks. */
 const withConfiguredMock = (configureFn) => () => {
   const mockConfig = createMockEleventyConfig();
   configureFn(mockConfig);
   return {
     mockConfig,
     filters: mockConfig.filters || {},
-    asyncFilters: mockConfig.asyncFilters || {},
     collections: mockConfig.collections || {},
     shortcodes: mockConfig.shortcodes || {},
-    asyncShortcodes: mockConfig.asyncShortcodes || {},
   };
 };
 

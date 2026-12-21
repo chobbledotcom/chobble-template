@@ -85,11 +85,10 @@ const IMPORT_PATTERN = /import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g;
 //   eleventyConfig.addFilter("name", functionRef)
 //   eleventyConfig.addCollection("name", functionRef)
 //   addDataFilter(eleventyConfig, "name", functionRef)
-//   … and addAsyncFilter, addShortcode, addAsyncShortcode, addTransform
+//   … and addShortcode, addTransform
 const IDENTIFIER = "[a-zA-Z_$][a-zA-Z0-9_$]*";
 const QUOTED_STRING = `["'][^"']+["']`;
-const ELEVENTY_METHODS =
-  "addFilter|addAsyncFilter|addShortcode|addAsyncShortcode|addCollection|addTransform";
+const ELEVENTY_METHODS = "addFilter|addShortcode|addCollection|addTransform";
 const ELEVENTY_REGISTRATION_PATTERN = new RegExp(
   [
     // eleventyConfig.addFilter("name", fn)  OR  addDataFilter(config, "name", fn)
