@@ -1,6 +1,6 @@
 import { splitFrontMatter } from "@chobble/engine/front-matter";
 import { isScalar, parseDocument, Scalar, visit } from "yaml";
-import { pathParts } from "#engine/Data/DataPath.js";
+import { getData, pathParts, setPageData } from "#engine/Data/DataPath.js";
 import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
 import { scalarOffset } from "#scripts/lib/liquid-scalar.js";
 
@@ -82,19 +82,23 @@ const pagePath = (data, key) =>
 /** @param {string} yaml @param {Fields} data @param {boolean} renderPage
  * @param {Fragment[]} [fragments] */
 const fieldFragments = (yaml, data, renderPage, fragments = []) => {
-  if (data.blocks) collectStrings(yaml, true, data.blocks, fragments);
-  const definitions = isPlainObject(data.eleventyComputed)
-    ? computedLeaves(data.eleventyComputed)
-    : [];
+  const remaining = { blocks: data.blocks, permalink: data.permalink };
+  const definitions =
+    renderPage && isPlainObject(data.eleventyComputed)
+      ? computedLeaves(data.eleventyComputed)
+      : [];
   const computed = definitions.map(({ key, source, node }) => {
-    if (renderPage) collectStrings(yaml, false, node, fragments, key);
-    return { key, source, target: pagePath(data, key) };
+    collectStrings(yaml, false, node, fragments, key);
+    const target = pagePath(data, key);
+    // Mask only the overwritten input, leaving sibling fields and any
+    // other uses of the same YAML anchor in the original page intact.
+    if (getData(remaining, target) !== undefined)
+      setPageData(remaining, target, undefined);
+    return { key, source, target };
   });
-  const replacesPermalink = computed.some(
-    ({ target }) => target.length === 1 && target[0] === "permalink",
-  );
-  if (renderPage && data.permalink && !replacesPermalink)
-    collectStrings(yaml, false, data.permalink, fragments);
+  if (remaining.blocks) collectStrings(yaml, true, remaining.blocks, fragments);
+  if (renderPage && remaining.permalink)
+    collectStrings(yaml, false, remaining.permalink, fragments);
   return { fragments, computed };
 };
 
@@ -140,7 +144,7 @@ export const liquidContent = async (file, source) => {
   }
   return {
     data: renderPage ? data : {},
-    computed: renderPage ? computed : [],
+    computed,
     pagination: renderPage ? paginationPaths(data) : undefined,
     fragments,
   };

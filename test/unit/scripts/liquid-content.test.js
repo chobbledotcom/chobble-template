@@ -57,6 +57,16 @@ eleventyComputed:
   permalink: '/actual/{{ count | minus: 1 }}/'
 ---
 {{ count | plus: '1' }} {{ count | strip | plus: 0 | minus: '1' }}`,
+    "src/pages/replaced-blocks.md": `---
+blocks: [{ type: markdown, content: '{% not_a_tag %}' }]
+eleventyComputed:
+  blocks: [{ type: markdown, content: '{{ site.name }}' }]
+---`,
+    "src/pages/replaced-field.md": `---
+blocks: [{ type: markdown, content: '{% not_a_tag %}' }]
+eleventyComputed:
+  blocks[0].content: '{{ site.name }}'
+---`,
     "src/pages/optional-alias.md": `---
 entries: [{ title: Plain }, { title: Linked, href: /target/ }]
 pagination: { data: entries, size: 1, alias: current }
@@ -288,6 +298,16 @@ links: [{ title: Plain }, { title: Linked, href: /target/ }]
 {{ links[0].href }}
 {{ links | map: 'hreff' }}
 {{ links | plus: 1 }}`,
+    "src/pages/replacement-blocks.md": `---
+blocks: [{ type: markdown, content: Old }]
+eleventyComputed:
+  blocks: [{ type: markdown, content: '{{ site.newBadField }}' }]
+---`,
+    "src/pages/other-field.md": `---
+blocks: [{ type: hero, content: Old, image_alt: '{{ site.badSibling }}' }]
+eleventyComputed:
+  blocks[0].content: Updated
+---`,
     "src/pages/replacement.md": `---
 permalink: /discarded/
 eleventyComputed:
@@ -352,6 +372,8 @@ test.each([
   ["unknown map key", /typos\.md\(6,\d+\).*hreff/],
   ["list in arithmetic", /typos\.md\(7,\d+\).*not assignable/],
   ["replacement permalink", /replacement\.md\(4,\d+\).*wrongUrl/],
+  ["replacement block", /replacement-blocks\.md\(4,\d+\).*newBadField/],
+  ["untouched block sibling", /other-field\.md\(2,\d+\).*badSibling/],
   ["snippet-only metadata", /metadata\.md\(6,\d+\).*'extra'/],
   ["snippet-only computed key", /metadata\.md\(6,\d+\).*'heading'/],
   ["removed slug filter", /filters\.md\(1,\d+\).*'slugify'/],
