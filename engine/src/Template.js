@@ -159,7 +159,7 @@ class Template extends TemplateContent {
 							`Tried to use templateContent on unrendered template: ${path}`,
 						);
 					}
-					throw new TemplateContentPrematureUseError(`Tried to use templateContent too early on ${path}`);
+					throw new TemplateContentPrematureUseError(`Tried to use templateContent too early on ${path}`, this);
 				},
 				set templateContent(content) {
 					this._templateContent = content;

@@ -697,6 +697,44 @@ permalink: "/{{ story }}/"
   });
 });
 
+test("resolves collection bodies through a chain of forward references", () => {
+  withTempDir("collection-chain", (dir) => {
+    createTempFile(
+      dir,
+      "a.html",
+      "---\ntags: a\n---\nA{{ collections.b[0].content }}",
+    );
+    createTempFile(
+      dir,
+      "b.html",
+      "---\ntags: b\n---\nB{{ collections.c[0].content }}",
+    );
+    createTempFile(dir, "c.html", "---\ntags: c\n---\nC");
+    buildWithConfig(dir, "export default () => {};");
+    expect(fs.readFileSync(path.join(dir, "_site/a/index.html"), "utf8")).toBe(
+      "ABC",
+    );
+  });
+});
+
+test("reports a cycle when collection bodies wait on each other", () => {
+  withTempDir("collection-cycle", (dir) => {
+    createTempFile(
+      dir,
+      "a.html",
+      "---\ntags: a\n---\n{{ collections.b[0].content }}",
+    );
+    createTempFile(
+      dir,
+      "b.html",
+      "---\ntags: b\n---\n{{ collections.a[0].content }}",
+    );
+    expect(() => buildWithConfig(dir, "export default () => {};")).toThrow(
+      /circular reference in collection content: (?=.*a\.html)(?=.*b\.html)/,
+    );
+  });
+});
+
 test("layouts keep a custom collection's own content for a matching input path", () => {
   withTempDir("custom-summary", (dir) => {
     fs.mkdirSync(path.join(dir, "_includes"));

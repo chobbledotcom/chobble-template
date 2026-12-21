@@ -1,7 +1,7 @@
 import { extname } from "node:path";
 
 import TemplateCollection from "./TemplateCollection.js";
-import { BuildError, isPrematureContentError } from "./Errors.js";
+import { BuildError, pendingContentPage } from "./Errors.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 
 const debug = createDebug("TemplateMap");
@@ -71,7 +71,9 @@ class TemplateMap {
 			if (Object.hasOwn(this.collectionsData, "all") && entry.data.eleventyExcludeFromCollections !== true) {
 				refreshAll = true;
 			}
-			if (entry.template.renderMode !== "skip") ordered.push(entry);
+			if (entry.template.renderMode !== "skip") {
+				for (const page of entry._pages) ordered.push(page);
+			}
 		}
 		if (refreshAll) await this.#setCollection("all");
 		await Promise.all(this.#deferred.map((finish) => finish()));
@@ -79,33 +81,32 @@ class TemplateMap {
 		await this.#renderBodies(ordered);
 	}
 
-	async #renderBodies(ordered) {
-		const deferred = [];
-		const render = async (page) => {
-			page.templateContent = await page.template.render(page.rawInput, page.data);
-		};
-
-		// Body references are not declared pagination dependencies. Retry only
-		// the pages that read content too early, not their successful siblings.
-		for (const entry of ordered) {
-			for (const page of entry._pages) {
-				try {
-					await render(page);
-				} catch (error) {
-					if (!isPrematureContentError(error)) throw error;
-					deferred.push(page);
-				}
+	async #renderBodies(ready) {
+		// Body dependencies are discovered during rendering. Wake only the
+		// readers of a completed page, including later pages of the same input.
+		const waiting = new Map();
+		for (const page of ready) {
+			try {
+				page.templateContent = await page.template.render(page.rawInput, page.data);
+			} catch (error) {
+				const dependency = pendingContentPage(error);
+				if (!dependency) throw error;
+				if (!waiting.has(dependency)) waiting.set(dependency, []);
+				waiting.get(dependency).push(page);
+				continue;
+			}
+			const readers = waiting.get(page);
+			if (readers) {
+				waiting.delete(page);
+				for (const reader of readers) ready.push(reader);
 			}
 		}
-		for (const page of deferred) {
-			try {
-				await render(page);
-			} catch (error) {
-				if (!isPrematureContentError(error)) throw error;
-				throw new UsingCircularTemplateContentReferenceError(
-					`${page.inputPath} contains a circular reference (using collections) to its own templateContent.`,
-				);
-			}
+
+		if (waiting.size) {
+			const paths = Array.from(waiting.keys(), (page) => page.inputPath);
+			throw new UsingCircularTemplateContentReferenceError(
+				`Unresolved circular reference in collection content: ${paths.join(", ")}.`,
+			);
 		}
 	}
 

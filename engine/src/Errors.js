@@ -9,7 +9,12 @@ export class BuildError extends Error {
 	}
 }
 
-export class TemplateContentPrematureUseError extends BuildError {}
+export class TemplateContentPrematureUseError extends BuildError {
+	constructor(message, page) {
+		super(message);
+		this.page = page;
+	}
+}
 
 // Liquid wraps exceptions in originalError. The engine uses native Error.cause.
 // Neither a frozen error nor a cycle in its causes should mask the failure.
@@ -22,11 +27,10 @@ function* causes(error) {
 	}
 }
 
-export function isPrematureContentError(error) {
+export function pendingContentPage(error) {
 	for (const cause of causes(error)) {
-		if (cause instanceof TemplateContentPrematureUseError) return true;
+		if (cause instanceof TemplateContentPrematureUseError) return cause.page;
 	}
-	return false;
 }
 
 export function formatError(error) {
