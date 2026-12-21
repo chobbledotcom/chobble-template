@@ -1312,22 +1312,18 @@ describe("Chobble engine", () => {
     expect(page.summary).toBe("Hello Berlin");
   });
 
-  const cardSummary = (cards) => {
+  const cardSummary = () => {
     const computed = new ComputedData();
     computed.add("summary", (data) =>
       data.cards.map((card) => card.title).join(","),
     );
-    computed.add("cards", cards);
     return computed;
   };
 
   test("map waits for computed indices that extend an authored array", async () => {
-    const computed = new ComputedData();
-    computed.add("summary", (data) =>
-      data.cards.map((card) => card.label).join(","),
-    );
-    computed.add("cards[0].label", () => "Hello");
-    computed.add("cards[2]", () => ({ label: "World" }));
+    const computed = cardSummary();
+    computed.add("cards[0].title", () => "Hello");
+    computed.add("cards[2]", () => ({ title: "World" }));
     const page = { cards: [] };
     await computed.setupData(page);
     expect(page.summary).toBe("Hello,,World");
@@ -1343,7 +1339,8 @@ describe("Chobble engine", () => {
   });
 
   test("resumes a JS array consumer after its collection is populated", async () => {
-    const computed = cardSummary((data) => data.collections.news);
+    const computed = cardSummary();
+    computed.add("cards", (data) => data.collections.news);
     const page = { collections: {} };
     const finish = await computed.setupData(page);
     page.collections.news = [{ title: "Published" }];
@@ -1352,7 +1349,8 @@ describe("Chobble engine", () => {
   });
 
   test("a real error from a computed consumer survives dependency resolution", async () => {
-    const computed = cardSummary(() => false);
+    const computed = cardSummary();
+    computed.add("cards", () => false);
     await expect(computed.setupData({})).rejects.toThrow(
       /map is not a function/,
     );
