@@ -7,6 +7,9 @@ const checkContent = (files) => checkMappedFiles(files, { checkJs: false });
 
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({
+    "src/pages/blank.md": "---\nblocks:\n---",
+    "src/pages/null.md": "---\nblocks: null\n---",
+    "src/pages/disabled.md": "---\nblocks: false\n---",
     "src/pages/blocks.md": `---
 blocks:
   - type: hero
@@ -260,6 +263,7 @@ blocks:
     content: Hello
     buttons: { text: Go, href: / }`,
     "src/shape.yml": "blocks: { type: hero, content: Welcome }",
+    "src/null-field.yml": "blocks: [{ type: markdown, content: null }]",
     "src/alias.yml": `details: &details
   contnet: Example
 override:blocks:
@@ -405,6 +409,7 @@ test.each([
   ["missing nested field", /nested\.yaml\(4,5\).*href.*missing/],
   ["object instead of list", /list\.yml\(4,\d+\).*'text'/],
   ["non-array blocks", /shape\.yml\(1,\d+\).*'type'/],
+  ["null required field", /null-field\.yml\(1,\d+\).*'null'.*not assignable/],
   ["merged field at its anchor", /alias\.yml\(2,3\).*'contnet'/],
   ["stat without a delimiter", /stats\.yml\(3,13\).*not assignable/],
   ["override block", /cascade\.md\(3,\d+\).*'badd'/],

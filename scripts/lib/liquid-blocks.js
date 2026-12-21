@@ -93,7 +93,9 @@ const expectedBlock = (block, schemas) => {
 
 /** @param {unknown} blocks @param {Locations} locations @param {Record<string, string>} schemas @returns {Part} */
 export const checkBlocks = (blocks, locations, schemas) => {
-  if (blocks === undefined) return "";
+  // The renderer treats a falsy list (including a blank YAML value) as empty.
+  const source = isScalar(blocks) ? blocks.value : blocks;
+  if (!source) return "";
   if (!Array.isArray(blocks)) {
     return [
       "const ",
