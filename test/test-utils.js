@@ -166,14 +166,6 @@ const SCRIPT_JS_FILES = memoizedFiles(/^(scripts\/|bin\/).*\.js$/);
 // SRC_JS_FILES and TEST_FILES instead.
 const ALL_JS_FILES = memoizedFiles(/^(src\/|test\/|scripts\/|bin\/).*\.js$/);
 
-// Use the same stylesheet compiler registered by the site.
-const compileScss = async (inputContent, inputPath) => {
-  const { configureScss } = await import("#build/scss.js");
-  const config = createMockEleventyConfig();
-  configureScss(config);
-  return config.stylesheet.compile(inputContent, inputPath);
-};
-
 // HTML wrapper for creating complete documents in transform tests
 const wrapHtml = (body) => `<html><body>${body}</body></html>`;
 
@@ -206,20 +198,11 @@ const createMapMethod = (propName) =>
     this[propName][name] = value;
   };
 
-const createArrayMethod = (propName) =>
-  function (item) {
-    this[propName] = this[propName] || [];
-    this[propName].push(item);
-  };
-
 const createMockEleventyConfig = () => ({
   addCollection: createMapMethod("collections"),
   addFilter: createMapMethod("filters"),
   addShortcode: createMapMethod("shortcodes"),
-  addGlobalData: createMapMethod("globalData"),
   on: createMapMethod("eventHandlers"),
-  addWatchTarget: createArrayMethod("watchTargets"),
-  addPassthroughCopy: createArrayMethod("passthroughCopies"),
   pathPrefix: "/",
 });
 
@@ -280,10 +263,6 @@ const withConfiguredMock = (configureFn) => () => {
 };
 
 // ============================================
-// Module mocking with auto-restore
-// ============================================
-
-// ============================================
 // Exports
 // ============================================
 
@@ -311,7 +290,6 @@ export {
   cleanupTempDir,
   // Collection API mocks
   collectionApi,
-  compileScss,
   createConsoleCapture,
   createExtractor,
   createFrontmatter,

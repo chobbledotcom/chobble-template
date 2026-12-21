@@ -24,7 +24,6 @@
 		"@biomejs/biome",
 		"jscpd",
 		"pagefind",
-		"postcss-scss",
 		"zod"
 	],
 	"ignoreBinaries": [],

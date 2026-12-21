@@ -44,20 +44,21 @@ class TemplateMap {
 	async #collect(entry) {
 		const { data, template, inputPath } = entry;
 		try {
-			entry._pages = await template.getTemplates(data, this.#deferred);
+			entry.pages = await template.getTemplates(data, this.#deferred);
 		} catch (cause) {
 			throw new Error(`Error generating template page(s) for ${inputPath}.`, { cause });
 		}
 
-		if (data.eleventyExcludeFromCollections === true) return;
+		if (data.eleventyExcludeFromCollections === true) return false;
 		// Collections retain the live page entries, including their body getters.
-		for (const page of entry._pages) {
+		for (const page of entry.pages) {
 			this.collection.add(page);
 			if (!data.pagination?.addAllPagesToCollections) break;
 		}
+		return true;
 	}
 
-	async cache(graph) {
+	async cache(graph, selected) {
 		const ordered = [];
 		let refreshAll = false;
 		for (const entry of graph.order(this.inputPathMap)) {
@@ -65,14 +66,14 @@ class TemplateMap {
 				await this.#setCollection(entry);
 				continue;
 			}
-			await this.#collect(entry);
+			const member = await this.#collect(entry);
 			// An all-pages paginator must not see itself, but its generated pages
 			// can still belong to the final collection used when rendering bodies.
-			if (Object.hasOwn(this.collectionsData, "all") && entry.data.eleventyExcludeFromCollections !== true) {
-				refreshAll = true;
-			}
-			if (entry.template.renderMode !== "skip") {
-				for (const page of entry._pages) ordered.push(page);
+			if (member && Object.hasOwn(this.collectionsData, "all")) refreshAll = true;
+			// A changed consumer may read any member's body, even if the
+			// member's own layout and output don't need rebuilding.
+			if (member || !selected || selected.has(entry.inputPath)) {
+				for (const page of entry.pages) ordered.push(page);
 			}
 		}
 		if (refreshAll) await this.#setCollection("all");
@@ -115,8 +116,8 @@ class TemplateMap {
 		const owners = new Map();
 		const { stylesheet } = this.config;
 		if (stylesheet) owners.set(stylesheet.outputPath, stylesheet.inputPath);
-		for (const { inputPath, _pages } of this.inputPathMap.values()) {
-			for (const { outputPath, url, data } of _pages) {
+		for (const { inputPath, pages } of this.inputPathMap.values()) {
+			for (const { outputPath, url, data } of pages) {
 				if (outputPath === false) continue;
 				// Check all inputs, including pages that haven't been visited yet.
 				if (this.inputPathMap.has(outputPath)) {

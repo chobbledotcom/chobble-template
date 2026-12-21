@@ -7,7 +7,7 @@ const PATH_PREFIX = process.env.PATH_PREFIX || "/";
 
 import { configureJsBundler } from "#build/js-bundler.js";
 import { configureDocsReferences } from "#collections/docs-references.js";
-import { configureScss } from "#build/scss.js";
+import { compileScss } from "#build/scss.js";
 import { configureGuides } from "#collections/guides.js";
 import { configureNavigation } from "#collections/navigation.js";
 import { configureNews } from "#collections/news.js";
@@ -43,7 +43,6 @@ const CONFIGURATORS = [
   configureProducts,
   configureReviews,
   configureScreenshots,
-  configureScss,
   configureStyleBundle,
   configureUnusedImages,
   configureVideo,
@@ -53,6 +52,10 @@ const CONFIGURATORS = [
 /** @param {import("#lib/types").UserConfig} eleventyConfig */
 export default async function (eleventyConfig) {
   eleventyConfig.addWatchTarget("./src/**/*");
+  eleventyConfig.stylesheet = {
+    name: "css/design-system-bundle",
+    compile: compileScss,
+  };
   eleventyConfig.liquidCache = !getConfig().disable_liquid_cache;
   eleventyConfig.transformHtml = createHtmlTransform(processAndWrapImage);
   eleventyConfig
@@ -71,13 +74,7 @@ export default async function (eleventyConfig) {
   }
 
   return {
-    dir: {
-      input: "src",
-      output: "_site",
-      includes: "_includes",
-      layouts: "_layouts",
-      data: "_data",
-    },
+    dir: { input: "src", output: "_site", layouts: "_layouts" },
     pathPrefix: PATH_PREFIX,
   };
 }

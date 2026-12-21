@@ -10,16 +10,12 @@ export class Watch {
 	#chokidar;
 	#files = new Set();
 
-	constructor(config) {
-		this.config = config;
-	}
-
-	async start(files, modules) {
+	async start(files, modules, additionalTargets, onChange) {
 		const roots = new Set();
 		const globs = [];
 		const targets = [...files.watchTargets];
 		const resets = [];
-		for (const [target, reset] of this.config.additionalWatchTargets) {
+		for (const [target, reset] of additionalTargets) {
 			const file = normalizeSeparators(target || ".");
 			const pattern = statSync(file, { throwIfNoEntry: false })?.isDirectory() ? path.join(file, "**") : file;
 			targets.push(pattern);
@@ -29,9 +25,10 @@ export class Watch {
 		for (const target of targets) {
 			const pattern = stripDotSlash(target);
 			const { base, isGlob } = picomatch.scan(pattern);
-			if (isGlob) globs.push(pattern);
-			else this.#files.add(pattern);
-			roots.add(base || ".");
+			if (isGlob) {
+				globs.push(pattern);
+				roots.add(base || ".");
+			} else this.#files.add(pattern);
 		}
 		for (const file of modules) this.#files.add(stripDotSlash(file));
 		for (const file of this.#files) roots.add(file);
@@ -58,6 +55,9 @@ export class Watch {
 		this.#chokidar = chokidar.watch(existing, options);
 		if (existing.length) await once(this.#chokidar, "ready");
 		if (missing.length) this.#chokidar.add(missing);
+		for (const event of ["add", "change", "unlink"]) {
+			this.#chokidar.on(event, (path) => onChange(event, path));
+		}
 	}
 
 	addModules(files) {
@@ -67,10 +67,6 @@ export class Watch {
 			this.#files.add(name);
 			this.#chokidar.add(name);
 		}
-	}
-
-	on(event, callback) {
-		this.#chokidar.on(event, callback);
 	}
 
 	close() {

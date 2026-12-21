@@ -1,10 +1,9 @@
 import { styleText } from "node:util";
 import pkg from "../package.json" with { type: "json" };
-import TemplateData from "./Data/TemplateData.js";
 import { BuildError, formatError } from "./Errors.js";
 import { Files } from "./Files.js";
 import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
-import TemplateWriter from "./TemplateWriter.js";
+import { writeSite } from "./TemplateWriter.js";
 import ConsoleLogger, { reportFatal } from "./Util/ConsoleLogger.js";
 import { fileKey, stripDotSlash } from "./Util/PathNormalizer.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
@@ -21,11 +20,6 @@ export default class Core {
 
 	constructor(options = {}) {
 		this.options = options;
-		this.incremental = options.incremental ?? false;
-	}
-
-	static getVersion() {
-		return pkg.version;
 	}
 
 	// The file index and compiled functions cannot survive a change of directories.
@@ -36,24 +30,6 @@ export default class Core {
 		this.#logger.isVerbose = !this.options.quietMode;
 	}
 
-	#createWriter(changes) {
-		const { config } = this;
-		if (!this.files || !changes.length) this.files = new Files(config);
-		const templateData = new TemplateData(config, this.files);
-
-		// A layout, include or global data change requires a full build.
-		const incremental = this.incremental &&
-			changes.every((file) => config.directories.isTemplateFile(file));
-		const build = {
-			config,
-			templateData,
-			dryRun: this.options.dryRun ?? false,
-			trackCollections: this.incremental,
-			incrementalFiles: incremental ? changes : [],
-		};
-		return new TemplateWriter(build, this.files);
-	}
-
 	async write() {
 		await this.#build([]);
 	}
@@ -62,10 +38,10 @@ export default class Core {
 		const start = performance.now();
 		if (!this.config || reset) await this.#configure();
 		else if (!changes.length) this.config.templateCache.clear();
-		const writer = this.#createWriter(reset ? [] : changes);
 		const { config } = this;
+		if (reset || !this.files || !changes.length) this.files = new Files(config);
 		await config.emit("eleventy.before");
-		const result = await writer.write();
+		const result = await writeSite(config, this.files, reset ? [] : changes, this.options);
 		await config.emit("eleventy.after", { dir: config.directories });
 		this.#logBuild(result, performance.now() - start);
 		return result.copies;
@@ -98,12 +74,9 @@ export default class Core {
 		const { Watch } = await import("./Watch.js");
 		await this.#watcher?.close();
 		if (this.#closing) return;
-		const watcher = new Watch(this.config);
-		this.#watcher = watcher;
-		await watcher.start(this.files, this.#modules.files());
-		for (const event of ["add", "change", "unlink"]) {
-			watcher.on(event, (path) => this.#enqueue(event, path));
-		}
+		this.#watcher = new Watch();
+		await this.#watcher.start(this.files, this.#modules.files(), this.config.additionalWatchTargets,
+			(event, path) => this.#enqueue(event, path));
 	}
 
 	#enqueue(event, path) {
