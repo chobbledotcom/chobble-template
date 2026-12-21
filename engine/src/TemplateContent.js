@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
+import { debuglog } from "node:util";
 import { renderMarkdown } from "./Engines/Markdown.js";
 import { parseFrontMatter } from "./FrontMatter.js";
-import { createDebug } from "./Util/DebugLogUtil.js";
 import TemplateData from "./Data/TemplateData.js";
 import { BuildError } from "./Errors.js";
 
-const debug = createDebug("TemplateContent");
+const debug = debuglog("chobble:content");
 
 class TemplateContentFrontMatterError extends BuildError {}
 class TemplateContentCompileError extends BuildError {}

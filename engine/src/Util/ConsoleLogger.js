@@ -1,8 +1,7 @@
-import { styleText } from "node:util";
+import { debuglog, styleText } from "node:util";
 import { formatError } from "../Errors.js";
-import { createDebug } from "./DebugLogUtil.js";
 
-const debug = createDebug("Logger");
+const debug = debuglog("chobble:logger");
 const colors = { info: "blue", warn: "yellow", error: "red" };
 const stderr = { stream: process.stderr };
 
@@ -27,8 +26,8 @@ export default class ConsoleLogger {
 
 	// The image logger supplies its own prefix and forces errors in quiet mode.
 	logWithOptions({ message, type, prefix, color, force }) {
-		if (force || this.isVerbose) print(message, type, color, prefix);
-		else debug(message);
+		if (!force && debug.enabled) debug("%s", message);
+		else if (force || this.isVerbose) print(message, type, color, prefix);
 	}
 
 	// Build status and dev-server messages remain visible with --quiet.

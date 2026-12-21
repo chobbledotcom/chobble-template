@@ -1,7 +1,7 @@
+import { debuglog } from "node:util";
 import { BuildError } from "../Errors.js";
-import { createDebug } from "./DebugLogUtil.js";
 
-const debug = createDebug("Transforms");
+const debug = debuglog("chobble:transforms");
 
 class TransformError extends BuildError {}
 

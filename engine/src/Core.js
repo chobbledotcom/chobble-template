@@ -33,7 +33,7 @@ export default class Core {
 		// Site modules read the run mode at import time.
 		process.env.ELEVENTY_RUN_MODE = this.options.runMode ?? "build";
 		this.config = await loadConfig(this.options, this.#logger);
-		this.#logger.isVerbose = !process.env.DEBUG && !this.options.quietMode;
+		this.#logger.isVerbose = !this.options.quietMode;
 	}
 
 	#createWriter(changes) {

@@ -1,8 +1,7 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { styleText } from "node:util";
+import { debuglog, styleText } from "node:util";
 import { isPlainObject, mergeData } from "./Data/Merge.js";
-import { createDebug } from "./Util/DebugLogUtil.js";
 import TemplateContent from "./TemplateContent.js";
 import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import TemplateLayout from "./TemplateLayout.js";
@@ -14,7 +13,7 @@ import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import { checkReservedData } from "./Util/ReservedData.js";
 import { runTransforms } from "./Util/TransformsUtil.js";
 
-const debug = createDebug("Template");
+const debug = debuglog("chobble:template");
 
 class TemplateContentUnrenderedTemplateError extends BuildError {}
 

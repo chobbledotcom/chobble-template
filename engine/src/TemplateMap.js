@@ -1,10 +1,10 @@
 import { extname } from "node:path";
+import { debuglog } from "node:util";
 
 import TemplateCollection from "./TemplateCollection.js";
 import { BuildError, pendingContentPage } from "./Errors.js";
-import { createDebug } from "./Util/DebugLogUtil.js";
 
-const debug = createDebug("TemplateMap");
+const debug = debuglog("chobble:collections");
 
 class UsingCircularTemplateContentReferenceError extends BuildError {}
 class DuplicatePermalinkOutputError extends BuildError {}

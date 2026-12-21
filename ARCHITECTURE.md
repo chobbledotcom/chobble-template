@@ -150,6 +150,9 @@ does not aim to run arbitrary Eleventy projects. In order:
 incremental rebuilds. Screenshots and Lighthouse use the same server with
 live reload disabled. Pagefind runs after the initial build succeeds.
 Build failures propagate directly from the engine, without parsing CLI logs.
+Use `NODE_DEBUG=chobble:server npm run serve` to trace HTTP requests or
+`NODE_DEBUG=chobble:* npm run serve` for all engine and server diagnostics.
+These traces go to stderr even with `--quiet`.
 
 ## The Content Model
 
