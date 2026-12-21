@@ -46,7 +46,6 @@ export async function run(args) {
 
 	const runMode = values.serve ? "serve" : values.watch ? "watch" : "build";
 	const core = new Core({
-		source: "cli",
 		quietMode: values.quiet,
 		incremental: values.incremental,
 		runMode,
