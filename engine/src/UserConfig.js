@@ -1,4 +1,4 @@
-import { isPlainObject, mergeDefinitions } from "./Data/Merge.js";
+import { mergeDefinitions } from "./Data/Merge.js";
 import { BuildError } from "./Errors.js";
 
 class UserConfigError extends BuildError {}
@@ -67,11 +67,7 @@ export default class UserConfig {
 	}
 
 	addGlobalData(name, data) {
-		if (isPlainObject(this.globalData[name]) && isPlainObject(data)) {
-			mergeDefinitions(this.globalData[name], data);
-		} else {
-			this.globalData[name] = data;
-		}
+		this.globalData[name] = mergeDefinitions(this.globalData[name], data);
 		return this;
 	}
 
