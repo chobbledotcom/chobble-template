@@ -1,5 +1,9 @@
-import { splitFrontMatter } from "@chobble/engine/front-matter";
+import {
+  parseFrontMatterData,
+  splitFrontMatter,
+} from "@chobble/engine/front-matter";
 import { isScalar, parseDocument, Scalar, visit } from "yaml";
+import { normalizePageTags } from "#engine/Data/CollectionNames.js";
 import { getData, pathParts, setPageData } from "#engine/Data/DataPath.js";
 import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
 import { scalarOffset } from "#scripts/lib/liquid-scalar.js";
@@ -19,10 +23,13 @@ const isText = (node) => isScalar(node) && typeof node.value === "string";
  * YAML handle aliases and merge precedence, then the engine handle override:
  * keys, without losing source ranges. JSON.stringify unwraps the scalars
  * again when emitting the page's TypeScript data literal.
- * @param {string} yaml @returns {Fields} */
-const contentData = (yaml) => {
-  if (!yaml) return {};
-  const doc = parseDocument(yaml, { keepSourceTokens: true, merge: true });
+ * @param {string} yaml @param {boolean} [json] */
+const contentData = (yaml, json = false) => {
+  const doc = parseDocument(yaml, {
+    keepSourceTokens: true,
+    merge: !json,
+    uniqueKeys: !json,
+  });
   if (doc.errors.length) throw doc.errors[0];
   visit(doc, {
     Scalar: (key, node) => {
@@ -32,9 +39,7 @@ const contentData = (yaml) => {
       return wrapper;
     },
   });
-  const data = doc.toJS();
-  if (Array.isArray(data)) return { blocks: data };
-  return isPlainObject(data) ? mergeData({}, data) : {};
+  return doc.toJS();
 };
 
 /** Walk only effective values, never keys or shadowed defaults.
@@ -116,23 +121,35 @@ const paginationPaths = (data) => {
   };
 };
 
+/** @param {string} yaml @returns {Fields} */
+const standaloneData = (yaml) => {
+  const data = contentData(yaml);
+  if (Array.isArray(data)) return { blocks: data };
+  return isPlainObject(data) ? mergeData({}, data) : {};
+};
+
 /** Use the engine's fence boundaries. Pad the opening fence so YAML token
  * ranges, including CRLFs and a possible BOM, are already file-relative.
  * @param {string} file @param {string} source */
 const splitContent = (file, source) => {
-  if (/\.ya?ml$/.test(file)) return { yaml: source, content: "" };
+  if (/\.ya?ml$/.test(file))
+    return { yaml: source, content: "", data: standaloneData(source) };
   const { header, content, language } = splitFrontMatter(source);
-  if (language && !["yaml", "yml", "json"].includes(language)) {
-    throw new Error(`Unsupported front matter language: ${language}`);
+  if (header === undefined) return { yaml: "", content, data: {} };
+  const yaml = " ".repeat(source.indexOf("\n")) + header;
+  const fields = parseFrontMatterData(language, yaml, contentData);
+  // Only after strict JSON parsing, recover its scalar source ranges.
+  const data = language === "json" ? contentData(yaml, true) : fields;
+  if ("tags" in data) {
+    const tags = isText(data.tags) ? data.tags.value : data.tags;
+    data.tags = normalizePageTags(tags, file);
   }
-  const yaml = header ? " ".repeat(source.indexOf("\n")) + header : "";
-  return { yaml, content };
+  return { yaml, content, data: mergeData({}, data) };
 };
 
 /** @param {string} file @param {string} source */
 export const liquidContent = async (file, source) => {
-  const { yaml, content } = splitContent(file, source);
-  const data = contentData(yaml);
+  const { yaml, content, data } = splitContent(file, source);
   // Snippet bodies go directly to Markdown, but their blocks still pass
   // through render_block_liquid when included on another page.
   const renderPage = !file.startsWith("snippets/");
