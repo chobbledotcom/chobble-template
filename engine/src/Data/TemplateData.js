@@ -12,6 +12,7 @@ import { checkReservedData } from "../Util/ReservedData.js";
 
 export const LOCAL_DATA_SUFFIX = ".11tydata.js";
 const [version] = pkg.version.split("-", 1);
+const eleventy = Object.freeze({ version, generator: `Eleventy (Build Awesome) v${version}` });
 
 class TemplateDataParseError extends BuildError {}
 
@@ -22,12 +23,11 @@ class TemplateData {
 	#directoryFiles = new Map();
 	#localData = new Map();
 
-	constructor(config, files, env) {
+	constructor(config, files) {
 		this.config = config;
 		this.dirs = config.directories;
 		this.inputDir = path.join(this.dirs.input, ".");
 		this.files = files;
-		this.env = env;
 	}
 
 	async #configurationData() {
@@ -37,12 +37,7 @@ class TemplateData {
 		}
 		checkReservedData(data, CONFIG_FILE);
 
-		data.eleventy = Object.freeze({
-			version,
-			generator: `Eleventy (Build Awesome) v${version}`,
-			env: Object.freeze({ ...this.env }),
-			directories: Object.freeze({ ...this.dirs }),
-		});
+		data.eleventy = eleventy;
 		return data;
 	}
 

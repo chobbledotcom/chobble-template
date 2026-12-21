@@ -161,7 +161,7 @@ class Template extends TemplateContent {
 		return pages;
 	}
 
-	_write({ url, outputPath, rawInput }, finalContent) {
+	#write(outputPath, finalContent) {
 		if (!Buffer.isBuffer(finalContent) && typeof finalContent !== "string") {
 			throw new Error(
 				`The return value from the render function for the ${this.templateRender.extension} template was not a String or Buffer. Received ${finalContent}`,
@@ -179,14 +179,6 @@ class Template extends TemplateContent {
 			});
 		}
 		debug("%s written.", outputPath);
-
-		return {
-			inputPath: this.inputPath,
-			outputPath,
-			url,
-			content: finalContent,
-			rawInput,
-		};
 	}
 
 	async renderPageEntry(pageEntry) {
@@ -199,16 +191,18 @@ class Template extends TemplateContent {
 	}
 
 	async generateMapEntry(mapEntry, dryRun) {
-		const results = [];
-		if (this.renderMode !== "write") return results;
+		if (this.renderMode !== "write") return 0;
+		let written = 0;
 
 		for (const page of mapEntry._pages) {
 			// Collection-only content was already rendered by TemplateMap.
 			if (page.outputPath === false) continue;
 			const content = await this.renderPageEntry(page);
-			if (!dryRun && content !== undefined) results.push(this._write(page, content));
+			if (dryRun || content === undefined) continue;
+			this.#write(page.outputPath, content);
+			written++;
 		}
-		return results;
+		return written;
 	}
 
 	#fileDate(key) {

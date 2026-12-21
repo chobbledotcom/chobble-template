@@ -6,10 +6,6 @@ import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
 class TemplateError extends BuildError {}
 
 export default class TemplateWriter {
-	copyCount = 0;
-	writeCount = 0;
-	skippedCount = 0;
-
 	constructor(build, files) {
 		this.build = build;
 		this.files = files;
@@ -42,9 +38,7 @@ export default class TemplateWriter {
 
 	async #generate(entry) {
 		try {
-			const pages = await entry.template.generateMapEntry(entry, this.build.dryRun);
-			this.writeCount += pages.length;
-			return pages;
+			return await entry.template.generateMapEntry(entry, this.build.dryRun);
 		} catch (error) {
 			const outputs = entry._pages.map((page) => page.outputPath).join('\", \"');
 			throw new TemplateError(`Having trouble writing to "${outputs}" from "${entry.inputPath}"`, error);
@@ -57,6 +51,7 @@ export default class TemplateWriter {
 		const changed = this.#changedInputs(inputs);
 		const entries = await Promise.all(inputs.map((path) => this.#entry(path)));
 		const graph = new TemplateDepGraph(entries, config.collections);
+		let skipCount = 0;
 		if (changed) {
 			const write = graph.select(changed, config.usesGraph);
 			for (const { template, inputPath, data } of entries) {
@@ -65,32 +60,23 @@ export default class TemplateWriter {
 				// didn't use that collection last time. Skip layouts and disk writes.
 				const member = data.eleventyExcludeFromCollections !== true && !template.templateRender.compiler;
 				template.renderMode = member ? "content" : "skip";
-				this.skippedCount++;
+				skipCount++;
 			}
 		}
 
 		const map = new TemplateMap(entries, config, this.build.trackCollections ? graph : null);
 		await map.cache(graph);
-		const pages = await Promise.all(entries.map((entry) => this.#generate(entry)));
-		return { graph, pages: pages.flat() };
+		const counts = await Promise.all(entries.map((entry) => this.#generate(entry)));
+		return { graph, skipCount, writeCount: counts.reduce((sum, count) => sum + count, 0) };
 	}
 
 	async write() {
 		const paths = await this.files.getFiles();
-		const [passthroughCopy, { graph, pages }] = await Promise.all([
+		const [copies, { graph, writeCount, skipCount }] = await Promise.all([
 			this.files.passthrough.copyAll(this.build.incrementalFiles, this.build.dryRun),
 			this.#render(paths),
 		]);
-		this.build.config.usesGraph = graph;
-		this.copyCount = passthroughCopy.size;
-		return { passthroughCopy, templates: pages };
-	}
-
-	getMetadata() {
-		return {
-			copyCount: this.copyCount,
-			skipCount: this.skippedCount,
-			writeCount: this.writeCount,
-		};
+		if (this.build.trackCollections) this.build.config.usesGraph = graph;
+		return { copies, writeCount, skipCount };
 	}
 }

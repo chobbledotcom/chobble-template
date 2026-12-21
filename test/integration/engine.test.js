@@ -242,12 +242,12 @@ test("repeated writes and new engines read changed templates", () => {
     );
     const script = `
       import Core from "@chobble/engine";
-      import { writeFileSync } from "node:fs";
+      import { readFileSync, writeFileSync } from "node:fs";
       const engine = new Core();
       await engine.write();
       writeFileSync("src/index.liquid", "Updated");
-      const [, pages] = await engine.write();
-      console.log("Second render:", pages[0].content);
+      await engine.write();
+      console.log("Second render:", readFileSync("_site/index.html", "utf8"));
       writeFileSync("src/index.liquid", "New");
       await new Core().write();
     `;
@@ -482,9 +482,7 @@ test("moving a page between tags rebuilds the former listing only once", () => {
     write(
       ".eleventy.js",
       `export default config => {
-         config.on("eleventy.after", ({ results }) => {
-           process.emit("written", results.map(page => page.url).sort());
-         });
+         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
          return { dir: { input: "src" } };
        };`,
     );
@@ -501,21 +499,26 @@ eleventyExcludeFromCollections: true
       );
     }
 
-    const result = runWatchingEngine(
+    runWatchingEngine(
       dir,
       "watch",
-      `for (const text of ["Second", "Third"]) {
-         const written = once(process, "written");
+      `const { renameSync } = await import("node:fs");
+       // Start each edit with an empty destination to observe exactly what was written.
+       renameSync("_site", "First");
+       for (const text of ["Second", "Third"]) {
+         const rebuilt = once(process, "rebuilt");
          writeFileSync("src/moving.liquid", ${JSON.stringify("---\ntags: blue\n---\n")} + text);
-         console.log(JSON.stringify((await written)[0]));
+         await rebuilt;
+         renameSync("_site", text);
        }`,
     );
-    expect(result).toContain('["/blue/","/moving/","/red/"]');
-    expect(result).toContain('["/blue/","/moving/"]');
-    const listing = (tag) =>
-      fs.readFileSync(path.join(dir, "_site", tag, "index.html"), "utf8");
-    expect(listing("red")).toBe("Fixed");
-    expect(listing("blue")).toContain("Third");
+    const outputs = (build) => fs.readdirSync(path.join(dir, build)).sort();
+    expect(outputs("Second")).toEqual(["blue", "moving", "red"]);
+    expect(outputs("Third")).toEqual(["blue", "moving"]);
+    const listing = (build, tag) =>
+      fs.readFileSync(path.join(dir, build, tag, "index.html"), "utf8");
+    expect(listing("Second", "red")).toBe("Fixed");
+    expect(listing("Third", "blue")).toContain("Third");
   });
 });
 

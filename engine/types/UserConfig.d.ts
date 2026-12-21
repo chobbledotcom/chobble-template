@@ -1,4 +1,3 @@
-type BuildEvent = "eleventy.before" | "eleventy.after" | "eleventy.reset" | "eleventy.afterwatch";
 type Callback = (...args: any[]) => unknown;
 
 interface FileCompiler {
@@ -21,7 +20,8 @@ export default class UserConfig {
     readonly pathPrefix: string;
     readonly ignores: Set<string>;
     readonly watchIgnores: Set<string>;
-    on(name: BuildEvent, callback: (details: any) => unknown): void;
+    on(name: "eleventy.before" | "eleventy.afterwatch", callback: () => unknown): void;
+    on(name: "eleventy.after", callback: (details: { dir: UserConfig["directories"] }) => unknown): void;
     addFilter(name: string, callback: Callback): void;
     addShortcode(name: string, callback: Callback): void;
     addPassthroughCopy(source: string | Record<string, string>): this;

@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import kleur from "kleur";
 import TemplateData from "./Data/TemplateData.js";
@@ -8,7 +7,7 @@ import { Files } from "./Files.js";
 import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
 import TemplateWriter from "./TemplateWriter.js";
 import ConsoleLogger, { reportFatal } from "./Util/ConsoleLogger.js";
-import { fileKey, normalizeSeparators, stripDotSlash } from "./Util/PathNormalizer.js";
+import { fileKey, stripDotSlash } from "./Util/PathNormalizer.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
 
 export default class Core {
@@ -23,14 +22,7 @@ export default class Core {
 
 	constructor(options = {}) {
 		this.options = options;
-		this.runMode = options.runMode ?? "build";
 		this.incremental = options.incremental ?? false;
-		this.env = {
-			source: options.source ?? "script",
-			runMode: this.runMode,
-			config: normalizeSeparators(resolve(CONFIG_FILE)),
-			root: normalizeSeparators(resolve(".")),
-		};
 	}
 
 	static getVersion() {
@@ -39,11 +31,8 @@ export default class Core {
 
 	// The file index and compiled functions cannot survive a change of directories.
 	async #configure() {
-		// Site modules read these at import time.
-		process.env.ELEVENTY_VERSION = pkg.version;
-		process.env.ELEVENTY_ROOT = this.env.root;
-		process.env.ELEVENTY_SOURCE = this.env.source;
-		process.env.ELEVENTY_RUN_MODE = this.runMode;
+		// Site modules read the run mode at import time.
+		process.env.ELEVENTY_RUN_MODE = this.options.runMode ?? "build";
 		this.config = await loadConfig(this.options, this.#logger);
 		this.#logger.isVerbose = !process.env.DEBUG && !this.options.quietMode;
 	}
@@ -51,9 +40,8 @@ export default class Core {
 	#createWriter(changes) {
 		const { config } = this;
 		const extensionMap = new ExtensionMap(config);
-		config.extensionMap = extensionMap;
 		if (!this.files || !changes.length) this.files = new Files(config, extensionMap);
-		const templateData = new TemplateData(config, this.files, this.env);
+		const templateData = new TemplateData(config, this.files);
 
 		// A layout, include or global data change requires a full build.
 		const incremental = this.incremental &&
@@ -70,7 +58,7 @@ export default class Core {
 	}
 
 	async write() {
-		return this.#build([]);
+		await this.#build([]);
 	}
 
 	async #build(changes, reset = false) {
@@ -79,26 +67,15 @@ export default class Core {
 		else if (!changes.length) this.config.templateCache.clear();
 		const writer = this.#createWriter(reset ? [] : changes);
 		const { config } = this;
-		const { directories } = config;
-		const details = {
-			directories,
-			inputDir: directories.input,
-			dir: config.dir,
-			runMode: this.runMode,
-			outputMode: "fs",
-			incremental: this.incremental,
-		};
-		await config.emit("eleventy.before", details);
-		const { passthroughCopy, templates } = await writer.write();
-		details.results = templates;
-		details.uses = config.usesGraph;
-		await config.emit("eleventy.after", details);
-		this.#logBuild(writer.getMetadata(), performance.now() - start);
-		return [passthroughCopy, templates];
+		await config.emit("eleventy.before");
+		const result = await writer.write();
+		await config.emit("eleventy.after", { dir: config.directories });
+		this.#logBuild(result, performance.now() - start);
+		return result.copies;
 	}
 
-	#logBuild({ copyCount, skipCount, writeCount }, elapsed) {
-		const copied = copyCount ? `Copied ${kleur.bold(copyCount)} ` : "";
+	#logBuild({ copies, skipCount, writeCount }, elapsed) {
+		const copied = copies.size ? `Copied ${kleur.bold(copies.size)} ` : "";
 		const written = `Wrote ${kleur.bold(writeCount)} ${writeCount === 1 ? "file" : "files"}`;
 		const skipped = skipCount ? ` (skipped ${skipCount})` : "";
 		const duration = kleur.bold((elapsed / 1000).toFixed(2));
@@ -155,7 +132,7 @@ export default class Core {
 					await this.#rebuild(batch);
 					await this.config.emit("eleventy.afterwatch");
 				} catch (error) {
-					if (this.env.source === "cli" || !(error instanceof BuildError)) throw error;
+					if (this.options.source === "cli" || !(error instanceof BuildError)) throw error;
 					const message = formatError(error);
 					this.#logger.error(`Watch build failed:\n${message}`);
 					this.#server?.sendError(message);
@@ -180,8 +157,7 @@ export default class Core {
 			this.config.templateCache.delete(file);
 		}
 		this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
-		if (reset) await this.config.emit("eleventy.reset");
-		const [copies] = await this.#build(ignoresChanged ? [] : changes, reset);
+		const copies = await this.#build(ignoresChanged ? [] : changes, reset);
 		if (this.#closing) return;
 		if (reset || ignoresChanged) await this.#startWatch();
 		else this.#watcher.addModules(this.#modules.takeNewFiles());
