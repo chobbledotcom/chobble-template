@@ -14,7 +14,8 @@ class TemplateContentRenderError extends BuildError {}
 class TemplateContent {
 	// Renderers capture Liquid's include cache. Share them between pages of a
 	// paginated template, never across builds.
-	#compiled;
+	#body;
+	#expressions;
 
 	constructor(inputPath, extensionMap) {
 		this.inputPath = inputPath;
@@ -40,18 +41,15 @@ class TemplateContent {
 		}
 	}
 
-	async compile(str, bypassMarkdown = false) {
-		const cache = this.#compiled ??= new Map();
-		// A computed value may be identical to the page body but skip Markdown.
-		const key = bypassMarkdown ? str : this;
-		if (cache.has(key)) return cache.get(key);
-
+	compile(str, bypassMarkdown = false) {
 		try {
-			const result = this.templateRender.compile(str, bypassMarkdown);
-			cache.set(key, result);
-			return await result;
+			if (!bypassMarkdown) return this.#body ??= this.templateRender.compile(str, false);
+			// Permalinks and computed strings skip Markdown, even when they
+			// happen to contain the exact same text as the page body.
+			const expressions = this.#expressions ??= new Map();
+			if (!expressions.has(str)) expressions.set(str, this.templateRender.compile(str, true));
+			return expressions.get(str);
 		} catch (error) {
-			cache.delete(key);
 			throw new TemplateContentCompileError(
 				`Having trouble compiling template ${this.inputPath}`,
 				error,
@@ -76,7 +74,7 @@ class TemplateContent {
 				return str;
 			}
 
-			const fn = await this.compile(str, bypassMarkdown);
+			const fn = this.compile(str, bypassMarkdown);
 			if (fn === undefined) return;
 			if (typeof fn !== "function") {
 				throw new Error(`The \`compile\` function did not return a function. Received ${fn}`);

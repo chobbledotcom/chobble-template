@@ -31,7 +31,6 @@ const rawEnd = "ENDRAW]]>";
 class TemplateLayout extends TemplateContent {
 	#chain;
 	#source;
-	#compiled;
 
 	constructor(key, extensionMap) {
 		super(resolveLayout(key, extensionMap), extensionMap);
@@ -77,7 +76,7 @@ class TemplateLayout extends TemplateContent {
 		let content = pageEntry.templateContent;
 		for (const layout of layouts) {
 			const { content: source } = layout.#source;
-			const render = await (layout.#compiled ??= layout.compile(source));
+			const render = layout.compile(source);
 			const wrap = layout.templateRender.extension === "md" && pageEntry.page.templateSyntax.endsWith("md");
 			if (wrap) content = rawStart + content + rawEnd;
 			content = await render({ ...pageEntry.data, content });
