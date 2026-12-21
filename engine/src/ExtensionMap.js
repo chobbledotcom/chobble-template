@@ -1,8 +1,9 @@
 import Liquid from "./Engines/Liquid.js";
 
-export const BUILTIN_EXTENSIONS = Object.freeze(["liquid", "md", "html"]);
+// Shorthand layouts prefer HTML when multiple extensions share a name.
+export const BUILTIN_EXTENSIONS = Object.freeze(["html", "liquid", "md"]);
 
-// One instance per build. Layout lookup and file discovery share the same order.
+// Layout and Liquid caches live for one build.
 export default class ExtensionMap {
 	#liquid;
 	layouts = new Map();
@@ -15,10 +16,6 @@ export default class ExtensionMap {
 
 	get liquid() {
 		return (this.#liquid ??= new Liquid(this.config));
-	}
-
-	getFileList(path) {
-		return this.extensions.map((extension) => `${path}.${extension}`);
 	}
 
 	getKey(path) {

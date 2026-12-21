@@ -4,23 +4,13 @@ import { mergeData } from "./Data/Merge.js";
 import TemplateContent from "./TemplateContent.js";
 
 function resolveLayout(key, extensionMap) {
-	const { config } = extensionMap;
-	const { directories } = config;
-	const name = config.layoutAliases[key] || key;
-	const lookup = (file) => {
-		const path = directories.getLayoutPath(file);
-		if (statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
-	};
-
-	const exact = lookup(name);
-	if (exact) return exact;
-	for (const file of extensionMap.getFileList(name)) {
-		const path = lookup(file);
-		if (path) return path;
+	const path = extensionMap.config.directories.getLayoutPath(key);
+	if (extensionMap.hasEngine(path) && statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
+	for (const extension of extensionMap.extensions) {
+		const file = `${path}.${extension}`;
+		if (statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
 	}
-
-	const path = directories.getLayoutPath(name);
-	throw new Error(`You’re trying to use a layout that does not exist: ${path} (via \`layout: ${key}\`)`);
+	throw new Error(`Layout "${key}" does not exist at ${path}.`);
 }
 
 // Keep a Markdown layout from parsing an already rendered Markdown page again.
@@ -44,7 +34,7 @@ class TemplateLayout extends TemplateContent {
 	}
 
 	// Resolve once, merge parent-first, render child-first. Detect cycles by
-	// resolved path because different aliases can point at the same file.
+	// resolved path because "base" and "base.html" can name the same file.
 	#resolve() {
 		const seen = new Set();
 		const layouts = [];

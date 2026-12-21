@@ -519,20 +519,20 @@ eleventyExcludeFromCollections: true
   });
 });
 
-test("changes to a parent layout reach pages using a child alias", () => {
+test("changes to a parent layout reach pages using a shorthand child layout", () => {
   withTempDir("parent-layout", (dir) => {
     fs.mkdirSync(path.join(dir, "src/_includes"), { recursive: true });
     const write = (file, text) => createTempFile(dir, file, text);
-    write("src/index.liquid", "---\nlayout: article\n---\nHello");
+    write("src/index.liquid", "---\nlayout: news.post\n---\nHello");
+    write("src/_includes/news.post.liquid", "Wrong layout");
     write(
-      "src/_includes/post.html",
+      "src/_includes/news.post.html",
       "---\nlayout: base\n---\n<b>{{ content }}</b>",
     );
     write("src/_includes/base.html", "<main>{{ content }}</main>");
     write(
       ".eleventy.js",
       `export default config => {
-         config.addLayoutAlias("article", "post.html");
          config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
          return { dir: { input: "src" } };
        };`,

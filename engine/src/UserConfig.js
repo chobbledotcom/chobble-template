@@ -25,7 +25,6 @@ export default class UserConfig {
 	liquidShortcodes = {};
 	transforms = {};
 	globalData = Object.create(null);
-	layoutAliases = {};
 	passthroughCopies = {};
 	fileCompilers = new Map();
 	ignores = new Set(defaultIgnores);
@@ -106,10 +105,6 @@ export default class UserConfig {
 			throw new UserConfigError(`Duplicate template extension: ${extension}`);
 		}
 		this.fileCompilers.set(extension, compiler);
-	}
-
-	addLayoutAlias(from, to) {
-		this.layoutAliases[from] = to;
 	}
 
 	addWatchTarget(target, { resetConfig } = {}) {

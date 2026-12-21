@@ -30,7 +30,6 @@ export default class UserConfig {
     addExtension(extension: string, compiler: FileCompiler): void;
     addGlobalData(name: string, data: unknown): this;
     addTransform(name: string, callback: Callback): void;
-    addLayoutAlias(from: string, to: string): void;
     addCollection(name: string, callback: Callback): void;
     #private;
 }

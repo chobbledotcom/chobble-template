@@ -19,7 +19,6 @@ import { configureCollectionLookup } from "#eleventy/collection-lookup.js";
 import { configureFileUtils } from "#eleventy/file-utils.js";
 import { configureFilters } from "#eleventy/filters.js";
 import { configureHtmlTransform } from "#eleventy/html-transform.js";
-import { configureLayoutAliases } from "#eleventy/layout-aliases.js";
 import { configureScreenshots } from "#eleventy/screenshots.js";
 import { configureStyleBundle } from "#eleventy/style-bundle.js";
 import { configureCollectionValidation } from "#eleventy/validate-collections.js";
@@ -34,7 +33,6 @@ const CONFIGURATORS = [
   configureBreadcrumbs,
   configureCollectionLookup,
   configureFilters,
-  configureLayoutAliases,
   configureFileUtils,
   configureGuides,
   configureDocsReferences,
