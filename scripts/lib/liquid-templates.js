@@ -22,7 +22,7 @@ declare const $empty: unknown;
 declare const $continue: number;
 declare const $forloop: { first: boolean; last: boolean; length: number; index: number; index0: number; rindex: number; rindex0: number };
 declare function $size(value: string | readonly unknown[] | undefined): number;
-declare function $size<T>(value: {size?: T}): T | undefined;
+declare function $size<T extends object>(value: T | undefined): "size" extends keyof T ? T["size"] : number;
 declare function $edge<T>(value: readonly T[] | undefined, key: "first" | "last"): T | undefined;
 declare function $edge<T, K extends keyof T>(value: T, key: K): T[K];
 declare function $contains(value: unknown, needle: unknown): boolean;

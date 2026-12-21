@@ -25,11 +25,13 @@ type NamedItem = { url: string; data: Pick<BaseItemData, "name"> };
 /** Liquid passes the resolved result of each filter to the next one. */
 export type Filters = {
   append(value: Scalar, suffix: Scalar): string;
-  default<T, F>(value: T, fallback: F): Exclude<T, Nil | false | ""> | F;
-  first<T>(items: readonly T[]): T | undefined;
-  first(text: string): string | undefined;
-  last<T>(items: readonly T[]): T | undefined;
-  last(text: string): string | undefined;
+  default<T, F, Allow extends boolean = false>(
+    value: T, fallback: F, option?: ["allow_false", Allow],
+  ): Exclude<T, Nil | "" | (true extends Allow ? never : false)> | F;
+  first<T>(items: readonly T[] | Nil): T | undefined;
+  first(text: string | Nil): string | undefined;
+  last<T>(items: readonly T[] | Nil): T | undefined;
+  last(text: string | Nil): string | undefined;
   map<T, K extends keyof T & string>(items: readonly T[], key: K): T[K][];
   replace(value: Scalar, pattern: string, replacement: Scalar): string;
   slice<T>(items: readonly T[], start: number, length?: number): T[];

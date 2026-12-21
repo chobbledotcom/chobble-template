@@ -23,14 +23,17 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
       {% endcase %}`,
     "blocks/hero": `{% comment %}{{ block.bad }}{% endcomment %}
       {% if block.image %}{% image block.image, block.image_alt %}{% endif %}
+      {% assign button = block.buttons | first %}{{ button.text }}
+      {% assign final = block.buttons | last %}{{ final.href }}
       {% include "design-system/hero-content.html", block: block %}`,
+    "blocks/markdown": "{{ block.compact | default: true, allow_false: true }}",
     "blocks/include": "{% include block.file %}",
     "blocks/features": `{% for item in block.items %}
       {% assign last_item = item %}{% capture label %}{{ item.name }}{% endcapture %}
       {% endfor %}{{ last_item.name }} {{ label | upcase }}
       {% for item in block.items offset: continue %}{{ item.name }}{% endfor %}
       {{ block.items["first"].name }} {{ block.items['last'].name }}
-      {{ block.items["size"] }} {{ "Story" | renderContent: "md" }}`,
+      {{ block.items["size"] }} {{ block.size }} {{ "Story" | renderContent: "md" }}`,
   });
   expect(result.status, result.output).toBe(0);
 }, 15000);
@@ -55,7 +58,8 @@ beforeAll(() => {
 {% endfor %}`,
     "blocks/hero": `{{ "café" }} {{ block.layuot }}
 {% if config.currnecy %}{{ site.nmae }}{% endif %}
-{% image block.image_alt, block.bad_alt %}`,
+{% image block.image_alt, block.bad_alt %}
+{% assign first_button = block.buttons | first %}{{ first_button.hreff }}`,
     "blocks/gallery": `{% assign pictures = block.items | slice: 0, 2 %}
 {% for pic in pictures %}{{ pic.captino }}{% assign last_pic = pic %}{% endfor %}
 {{ last_pic.captino }}
@@ -65,7 +69,8 @@ beforeAll(() => {
 {{ block.content | renderContent }}
 {{ block.content | renderContent: "html" }}
 {{ block.content | renderContent: "liquid" }}
-{{ block.content | renderContent: "liquid,md" }}`,
+{{ block.content | renderContent: "liquid,md" }}
+{{ block.compact | default: true, allow_false: "yes" }}`,
     "blocks/stats": `{{ block.items['first'].tyop }}
 {% for item in block.items offset: contnue %}{{ item }}{% endfor %}`,
     "blocks/cta": `{% include "design-system/button.html", text: "a", href: "/", variant: "primary", typo: true %}`,
@@ -82,6 +87,8 @@ test.each([
   ["configuration in a condition", /hero\.html\(2,14\).*'currnecy'/],
   ["site property", /hero\.html\(2,33\).*'nmae'/],
   ["shortcode property", /hero\.html\(3,33\).*'bad_alt'/],
+  ["optional list element", /hero\.html\(4,\d+\).*'hreff'/],
+  ["nonboolean allow_false", /markdown\.html\(7,\d+\).*boolean/],
   ["assigned and sliced list", /gallery\.html\(2,\d+\).*'captino'/],
   ["field on an assignment after a loop", /gallery\.html\(3,13\).*'captino'/],
   ["out-of-scope loop item", /gallery\.html\(4,4\).*'pic'/],
