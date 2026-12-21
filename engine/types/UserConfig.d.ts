@@ -4,8 +4,6 @@ type Callback = (...args: any[]) => unknown;
 export default class UserConfig {
     readonly directories: {
         readonly input: string;
-        readonly inputFile?: string;
-        readonly inputGlob?: string;
         readonly output: string;
         readonly data: string;
         readonly includes: string;

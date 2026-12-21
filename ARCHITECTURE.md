@@ -93,8 +93,9 @@ disagree with reality, regenerate rather than trusting either.
 
 `npm run build` runs `scripts/eleventy-build.js` with the local `@chobble/engine`
 package, then checks every internal link. The engine renders Liquid, HTML and
-Markdown pages. Sass sources are not pages or collection members. The engine
-does not aim to run arbitrary Eleventy projects. In order:
+Markdown pages from one input directory, not a single file or glob. Sass
+sources are not pages or collection members. The engine does not aim to run
+arbitrary Eleventy projects. In order:
 
 1. **Site data validation.** `validateSiteData()` scans the identity files
    for placeholder values before Eleventy starts; then, as Eleventy loads its

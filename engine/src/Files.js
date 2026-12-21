@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import { LOCAL_DATA_SUFFIX } from "./Data/TemplateData.js";
-import { isTemplate, TEMPLATE_EXTENSIONS } from "./TemplateFileSlug.js";
+import { TEMPLATE_EXTENSIONS } from "./TemplateFileSlug.js";
 import TemplatePassthrough from "./TemplatePassthrough.js";
 import { dirContains } from "./Util/PathNormalizer.js";
 import { findFiles } from "./Util/GlobMatcher.js";
@@ -29,9 +29,9 @@ export class Files {
 	#globalData;
 
 	constructor(config) {
-		const { input, output, inputFile, inputGlob, data, includes, layouts } = config.directories;
+		const { input, output, data, includes, layouts } = config.directories;
 		this.passthrough = new TemplatePassthrough(config);
-		this.templateGlob = inputFile || inputGlob || `${input}**/*.{${TEMPLATE_EXTENSIONS.join(",")}}`;
+		this.templateGlob = `${input}**/*.{${TEMPLATE_EXTENSIONS.join(",")}}`;
 		this.dataGlob = `${data}**/*.{json,js}`;
 		this.ignoreFiles = new Set(["./.eleventyignore", `${input}.eleventyignore`, "./.gitignore"]);
 
@@ -56,8 +56,7 @@ export class Files {
 	}
 
 	getFiles() {
-		return this.#templates ??= findFiles(this.templateGlob, this.templateIgnores)
-			.then((files) => files.filter(isTemplate));
+		return this.#templates ??= findFiles(this.templateGlob, this.templateIgnores);
 	}
 
 	getGlobalDataFiles() {
