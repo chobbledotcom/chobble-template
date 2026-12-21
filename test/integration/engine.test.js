@@ -1,4 +1,8 @@
 import { execFileSync } from "node:child_process";
+import {
+  parseFrontMatter,
+  stringifyFrontMatter,
+} from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
 import ComputedData from "#engine/Data/ComputedData.js";
 import {
@@ -25,6 +29,60 @@ const buildWithConfig = (dir, config) => {
     stdio: "pipe",
   });
 };
+
+describe("front matter", () => {
+  test("preserves blank lines in a CRLF body after a BOM and YAML header", () => {
+    const source = "\uFEFF---yml\r\ntitle: News\r\n---  \r\n\r\nBody\r\n";
+    expect(parseFrontMatter(source)).toEqual({
+      data: { title: "News" },
+      content: "\r\nBody\r\n",
+    });
+  });
+
+  test("a comment-only YAML header leaves the body intact", () => {
+    expect(parseFrontMatter("---\n  # Draft\n---\nNews")).toEqual({
+      content: "News",
+      data: {},
+    });
+  });
+
+  test("a Markdown rule inside a review is not a second header", () => {
+    const content = "---\nrating: 1\n---\nReview\n";
+    const stored = stringifyFrontMatter(content, { rating: 5 });
+    expect(parseFrontMatter(stored)).toEqual({ data: { rating: 5 }, content });
+  });
+
+  test("data-only readers reject JavaScript instead of executing it", () => {
+    expect(() => parseFrontMatter("---js\n{ rating: 5 }\n---")).toThrow(
+      /unsupported front matter language: js/i,
+    );
+  });
+
+  test("JavaScript templates can await data and read their own input path", () => {
+    withTempDir("js-header", (dir) => {
+      createTempFile(
+        dir,
+        "index.liquid",
+        `---javascript
+import { basename } from "node:path";
+const title = await Promise.resolve(basename(page.inputPath));
+---
+{{ title }}`,
+      );
+      buildWithConfig(dir, "export default () => {};");
+      expect(readIndex(dir)).toBe("index.liquid");
+    });
+  });
+
+  test("reports an unclosed header with the template path", () => {
+    withTempDir("open-header", (dir) => {
+      createTempFile(dir, "post.md", "---\ntitle: Lost\n");
+      expect(() => buildWithConfig(dir, "export default () => {};")).toThrow(
+        /post\.md[\s\S]*Missing closing ---/,
+      );
+    });
+  });
+});
 
 describe("passthrough copies", () => {
   const build = (dir, copies) =>

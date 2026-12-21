@@ -82,7 +82,6 @@
 		"@sindresorhus/slugify": "^3.0.0",
 		"chrome-launcher": "^1.2.1",
 		"esbuild": "^0.25.0",
-		"gray-matter": "^4.0.3",
 		"instant.page": "^5.2.0",
 		"lighthouse": "^12.8.2",
 		"linkify-html": "^4.3.2",

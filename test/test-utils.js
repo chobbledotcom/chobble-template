@@ -7,7 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import matter from "gray-matter";
+import { stringifyFrontMatter } from "@chobble/engine/front-matter";
 import { expect, vi } from "vitest";
 import { ROOT_DIR, SRC_DIR } from "#lib/paths.js";
 
@@ -268,7 +268,7 @@ const item = (name, options = {}) => ({
  */
 
 const createFrontmatter = (frontmatterData, content = "") =>
-  matter.stringify(content, frontmatterData);
+  stringifyFrontMatter(content, frontmatterData);
 
 // ============================================
 // Eleventy-specific assertion helpers

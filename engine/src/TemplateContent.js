@@ -1,7 +1,5 @@
 import { readFileSync } from "node:fs";
-import matter from "@11ty/gray-matter";
-
-import JavaScriptFrontMatter from "./Engines/FrontMatter/JavaScript.js";
+import { parseTemplate } from "./FrontMatter.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import TemplateData from "./Data/TemplateData.js";
 import TemplateRender from "./TemplateRender.js";
@@ -31,24 +29,15 @@ class TemplateContent {
 	async read() {
 		const source = this.#file?.source ?? readFileSync(this.inputPath, "utf8");
 		if (this.#file) this.#file.source = source;
-		let parsed;
 		try {
-			parsed = matter(source, {
-				filePath: this.inputPath,
-				engines: { js: JavaScriptFrontMatter, javascript: JavaScriptFrontMatter },
-			});
-			// JavaScript front matter can import modules asynchronously.
-			parsed.data = await parsed.data;
+			const { content, data } = await parseTemplate(source, this.inputPath);
+			return { content, data: TemplateData.cleanupData(data, { file: this.inputPath }) };
 		} catch (error) {
 			throw new TemplateContentFrontMatterError(
 				`Having trouble reading front matter from template ${this.inputPath}`,
 				error,
 			);
 		}
-		return {
-			content: parsed.content,
-			data: TemplateData.cleanupData({ ...parsed.data }, { file: this.inputPath }),
-		};
 	}
 
 	async compile(str, bypassMarkdown = false, engineOverride) {

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import matter from "gray-matter";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
 import markdownIt from "markdown-it";
 import { registerFilters } from "#eleventy/register.js";
 import { toBlockArray } from "#utils/block-columns.js";
@@ -131,7 +131,8 @@ const snippetPath = (name, baseDir, language = "") => {
 };
 
 /** @param {string} file - A snippet path from snippetPath */
-const loadSnippet = (file) => (fs.existsSync(file) ? matter.read(file) : null);
+const loadSnippet = (file) =>
+  fs.existsSync(file) ? parseFrontMatter(fs.readFileSync(file, "utf8")) : null;
 
 const readSnippetData = memoize(
   /**

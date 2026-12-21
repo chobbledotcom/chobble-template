@@ -1,18 +1,19 @@
-import { RetrieveGlobals } from "../../Util/RetrieveGlobals.js";
+import { isBuiltin } from "node:module";
+import { importFromString, parseCode, walkCode } from "import-module-string";
 
-// `javascript` Front Matter Type
-export default function (frontMatterCode, context = {}) {
-	let { filePath } = context;
-
-	// Legacy `javascript` type was removed in @11ty/gray-matter@2 to avoid eval()
-	let trimmed = frontMatterCode.trimStart();
-	if (trimmed.startsWith("{")) {
-		return RetrieveGlobals(`export default ${trimmed}`, filePath, {
-			isJavaScriptFrontMatterCompat: true, // turns off implicit exports
-		}).then((res) => {
-			return res.default;
-		});
+export async function scriptData(source, inputPath) {
+	const literal = source.trimStart().startsWith("{");
+	const code = literal ? `export default ${source}` : source;
+	const data = { page: { inputPath } };
+	const ast = parseCode(code);
+	const { imports } = walkCode(ast);
+	for (const name of imports) {
+		if (isBuiltin(name)) continue;
+		// Resolve local modules and packages from the template, not the engine.
+		const { RetrieveGlobals } = await import("node-retrieve-globals");
+		const vm = new RetrieveGlobals(code, { filePath: inputPath, transformEsmImports: true });
+		return vm.getGlobalContext(data, { reuseGlobal: true, dynamicImport: true });
 	}
-
-	return RetrieveGlobals(frontMatterCode, filePath);
+	const result = await importFromString(code, { ast, data, filePath: inputPath, implicitExports: !literal });
+	return literal ? result.default : result;
 }
