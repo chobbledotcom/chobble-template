@@ -195,7 +195,7 @@ const filterTargets = new Map([
   ["fileInfo", "Download"],
   ["normalizeImageUrl", "Image"],
   ["snippet_blocks", "Snippet"],
-  ["renderFile", "RenderFile"],
+  ["renderFile", "Include"],
 ]);
 
 /** @param {Value} value @param {Locals} locals @returns {Part} */

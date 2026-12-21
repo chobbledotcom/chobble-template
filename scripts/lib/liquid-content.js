@@ -143,7 +143,7 @@ export const liquidContent = async (file, source, schemas) => {
     renderPage,
   );
   const checks = [
-    checkPageReferences(data, file),
+    checkPageReferences(data, file, locations),
     checkBlocks(blocks, locations, schemas, data.blocks),
   ];
   // Only the blocks reach the caller. Snippet metadata is not in its scope.

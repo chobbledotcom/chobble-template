@@ -170,8 +170,15 @@ const pageReference = (node, target) => {
   return [atNode(JSON.stringify(node), node, target), ";\n"];
 };
 
-/** @param {Record<string, unknown>} data @param {string} file */
-export const checkPageReferences = (data, file) => [
+/** @param {Record<string, unknown>} data @param {string} file @param {Locations} locations */
+export const checkPageReferences = (data, file, locations) => [
+  data.tags && !Array.isArray(data.tags) && !/\.ya?ml$/.test(file)
+    ? [
+        "const ",
+        atNode("$tags", locations.get(data.tags)?.node),
+        `: string | false | 0 | null = ${JSON.stringify(data.tags)};\n`,
+      ]
+    : "",
   pageReference(data.layout, "Layout"),
   pageReference(data.thumbnail, "Thumbnail"),
   pageReference(data.gallery, "Thumbnail"),

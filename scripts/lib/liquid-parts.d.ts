@@ -1,4 +1,4 @@
-export type Target = "Image" | "Thumbnail" | "Download" | "Snippet" | "Include" | "RenderFile" | "Category" | "Item" | "Collection" | "Layout";
+export type Target = "Image" | "Thumbnail" | "Download" | "Snippet" | "Include" | "Category" | "Item" | "Collection" | "Layout";
 export type Targets = Record<Target, string>;
 
 export type Span = {

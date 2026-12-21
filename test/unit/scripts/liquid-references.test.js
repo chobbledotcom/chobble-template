@@ -16,6 +16,7 @@ const checkReferences = (pages) =>
       "src/news/news.11tydata.js": `export default { tags: ["news", 'notices'] };`,
       "src/_includes/legal.txt": "Hello {{ name }}",
       "src/utils/map.xml": "<map/>",
+      "src/pages/excluded.md": "---\ntags: 1\n---",
       "src/news/spring.md":
         "---\ntags: [special, hidden]\neleventyExcludeFromCollections: hidden\n---\n# Spring",
       "src/utils/fragment.html": "<span>News</span>",
@@ -34,6 +35,7 @@ blocks:
   - { type: snippet, reference: promo }
   - { type: snippet, reference: src/snippets/promo.md }
   - { type: include, file: aside.html }
+  - { type: include, file: utils/fragment.html }
   - { type: items, collection: news }
   - { type: items, collection: special }
   - { type: items, collection: notices }
@@ -48,6 +50,7 @@ blocks:
 ---
 {% image 'card.svg', 'Card' %}
 {% include 'aside.html' %}
+{% include 'utils/fragment.html' %}
 {{ 'promo' | snippet_blocks | size }}
 {{ 'utils/fragment.html' | renderFile: site }}
 {{ 'utils/footer' | renderFile: site }}
@@ -82,6 +85,7 @@ guide-category: promo
 {% image 'missing.png', 'Photo' %}
 {{ 'no-snippet' | snippet_blocks | size }}
 {{ '/files/lost.txt' | fileInfo }}`,
+    "src/pages/bad-tags.md": "---\ntags: 1\n---\n{{ site.badTagField }}",
     "src/excluded.yml": "blocks: [{ type: items, collection: hidden }]",
     "src/pages/missing.md": "{{ 'utils/no.html' | renderFile: site }}",
     "src/video.yml": `blocks:
@@ -110,6 +114,8 @@ test.each([
   ["start.md", 7, "missing.png"],
   ["start.md", 8, "no-snippet"],
   ["start.md", 9, "/files/lost.txt"],
+  ["bad-tags.md", 2, "not assignable"],
+  ["bad-tags.md", 4, "badTagField"],
   ["excluded.yml", 1, "hidden"],
   ["missing.md", 1, "utils/no.html"],
   ["video.yml", 3, "bad.jpg"],

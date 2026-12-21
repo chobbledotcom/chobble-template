@@ -88,8 +88,7 @@ const pathTargets = (files, pages, templates) => {
   return {
     ...imageTargets(files),
     Download: alternatives(files.flatMap((name) => [name, `/${name}`])),
-    Include: alternatives(includes),
-    RenderFile: alternatives([...includes, ...files.flatMap(liquidNames)]),
+    Include: alternatives([...includes, ...files.flatMap(liquidNames)]),
     Snippet: alternatives(contentNames(pages, "snippets/")),
     Category: alternatives(contentNames(pages, "guide-categories/")),
     Item: alternatives(itemPaths(pages)),
@@ -101,13 +100,16 @@ const pathTargets = (files, pages, templates) => {
 const pageCollections = async (file) => {
   const source = await readFile(file, "utf8");
   if (!source.includes("tags")) return [];
-  // A partial header in the editor is diagnosed by the file transform.
-  // Only recover from a header parse error, not a failed read.
+  // The file transform diagnoses malformed headers and invalid tag values.
+  // Neither should prevent unrelated files from opening, even if this page
+  // is outside the tsconfig. Read errors still propagate.
   const parseHeader = async () => parseFrontMatter(source);
   const page = await parseHeader().catch(() => undefined);
-  return page
-    ? Array.from(getIncludedCollectionNames(mergeData({}, page.data)))
-    : [];
+  if (!page) return [];
+  const data = mergeData({}, page.data);
+  const { tags } = data;
+  if (tags && typeof tags !== "string" && !Array.isArray(tags)) return [];
+  return Array.from(getIncludedCollectionNames(data));
 };
 
 /** Keep site files out of the module cache: a new project after a rename
