@@ -244,6 +244,38 @@ const runWatchingEngine = (dir, runMode, action) => {
   );
 };
 
+test("editing a cached Liquid include updates both the page and its layout", () => {
+  withTempDir("watch-include", (dir) => {
+    fs.mkdirSync(path.join(dir, "_includes"));
+    const part = "{% include 'part.html' %}";
+    createTempFile(dir, "_includes/part.html", "Old");
+    createTempFile(dir, "_includes/frame.html", `${part}:{{ content }}`);
+    createTempFile(
+      dir,
+      "index.liquid",
+      `---\nlayout: frame.html\n---\n${part}`,
+    );
+    createTempFile(
+      dir,
+      ".eleventy.js",
+      `export default config => {
+         config.setLiquidOptions({ cache: true });
+         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
+       };`,
+    );
+    const output = runWatchingEngine(
+      dir,
+      "watch",
+      `console.log(readFileSync("_site/index.html", "utf8"));
+       const rebuilt = once(process, "rebuilt");
+       writeFileSync("_includes/part.html", "New");
+       await rebuilt;`,
+    );
+    expect(output).toContain("Old:Old");
+    expect(readIndex(dir)).toBe("New:New");
+  });
+});
+
 test("a repeated directory watch keeps its configuration reset on nested edits", () => {
   withTempDir("watch-settings", (dir) => {
     fs.mkdirSync(path.join(dir, "settings/nested"), { recursive: true });

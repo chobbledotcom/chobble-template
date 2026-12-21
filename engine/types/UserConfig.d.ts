@@ -38,7 +38,6 @@ export default class UserConfig {
     setWatchThrottleWaitTime(time?: number): void;
     setQuietMode(enabled: boolean): void;
     addExtension(extension: string, compiler: FileCompiler): void;
-    setUseTemplateCache(enabled: boolean): void;
     addGlobalData(name: string, data: unknown): this;
     addTransform(name: string, callback: Callback): void;
     addLayoutAlias(from: string, to: string): void;

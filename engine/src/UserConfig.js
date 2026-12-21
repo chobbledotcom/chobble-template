@@ -41,7 +41,6 @@ export default class UserConfig {
 	chokidarConfig = {};
 	errorReporting = {};
 	useGitIgnore = true;
-	useTemplateCache = true;
 	quietMode = false;
 	concurrency = 1;
 
@@ -199,10 +198,6 @@ export default class UserConfig {
 
 	setUseGitIgnore(enabled) {
 		this.useGitIgnore = !!enabled;
-	}
-
-	setUseTemplateCache(enabled) {
-		this.useTemplateCache = !!enabled;
 	}
 
 	setLayoutResolution(enabled) {

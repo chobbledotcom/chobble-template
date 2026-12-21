@@ -12,23 +12,23 @@ class TemplateContentCompileError extends BuildError {}
 class TemplateContentRenderError extends BuildError {}
 
 class TemplateContent {
-	#file;
+	// Renderers capture Liquid's include cache. Share them between pages of a
+	// paginated template, never across builds.
+	#compiled;
 
 	constructor(inputPath, extensionMap) {
 		this.inputPath = inputPath;
 		this.extensionMap = extensionMap;
 		this.config = extensionMap.config;
 		this.templateRender = new TemplateRender(inputPath, extensionMap);
-		if (this.config.useTemplateCache) {
-			const { templateCache } = this.config;
-			if (!templateCache.has(inputPath)) templateCache.set(inputPath, {});
-			this.#file = templateCache.get(inputPath);
-		}
 	}
 
 	read() {
-		const source = this.#file?.source ?? readFileSync(this.inputPath, "utf8");
-		if (this.#file) this.#file.source = source;
+		const { templateCache } = this.config;
+		if (!templateCache.has(this.inputPath)) {
+			templateCache.set(this.inputPath, readFileSync(this.inputPath, "utf8"));
+		}
+		const source = templateCache.get(this.inputPath);
 		try {
 			const { content, data } = parseFrontMatter(source);
 			return { content, data: TemplateData.cleanupData(data, { file: this.inputPath }) };
@@ -43,21 +43,17 @@ class TemplateContent {
 	async compile(str, bypassMarkdown = false, engineOverride) {
 		const renderer = this.templateRender;
 		const syntax = renderer.getEnginesList(engineOverride);
-		let cache;
-		let key;
-		if (this.#file) {
-			cache = this.#file.compiled ??= new Map();
-			// The same text may be a page body, a permalink or a computed value.
-			key = `${syntax}:${bypassMarkdown}:${str}`;
-			if (cache.has(key)) return cache.get(key);
-		}
+		const cache = this.#compiled ??= new Map();
+		// The same text may be a page body, a permalink or a computed value.
+		const key = `${syntax}:${bypassMarkdown}:${str}`;
+		if (cache.has(key)) return cache.get(key);
 
 		try {
 			const result = renderer.compile(str, syntax, bypassMarkdown);
-			cache?.set(key, result);
+			cache.set(key, result);
 			return await result;
 		} catch (error) {
-			cache?.delete(key);
+			cache.delete(key);
 			throw new TemplateContentCompileError(
 				`Having trouble compiling template ${this.inputPath}`,
 				error,

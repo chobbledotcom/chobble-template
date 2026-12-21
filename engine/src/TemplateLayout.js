@@ -68,7 +68,6 @@ class TemplateLayout extends TemplateContent {
 	}
 
 	static getTemplate(key, extensionMap) {
-		if (!extensionMap.config.useTemplateCache) return new TemplateLayout(key, extensionMap);
 		const { layouts } = extensionMap;
 		if (!layouts.has(key)) layouts.set(key, new TemplateLayout(key, extensionMap));
 		return layouts.get(key);
