@@ -12,7 +12,12 @@ function readIgnores(file, patterns) {
 		const line = raw.trim();
 		// Ignore files are exclusion-only; negation has never been supported.
 		if (!line || line.startsWith("#") || line.startsWith("!")) continue;
-		patterns.add(path.join(dir, line, line.endsWith("/") ? "**" : ""));
+		// In .gitignore a trailing slash restricts the kind, not the depth.
+		// A leading or interior slash anchors the pattern to the ignore file.
+		const directory = line.endsWith("/");
+		const name = directory ? line.slice(0, -1) : line;
+		const anywhere = file === "./.gitignore" && !name.includes("/");
+		patterns.add(path.join(dir, anywhere ? "**" : "", name, directory ? "**" : ""));
 	}
 }
 

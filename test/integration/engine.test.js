@@ -307,6 +307,28 @@ test("a repeated directory watch keeps its configuration reset on nested edits",
   });
 });
 
+test("gitignore distinguishes nested directory names from anchored paths", () => {
+  withTempDir("ignore-depth", (dir) => {
+    createTempFile(
+      dir,
+      ".gitignore",
+      "drafts/\n/src/private/\nsrc/local/\n*.skip.md\n",
+    );
+    const hidden = ["drafts", "posts/drafts", "private", "local"];
+    const visible = ["posts/private", "posts/local", "draftsmanship"];
+    for (const folder of [...hidden, ...visible]) {
+      fs.mkdirSync(path.join(dir, "src", folder), { recursive: true });
+      createTempFile(dir, `src/${folder}/index.md`, "Post");
+    }
+    createTempFile(dir, "src/posts/secret.skip.md", "Hidden");
+    buildWithConfig(dir, 'export default () => ({ dir: { input: "src" } });');
+    const published = (folder) =>
+      fs.existsSync(path.join(dir, "_site", folder, "index.html"));
+    expect([...hidden, "posts/secret.skip"].filter(published)).toEqual([]);
+    expect(visible.filter(published)).toEqual(visible);
+  });
+});
+
 test("removing an ignore rule publishes the page and watches later edits", () => {
   withTempDir("watch-ignores", (dir) => {
     fs.mkdirSync(path.join(dir, "src/drafts"), { recursive: true });
