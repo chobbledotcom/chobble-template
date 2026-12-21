@@ -35,8 +35,11 @@ async function refreshPage(templates) {
 	const next = new DOMParser().parseFromString(page.content, "text/html");
 	morphdom(document.documentElement, next.documentElement, {
 		onBeforeElUpdated: beforeUpdate,
-		// Keep stylesheets inserted at runtime by components.
-		onBeforeNodeDiscarded: (node) => node.nodeName !== "LINK",
+		// Removed links may be authored or injected by a component. A fresh
+		// navigation drops stale CSS and lets components recreate their styles.
+		onNodeDiscarded(node) {
+			if (node.nodeName === "LINK" && node.relList.contains("stylesheet")) location.reload();
+		},
 		onNodeAdded(node) {
 			if (node.nodeName === "SCRIPT") location.reload();
 		},
