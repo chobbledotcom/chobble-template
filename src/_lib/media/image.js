@@ -184,13 +184,9 @@ const computeLocalImageHtml = async (props) => {
 
 /** @param {import("#lib/types").UserConfig} eleventyConfig */
 const configureImages = async (eleventyConfig) => {
-  const imageFiles = ["src/images/*.jpg"].flatMap((pattern) =>
-    globSync(pattern, { cwd: "." }),
-  );
-
-  // Images are written at build time, including in serve mode.
-  const { setupLogger } = await getEleventyImg();
-  setupLogger(eleventyConfig, {});
+  const imageFiles = globSync("src/images/*.jpg");
+  const { setupLogger } = await import("@chobble/image");
+  setupLogger(eleventyConfig);
 
   eleventyConfig.addShortcode("image", imageShortcode);
   eleventyConfig.addFilter("normalizeImageUrl", normalizeImageUrl);

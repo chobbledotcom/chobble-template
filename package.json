@@ -72,7 +72,6 @@
 		"zod": "^3.25.76"
 	},
 	"dependencies": {
-		"@11ty/eleventy-img": "7.0.0",
 		"@botpoison/browser": "^0.1.34",
 		"@chobble/engine": "file:engine",
 		"@chobble/image": "file:image",

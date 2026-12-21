@@ -233,6 +233,13 @@ describe("Chobble Image", () => {
         ).toEqual(["Processing <Buffer>", "2 images optimized (1 cached)"]);
         logWithOptions.mockClear();
         config.emit("eleventy.before");
+        await image(bytes, { outputDir });
+        config.emit("eleventy.after");
+        expect(logWithOptions.mock.calls.at(-1)[0].message).toBe(
+          "1 image optimized (1 cached)",
+        );
+        logWithOptions.mockClear();
+        config.emit("eleventy.before");
         config.emit("eleventy.after");
         expect(logWithOptions).not.toHaveBeenCalled();
       } finally {
@@ -261,6 +268,16 @@ describe("Chobble Image", () => {
       );
       expect(standalone).toContain('sizes="auto"');
       expect(generateHTML({ webp, jpeg }, attrs)).toContain(standalone);
+    }));
+
+  test("lazy sources can use automatic sizing with just one JPEG fallback", () =>
+    withVariants(({ jpeg, webp }) => {
+      const html = generateHTML(
+        { webp, jpeg: [jpeg[0]] },
+        { alt: "", loading: "lazy" },
+      );
+      expect(html).toMatch(/<source [^>]*sizes="auto"/);
+      expect(html).toMatch(/<img [^>]*sizes="auto"/);
     }));
 
   test("requires sizes wherever eager markup uses width descriptors", () =>

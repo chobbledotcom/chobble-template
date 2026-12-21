@@ -10,7 +10,7 @@ import Util from "./util.js";
 import ImagePath from "./image-path.js";
 
 import { getDefaults } from "./global-options.js";
-import { existsCache, memCache, diskCache } from "./caches.js";
+import { cacheImage, cachedOutputSize } from "./caches.js";
 
 const debug = createDebug("Eleventy:Image");
 const debugAssets = createDebug("Eleventy:Assets");
@@ -56,13 +56,7 @@ export default class Image {
 
     opts.__originalSrc = this.src;
 
-    if(this.isRemoteUrl) {
-      opts.sourceUrl = this.src; // the source url
-    } else if(Buffer.isBuffer(this.src)) {
-      opts.sourceUrl = this.src.toString();
-      opts.__originalSize = this.src.length;
-    } else {
-      // Important: do not cache this
+    if(!this.isRemoteUrl && !Buffer.isBuffer(this.src)) {
       opts.__originalSize = fs.statSync(this.src).size;
     }
 
@@ -150,7 +144,7 @@ export default class Image {
 
     let hashContents = [];
 
-    if(existsCache.exists(this.src)) {
+    if(!this.isRemoteUrl && !Buffer.isBuffer(this.src)) {
       // This *is* a duplicate read but we intentionally don’t cache or reuse to reduce memory usage
       let fileContents = fs.readFileSync(this.src);
 
@@ -290,19 +284,6 @@ export default class Image {
     return Math.floor(newWidth * originalDimensions.height / originalDimensions.width);
   }
 
-  isOutputCached(targetFile, sourceInput) {
-    if(!this.options.useCache) {
-      return false;
-    }
-
-    // last cache was a miss, so we must write to disk
-    if(this.assetCache && !this.assetCache.wasLastFetchCacheHit()) {
-      return false;
-    }
-
-    return diskCache.isCached(targetFile, sourceInput);
-  }
-
   async resize() {
     // Hand Sharp the local path directly. Only remote inputs need buffering.
     let input = await this.rawInput;
@@ -318,6 +299,8 @@ export default class Image {
     let outputFilePromises = [];
 
     let fullStats = this.getFullStats(sharpMetadata);
+    const reuseOutputs = this.options.useCache &&
+      (!this.assetCache || this.assetCache.wasLastFetchCacheHit());
 
     for(let outputFormat in fullStats) {
       for(let stat of fullStats[outputFormat]) {
@@ -352,9 +335,10 @@ export default class Image {
 
         // A crop can change the dimensions and filename. Resolve both before
         // looking up the output, even when no pixels need to be written.
-        if(this.isOutputCached(stat.outputPath, input)) {
-          stat.size = fs.statSync(stat.outputPath).size;
-          outputFilePromises.push(Promise.resolve(stat));
+        const size = reuseOutputs ? cachedOutputSize(stat.outputPath, input) : undefined;
+        if(size !== undefined) {
+          stat.size = size;
+          outputFilePromises.push(stat);
           continue;
         }
 
@@ -425,21 +409,7 @@ export default class Image {
 
   // Factory to return from cache if available
   static create(src, options = {}) {
-    let img = new Image(src, options);
-
-    // use resolved options for this
-    if(!img.options.useCache) {
-      return img;
-    }
-
-    let key = img.getInMemoryCacheKey();
-    let cached = memCache.get(key, true);
-    if(cached) {
-      return cached;
-    }
-
-    memCache.add(key, img);
-
-    return img;
+    const img = new Image(src, options);
+    return img.options.useCache ? cacheImage(img) : img;
   }
 }

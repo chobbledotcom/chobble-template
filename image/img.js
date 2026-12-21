@@ -5,7 +5,7 @@ import BuildLogger from "./src/build-logger.js";
 import Image from "./src/image.js";
 import DirectoryManager from "./src/directory-manager.js";
 import { getDefaults } from "./src/global-options.js";
-import { memCache, diskCache } from "./src/caches.js";
+import { cacheCounts, resetCaches } from "./src/caches.js";
 
 const debug = createDebug("Eleventy:Image");
 
@@ -25,33 +25,15 @@ export function setupLogger(eleventyConfig) {
     return;
   }
 
-  buildLogger.setupOnce(eleventyConfig, () => {
-    // before build
-    memCache.resetCount();
-    diskCache.resetCount();
-  }, () => {
-    // after build
-    let [memoryCacheHit] = memCache.getCount();
-    let [diskCacheHit, diskCacheMiss] = diskCache.getCount();
-    // these are unique images, multiple requests to optimize the same image are de-duplicated
-
-    let cachedCount = memoryCacheHit + diskCacheHit;
-    let optimizedCount = diskCacheMiss + diskCacheHit + memoryCacheHit;
-
-    let msg = [];
-    msg.push(`${optimizedCount} ${optimizedCount !== 1 ? "images" : "image"} optimized`);
-
-    if(cachedCount > 0) {
-      msg.push(` (${cachedCount} cached)`);
-    }
-
-    if(optimizedCount > 0) {
-      eleventyConfig?.logger?.logWithOptions({
-        message: msg.join(""),
-        prefix: "[chobble/image]",
-        color: "green",
-      });
-    }
+  buildLogger.setupOnce(eleventyConfig, resetCaches, () => {
+    const { total, cached } = cacheCounts();
+    if (!total) return;
+    const suffix = cached ? ` (${cached} cached)` : "";
+    eleventyConfig.logger.logWithOptions({
+      message: `${total} ${total === 1 ? "image" : "images"} optimized${suffix}`,
+      prefix: Image.LOG_PREFIX,
+      color: "green",
+    });
   });
 }
 
