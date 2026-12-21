@@ -1143,6 +1143,19 @@ describe("Chobble engine", () => {
     expect(page.summary).toBe("single/nested");
   });
 
+  test("returned branches see later writes even when nested in a new result", async () => {
+    const computed = new ComputedData();
+    computed.add("summary", (data) => data.seo);
+    computed.add("cards", async (data) => [{ meta: data.seo }]);
+    computed.add("seo.title", (data) => data.city.toUpperCase());
+    const page = { city: "Berlin", seo: { title: "Original" } };
+    await computed.setupData(page);
+    expect([page.summary.title, page.cards[0].meta.title]).toEqual([
+      "BERLIN",
+      "BERLIN",
+    ]);
+  });
+
   test("enumerates a computed object that had no authored fields", async () => {
     const computed = new ComputedData();
     computed.add("summary", (data) => Object.values(data.seo).join(","));

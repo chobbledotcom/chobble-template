@@ -1,3 +1,5 @@
+import { isPlainObject } from "./Merge.js";
+
 // Liquid wraps errors thrown during property lookup, preserving the original.
 export class PendingRead extends Error {
 	constructor(dependency) {
@@ -6,8 +8,24 @@ export class PendingRead extends Error {
 	}
 }
 
-export function computedInput(data, pending, root, current, collectionsReady) {
+// A field can return a branch without reading its children, even inside a
+// new object or array. A later write replaces that branch, so don't publish
+// the old reference. Inspect data properties only, never collection getters.
+function checkResult(value, views, seen) {
+	if (!value || typeof value !== "object") return;
+	const dependencies = views.get(value);
+	if (dependencies) throw new PendingRead(dependencies);
+	if (!Array.isArray(value) && !isPlainObject(value)) return;
+	if (seen.has(value)) return;
+	seen.add(value);
+	for (const key of Object.keys(value)) {
+		checkResult(Object.getOwnPropertyDescriptor(value, key).value, views, seen);
+	}
+}
+
+export async function evaluateField(field, data, pending, root, current, collectionsReady) {
 	const unfinished = (key) => key !== current && pending.has(key);
+	let views;
 
 	// Only proxy branches with unfinished children. Reading page.fileSlug
 	// must not wait for page.url when computing a permalink.
@@ -32,7 +50,9 @@ export function computedInput(data, pending, root, current, collectionsReady) {
 				const value = target[key];
 				if (!child) return value;
 				if (value == null || typeof value !== "object") throw new PendingRead(child.descendants);
-				return observe(value, child);
+				const view = observe(value, child);
+				(views ??= new WeakMap()).set(view, child.descendants);
+				return view;
 			},
 			has(target, key) {
 				checkPresence(key);
@@ -48,5 +68,7 @@ export function computedInput(data, pending, root, current, collectionsReady) {
 			},
 		});
 	}
-	return observe(data, root);
+	const result = await field(observe(data, root));
+	if (views && result && typeof result === "object") checkResult(result, views, new WeakSet());
+	return result;
 }
