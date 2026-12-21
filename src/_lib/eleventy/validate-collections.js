@@ -60,6 +60,20 @@ const collectionHeader = async (dir, file) => {
 
 /** @typedef {Record<string, unknown>} Header */
 
+/** Static .11tydata.js values only: never execute project code in the mapper.
+ * Check the page sidecar first, then the nearest directory and its parents.
+ * @param {Record<string, string>} modules @param {string} stem
+ * @param {string} root @param {string} [dir] @returns {string | undefined} */
+const localLayout = (modules, stem, root, dir = path.posix.dirname(stem)) => {
+  const layout = modules[`${stem}.11tydata.js`]?.match(
+    /\blayout\b["']?\s*:\s*(?:["']([^"']*)["']|false|null)/,
+  );
+  if (layout || !dir) return layout?.[1];
+  if (dir === ".") return localLayout(modules, root, root, "");
+  const next = path.posix.join(dir, path.posix.basename(dir));
+  return localLayout(modules, next, root, path.posix.dirname(dir));
+};
+
 /** @param {Record<string, Header | undefined>} layouts @param {unknown} key
  * @param {Header[]} [parents] @returns {Header[]} */
 const layoutChain = (layouts, key, parents = []) => {
@@ -81,6 +95,11 @@ export const collectionSources = async (srcDir) => {
   const sources = templates.filter(
     (name) => !/^(?:_|assets\/|files\/|images\/)/.test(name),
   );
+  const modules = Object.fromEntries(
+    files
+      .filter((name) => /\.js(?:on)?$/.test(name))
+      .map((file) => [file, fs.readFileSync(path.join(srcDir, file), "utf8")]),
+  );
   const names = templates.filter((file) => file.startsWith("_layouts/"));
   const [headers, pages] = await Promise.all([
     Promise.all(names.map((name) => collectionHeader(srcDir, name))),
@@ -89,15 +108,7 @@ export const collectionSources = async (srcDir) => {
   const layouts = Object.fromEntries(
     names.map((name, i) => [name, headers[i]]),
   );
-  const tags = pages.flatMap((page) => {
-    if (!page) return [];
-    const key = Object.hasOwn(page, "override:layout")
-      ? page["override:layout"]
-      : page.layout;
-    const data = mergeData({}, ...layoutChain(layouts, key), page);
-    return Array.from(getIncludedCollectionNames(data));
-  });
-  return { files, templates, sources, tags };
+  return { files, templates, sources, modules, layouts, pages };
 };
 
 /** @param {string} source @param {RegExp} pattern */
@@ -108,26 +119,35 @@ const captures = (source, pattern) =>
 export const collectionConfigPath = (srcDir) =>
   path.join(path.dirname(srcDir), ".eleventy.js");
 
-/** @param {string} srcDir @param {{ files: string[], tags: string[] }} index */
+/** @param {string} srcDir @param {Awaited<ReturnType<typeof collectionSources>>} index */
 export const buildRegisteredNames = (srcDir, index) => {
   const config = collectionConfigPath(srcDir);
   const registrations = fs.existsSync(config)
     ? captures(fs.readFileSync(config, "utf-8"), ADD_COLLECTION_PATTERN)
     : [];
-  const files = index.files.filter((name) => /\.js(?:on)?$/.test(name));
-  const names = files.flatMap((file) => {
-    const source = fs.readFileSync(path.join(srcDir, file), "utf-8");
-    return [
-      ...(file.endsWith(".js") ? captures(source, ADD_COLLECTION_PATTERN) : []),
-      ...captures(source, TAG_STRING_PATTERN).flatMap((tags) =>
-        tags.split(","),
-      ),
-      ...captures(source, TAG_ARRAY_PATTERN).flatMap((list) =>
-        captures(list, TAG_ELEMENT_PATTERN),
-      ),
-    ];
+  const names = Object.entries(index.modules).flatMap(([file, source]) => [
+    ...(file.endsWith(".js") ? captures(source, ADD_COLLECTION_PATTERN) : []),
+    ...captures(source, TAG_STRING_PATTERN).flatMap((tags) => tags.split(",")),
+    ...captures(source, TAG_ARRAY_PATTERN).flatMap((list) =>
+      captures(list, TAG_ELEMENT_PATTERN),
+    ),
+  ]);
+  const root = path.basename(srcDir);
+  const tags = index.pages.flatMap((page = {}, i) => {
+    const key = Object.hasOwn(page, "override:layout")
+      ? "override:layout"
+      : "layout";
+    const layout = Object.hasOwn(page, key)
+      ? page[key]
+      : localLayout(
+          index.modules,
+          index.sources[i].replace(/\.[^.]+$/, ""),
+          root,
+        );
+    const data = mergeData({}, ...layoutChain(index.layouts, layout), page);
+    return Array.from(getIncludedCollectionNames(data));
   });
-  return frozenSet(["all", ...registrations, ...names, ...index.tags]);
+  return frozenSet(["all", ...registrations, ...names, ...tags]);
 };
 
 /**

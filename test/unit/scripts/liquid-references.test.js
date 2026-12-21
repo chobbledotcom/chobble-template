@@ -14,6 +14,10 @@ const checkReferences = (pages) =>
       "src/_layouts/base.liquid":
         "---\ntags: [inherited, private]\n---\n{{ content }}",
       "src/_layouts/unused.html": "---\ntags: unused\n---\n{{ content }}",
+      "src/_layouts/story.html":
+        "---\ntags: from-directory\n---\n{{ content }}",
+      "src/stories/stories.11tydata.js": 'export default { layout: "story" };',
+      "src/stories/latest.md": "# No front matter",
       "src/news/latest.md":
         "---\nlayout: article\ntags: latest\neleventyExcludeFromCollections: private\n---\nNews",
       "src/_includes/aside.html": "<aside>Info</aside>",
@@ -79,6 +83,7 @@ blocks:
   - { type: items, collection: article }
   - { type: items, collection: inherited }
   - { type: items, collection: latest }
+  - { type: items, collection: from-directory }
   - { type: items, collection: featured }
   - { type: items, collection: notices }
   - type: video-cards
