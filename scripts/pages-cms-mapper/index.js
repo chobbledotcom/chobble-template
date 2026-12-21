@@ -138,7 +138,7 @@ const registerType = (field, interfaceName, output) => {
  * Resolve components before emitting interfaces. Malformed nested fields
  * must surface as schema diagnostics, not internal mapper errors.
  * @param {YmlField[]} fields
- * @param {Record<string, object>} components
+ * @param {Record<string, object> | undefined} components
  * @param {TypeOutput} output
  * @returns {YmlField[]}
  */
@@ -151,11 +151,16 @@ const resolveFields = (fields, components, output) => {
   if (!Array.isArray(fields)) return invalid("Expected a list of CMS fields");
   if (fields.some((field) => typeof field?.name !== "string"))
     return invalid("Expected a field name");
-  return fields.flatMap((field) => {
+  /** @param {YmlField} field */
+  const resolve = (field) => {
     const { component } = field;
-    if (component && !Object.hasOwn(components, component))
-      return invalid(`Unknown CMS component "${component}"`);
-    const resolved = component ? { ...components[component], ...field } : field;
+    if (!component) return field;
+    if (components && Object.hasOwn(components, component))
+      return { ...components[component], ...field };
+  };
+  return fields.flatMap((field) => {
+    const resolved = resolve(field);
+    if (!resolved) return invalid(`Unknown CMS component "${field.component}"`);
     if (resolved.fields === undefined) return [resolved];
     return [
       {
@@ -195,11 +200,10 @@ const extractAllTypes = (config) => {
     });
     return output;
   }
-  const components = config.components ?? {};
 
   for (const item of config.content) {
     if (item?.fields === undefined) continue;
-    const fields = resolveFields(item.fields, components, output);
+    const fields = resolveFields(item.fields, config.components, output);
     for (const field of fields) {
       registerTopLevelField(field, output);
     }
