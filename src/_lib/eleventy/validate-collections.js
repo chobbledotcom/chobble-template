@@ -7,12 +7,21 @@
  * undefined at build time.
  *
  * Uses static analysis to discover both registered collection names
- * (from addCollection calls and directory data tags) and template
+ * (from addCollection calls, directory data and front matter) and template
  * references (from .html and .liquid files). Runs before the build
  * starts so errors are caught early.
  */
 import fs from "node:fs";
 import path from "node:path";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
+import { globSync } from "tinyglobby";
+import {
+  getIncludedCollectionNames,
+  normalizePageTags,
+  validPageTags,
+} from "#engine/Data/CollectionNames.js";
+import { mergeData } from "#engine/Data/Merge.js";
+import { findLayout, isTemplate } from "#engine/TemplateFileSlug.js";
 import { SRC_DIR } from "#lib/paths.js";
 import { frozenSet } from "#utils/fp/set.js";
 
@@ -21,48 +30,93 @@ const IGNORED_PROPERTIES = frozenSet(["size", "length"]);
 
 /** Match literal names without executing directory modules. */
 const ADD_COLLECTION_PATTERN = /\.addCollection\(\s*["']([^"']+)["']/g;
-const TAG_ARRAY_PATTERN = /\btags\b["']?\s*:\s*\[([^\]]*)\]/g;
-const TAG_STRING_PATTERN = /\btags\b["']?\s*:\s*["']([^"']+)["']/g;
+const TAG_ARRAY_PATTERN = /(?:["']tags["']|\btags)\s*:\s*\[([^\]]*)\]/g;
+const TAG_STRING_PATTERN = /(?:["']tags["']|\btags)\s*:\s*["']([^"']+)["']/g;
 const TAG_ELEMENT_PATTERN = /["']([^"']+)["']/g;
 
 /** Match collections.NAME (dot notation) in templates */
 const DOT_ACCESS_PATTERN = /collections\.([a-zA-Z_][\w-]*)/g;
 
-/** Match collections["NAME"] and collections['NAME'] in templates. */
-const BRACKET_ACCESS_PATTERN = /collections\[["']([^"']+)["']\]/g;
+/** Bracket notation requires matching quotes. */
+const BRACKET_ACCESS_PATTERN = /collections\[(["'])([^"']+)\1\]/g;
 
 const TEMPLATE_EXTENSIONS = frozenSet([".html", ".liquid"]);
 
-/**
- * Recursively collect all files matching a predicate.
- * @param {string} dir
- * @param {(name: string) => boolean} predicate
- * @returns {string[]}
- */
-const collectFiles = (dir, predicate) =>
-  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) return collectFiles(fullPath, predicate);
-    return predicate(entry.name) ? [fullPath] : [];
+/** @param {string} dir @param {string} file */
+const collectionHeader = async (dir, file) => {
+  const source = await fs.promises.readFile(path.join(dir, file), "utf8");
+  if (!/tags|layout|eleventyExcludeFromCollections/.test(source)) return;
+  // The engine and mapper diagnose malformed headers at the source file.
+  // A bad page must not prevent independent templates from being checked.
+  const data = await (async () => parseFrontMatter(source).data)().catch(
+    () => undefined,
+  );
+  if (!data) return;
+  if (!validPageTags(data.tags) || !validPageTags(data["override:tags"]))
+    return;
+  if ("tags" in data) data.tags = normalizePageTags(data.tags, file);
+  return data;
+};
+
+/** @typedef {Record<string, unknown>} Header */
+
+/** @param {Record<string, Header | undefined>} layouts @param {unknown} key
+ * @param {Header[]} [parents] @returns {Header[]} */
+const layoutChain = (layouts, key, parents = []) => {
+  if (typeof key !== "string" || !key) return parents;
+  const name = findLayout(path.posix.join("_layouts", key), (file) =>
+    Object.hasOwn(layouts, file),
+  );
+  const header = name && layouts[name];
+  if (!header || parents.includes(header)) return parents;
+  return layoutChain(layouts, header.layout, [header, ...parents]);
+};
+
+/** Only active layouts publish tags. Merge parents first so the page's
+ * own overrides and exclusions have the same precedence as in the engine.
+ * @param {string} srcDir */
+export const collectionSources = async (srcDir) => {
+  const files = globSync("**", { cwd: srcDir, onlyFiles: true }).sort();
+  const templates = files.filter(isTemplate);
+  const sources = templates.filter(
+    (name) => !/^(?:_|assets\/|files\/|images\/)/.test(name),
+  );
+  const names = templates.filter((file) => file.startsWith("_layouts/"));
+  const [headers, pages] = await Promise.all([
+    Promise.all(names.map((name) => collectionHeader(srcDir, name))),
+    Promise.all(sources.map((name) => collectionHeader(srcDir, name))),
+  ]);
+  const layouts = Object.fromEntries(
+    names.map((name, i) => [name, headers[i]]),
+  );
+  const tags = pages.flatMap((page) => {
+    if (!page) return [];
+    const key = Object.hasOwn(page, "override:layout")
+      ? page["override:layout"]
+      : page.layout;
+    const data = mergeData({}, ...layoutChain(layouts, key), page);
+    return Array.from(getIncludedCollectionNames(data));
   });
+  return { files, templates, sources, tags };
+};
 
 /** @param {string} source @param {RegExp} pattern */
 const captures = (source, pattern) =>
-  Array.from(source.matchAll(pattern), (match) => match[1]);
+  Array.from(source.matchAll(pattern), (match) => match[match.length - 1]);
 
 /** @param {string} srcDir */
 export const collectionConfigPath = (srcDir) =>
   path.join(path.dirname(srcDir), ".eleventy.js");
 
-/** @param {string} srcDir */
-export const buildRegisteredNames = (srcDir) => {
+/** @param {string} srcDir @param {{ files: string[], tags: string[] }} index */
+export const buildRegisteredNames = (srcDir, index) => {
   const config = collectionConfigPath(srcDir);
   const registrations = fs.existsSync(config)
     ? captures(fs.readFileSync(config, "utf-8"), ADD_COLLECTION_PATTERN)
     : [];
-  const files = collectFiles(srcDir, (name) => /\.js(?:on)?$/.test(name));
+  const files = index.files.filter((name) => /\.js(?:on)?$/.test(name));
   const names = files.flatMap((file) => {
-    const source = fs.readFileSync(file, "utf-8");
+    const source = fs.readFileSync(path.join(srcDir, file), "utf-8");
     return [
       ...(file.endsWith(".js") ? captures(source, ADD_COLLECTION_PATTERN) : []),
       ...captures(source, TAG_STRING_PATTERN).flatMap((tags) =>
@@ -73,7 +127,7 @@ export const buildRegisteredNames = (srcDir) => {
       ),
     ];
   });
-  return frozenSet(["all", ...registrations, ...names]);
+  return frozenSet(["all", ...registrations, ...names, ...index.tags]);
 };
 
 /**
@@ -89,14 +143,15 @@ export const configureCollectionValidation = (
   eleventyConfig,
   srcDir = SRC_DIR,
 ) => {
-  eleventyConfig.on("eleventy.before", () => {
-    const registeredNames = buildRegisteredNames(srcDir);
-    const files = collectFiles(srcDir, (name) =>
+  eleventyConfig.on("eleventy.before", async () => {
+    const index = await collectionSources(srcDir);
+    const registeredNames = buildRegisteredNames(srcDir, index);
+    const files = index.templates.filter((name) =>
       TEMPLATE_EXTENSIONS.has(path.extname(name)),
     );
     const violations = files.flatMap((file) =>
       fs
-        .readFileSync(file, "utf-8")
+        .readFileSync(path.join(srcDir, file), "utf-8")
         .split("\n")
         .flatMap((line, i) =>
           [
@@ -105,9 +160,7 @@ export const configureCollectionValidation = (
           ].flatMap((name) =>
             registeredNames.has(name) || IGNORED_PROPERTIES.has(name)
               ? []
-              : [
-                  `  - ${path.relative(srcDir, file)}:${i + 1} → collections.${name}`,
-                ],
+              : [`  - ${file}:${i + 1} → collections.${name}`],
           ),
         ),
     );

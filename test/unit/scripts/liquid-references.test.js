@@ -59,6 +59,8 @@ eleventyComputed:
   thumbnail: /images/card.svg
   gallery[0]: card.svg
 ---`,
+    "src/pages/dotted.md": "---\nlayout: ./base\n---",
+    "src/pages/nested.md": "---\nlayout: section/../article.html\n---",
     "src/guide-pages/support.md": "---\nguide-category: support\n---",
     "src/guide-pages/events.md": "---\nguide-category: events\n---",
     "src/guide-pages/intro.md": `---
