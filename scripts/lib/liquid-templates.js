@@ -124,7 +124,7 @@ const loop = (node, context) => {
     return context.locals(name);
   };
   // LiquidJS exposes the previous loop's offset only while evaluating modifiers.
-  /** @type {Locals} */
+  /** @param {string} name */
   const modifierLocal = (name) =>
     name === "continue" ? "$continue" : context.locals(name);
   const modifiers = Object.values(node.hash.hash).flatMap((val) =>
