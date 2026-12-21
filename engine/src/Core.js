@@ -157,6 +157,8 @@ export default class Core {
 			this.config.templateCache.delete(file);
 		}
 		this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
+		// The image logger releases its old before/after hooks on reset.
+		if (reset) await this.config.emit("eleventy.reset");
 		const copies = await this.#build(ignoresChanged ? [] : changes, reset);
 		if (this.#closing) return;
 		if (reset || ignoresChanged) await this.#startWatch();

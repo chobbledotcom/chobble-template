@@ -20,7 +20,7 @@ export default class UserConfig {
     readonly pathPrefix: string;
     readonly ignores: Set<string>;
     readonly watchIgnores: Set<string>;
-    on(name: "eleventy.before" | "eleventy.afterwatch", callback: () => unknown): void;
+    on(name: "eleventy.before" | "eleventy.afterwatch" | "eleventy.reset", callback: () => unknown): void;
     on(name: "eleventy.after", callback: (details: { dir: UserConfig["directories"] }) => unknown): void;
     addFilter(name: string, callback: Callback): void;
     addShortcode(name: string, callback: Callback): void;
