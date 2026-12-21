@@ -191,8 +191,7 @@ export type PaginationSource<FrontMatter, SourcePath extends Path> =
 type RowKeys<V> = V extends object ? keyof V : never;
 type Row<V, Keys extends PropertyKey = RowKeys<V>> =
   V extends object ? V & { [K in Exclude<Keys, keyof V>]?: never } : V;
-export type ArrayEntry<T extends readonly unknown[]> =
-  number extends T["length"] ? T[number] : Row<T[number]>;
+export type ArrayEntry<T extends readonly unknown[]> = Row<T[number]>;
 
 type PageItem<Data, Parts extends Path> =
   Source<Data, Parts> extends infer Rows extends readonly unknown[] ? ArrayEntry<Rows> : unknown;

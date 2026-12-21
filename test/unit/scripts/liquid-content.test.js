@@ -49,7 +49,9 @@ eleventyComputed:
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
 {% for link in links %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
-{{ links[1].href }} {{ links | map: 'href' | join: ',' }}`,
+{% assign selected = links | slice: 0, 2 %}
+{% for link in selected %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
+{{ links[1].href }} {{ selected | map: 'href' | join: ',' }} {{ links | map: 'href' | join: ',' }}`,
     "src/pages/replaced.md": `---
 count: '2'
 permalink: '/{% not_a_tag %}/'
