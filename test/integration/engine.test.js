@@ -824,6 +824,34 @@ describe("template rendering", () => {
         content: "{{ summary }}",
       },
       {
+        path: "cards.11tydata.js",
+        content: `export default {
+          eleventyComputed: {
+            summary: d => d.cards.map(c => c.label).join(","),
+            cards: async () => [{ label: "Hello" }, { label: "Berlin" }],
+          },
+        };`,
+      },
+      {
+        path: "cards.liquid",
+        frontmatter: { layout: false },
+        content: "{{ summary }}",
+      },
+      {
+        path: "enumeration.11tydata.js",
+        content: `export default {
+          eleventyComputed: {
+            summary: d => Object.values(d.seo).join(","),
+            seo: { title: "Hello" },
+          },
+        };`,
+      },
+      {
+        path: "enumeration.liquid",
+        frontmatter: { layout: false, seo: { category: "News" } },
+        content: "{{ summary }}",
+      },
+      {
         path: "headline.11tydata.js",
         content: `export default {
           eleventyComputed: {
@@ -913,6 +941,16 @@ eleventyComputed:
     });
   });
 
+  test("JS can map an array returned by a later async field", () => {
+    expect(getSite().getOutput("cards/index.html").trim()).toBe("Hello,Berlin");
+  });
+
+  test("JS enumeration includes inherited and computed object fields", () => {
+    expect(getSite().getOutput("enumeration/index.html").trim()).toBe(
+      "News,Hello",
+    );
+  });
+
   test("a whole-object Liquid read waits for all computed descendants", () => {
     expect(JSON.parse(getSite().getOutput("summary/index.html"))).toEqual({
       title: "Hello",
@@ -962,6 +1000,49 @@ describe("Chobble engine", () => {
     await computed.setupData(page);
     expect(page.heading).toBe("Welcome to BERLIN");
     expect(page.places).toEqual([{ name: "BERLIN" }]);
+  });
+
+  test("enumerates a computed object that had no authored fields", async () => {
+    const computed = new ComputedData();
+    computed.add("summary", (data) => Object.values(data.seo).join(","));
+    computed.add("seo.title", "Hello");
+    const page = {};
+    await computed.setupData(page);
+    expect(page.summary).toBe("Hello");
+  });
+
+  const cardSummary = (cards) => {
+    const computed = new ComputedData();
+    computed.add("summary", (data) =>
+      data.cards.map((card) => card.title).join(","),
+    );
+    computed.add("cards", cards);
+    return computed;
+  };
+
+  test("resumes a JS array consumer after its collection is populated", async () => {
+    const computed = cardSummary((data) => data.collections.news);
+    const page = { collections: {} };
+    const finish = await computed.setupData(page);
+    page.collections.news = [{ title: "Published" }];
+    await finish();
+    expect(page.summary).toBe("Published");
+  });
+
+  test("a real error from a computed consumer survives dependency resolution", async () => {
+    const computed = cardSummary(() => false);
+    await expect(computed.setupData({})).rejects.toThrow(
+      /map is not a function/,
+    );
+  });
+
+  test("reports a computed dependency cycle instead of replaying it indefinitely", async () => {
+    const computed = new ComputedData();
+    computed.add("headline", (data) => data.title);
+    computed.add("title", (data) => data.headline);
+    await expect(computed.setupData({})).rejects.toThrow(
+      /headline -> title -> headline/,
+    );
   });
 
   test("resolves async computed fields declared after their consumers", async () => {

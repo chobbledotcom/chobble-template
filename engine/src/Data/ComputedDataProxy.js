@@ -1,45 +1,44 @@
-import { isPlainObject } from "./Merge.js";
-import { getData, setPageData } from "./DataPath.js";
-
-// Probe authored functions before the graph is sorted. Collections aren't
-// populated yet, but the functions must still be able to call array methods.
-function track(data, refs, prefix = "") {
-	const array = Array.isArray(data);
-	if (!array && !isPlainObject(data)) {
-		refs.add(prefix);
-		return data;
+// Interrupt only reads of unfinished fields. A JS consumer cannot use a
+// string stand-in for an array, a date or an object returned by a producer.
+export class PendingRead {
+	constructor(path) {
+		this.path = path;
 	}
-
-	return new Proxy(array ? new Array(data.length) : {}, {
-		get(target, key) {
-			if (typeof key !== "string") return target[key];
-			if (array && (Object.hasOwn(Array.prototype, key) || key === "then")) {
-				refs.add(prefix);
-				return target[key];
-			}
-			if (!prefix && key === "collections") {
-				return new Proxy({}, {
-					get(_, name) {
-						if (typeof name !== "string") return;
-						refs.add(`collections.${name}`);
-						return [];
-					},
-				});
-			}
-			const path = array ? `${prefix}[${key}]` : prefix ? `${prefix}.${key}` : key;
-			return track(data[key], refs, path);
-		},
-	});
 }
 
-export function dependencyProbe(data, fields) {
-	// Seed unresolved values once per page, not once per computed field.
-	for (const key of fields.keys()) {
-		if (getData(data, key) === undefined) setPageData(data, key, "");
-	}
-	return async (fn) => {
-		const refs = new Set();
-		await fn(track(data, refs));
-		return refs;
+export function computedInput(data, pending, descendants, current, collectionsReady) {
+	const unfinished = (path) => path !== current && pending.has(path);
+	const check = (path) => {
+		if (unfinished(path) || (path === "collections" && !collectionsReady)) throw new PendingRead(path);
 	};
+
+	// Only wrap branches with outstanding computed children. In particular,
+	// reading page.fileSlug must not wait for page.url to resolve a permalink.
+	function observe(target, prefix) {
+		const pathFor = (key) => Array.isArray(target) ? `${prefix}[${key}]` : prefix ? `${prefix}.${key}` : key;
+		return new Proxy(target, {
+			get(target, key) {
+				if (typeof key !== "string") return target[key];
+				const path = pathFor(key);
+				check(path);
+				const value = target[key];
+				if (!descendants.get(path)?.some(unfinished)) return value;
+				if (value == null || typeof value !== "object") throw new PendingRead(path);
+				return observe(value, path);
+			},
+			has(target, key) {
+				if (typeof key === "string") check(pathFor(key));
+				return Reflect.has(target, key);
+			},
+			getOwnPropertyDescriptor(target, key) {
+				if (typeof key === "string") check(pathFor(key));
+				return Reflect.getOwnPropertyDescriptor(target, key);
+			},
+			ownKeys(target) {
+				if (prefix && descendants.get(prefix).some(unfinished)) throw new PendingRead(prefix);
+				return Reflect.ownKeys(target);
+			},
+		});
+	}
+	return observe(data, "");
 }

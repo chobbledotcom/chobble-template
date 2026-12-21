@@ -1,5 +1,4 @@
-import { DepGraph } from "dependency-graph";
-import { dependencyProbe } from "./ComputedDataProxy.js";
+import { computedInput, PendingRead } from "./ComputedDataProxy.js";
 import { setPageData } from "./DataPath.js";
 
 function parentPath(path) {
@@ -11,70 +10,78 @@ export default class ComputedData {
 	#fields = new Map();
 	#descendants = new Map();
 
-	// Liquid and permalink fields supply their dependencies directly. Only
-	// authored JS functions need to run against the dependency-tracking proxy.
 	add(key, value, dependencies) {
 		this.#fields.set(key, { value, dependencies });
-		// A filter can consume a whole object, e.g. `seo | json`, rather
-		// than naming each computed leaf individually.
+		// Whole-object reads such as `seo | json` need all computed leaves.
 		for (let parent = parentPath(key); parent; parent = parentPath(parent)) {
 			if (!this.#descendants.has(parent)) this.#descendants.set(parent, []);
 			this.#descendants.get(parent).push(key);
 		}
 	}
 
-	async #apply(data, key) {
-		const { value } = this.#fields.get(key);
-		if (value !== undefined) {
-			setPageData(data, key, typeof value === "function" ? await value(data) : value);
-		}
-	}
-
-	// A single computed field can produce a whole object or array. Prefer an
-	// exact field, then walk outwards from e.g. cards[0].title to cards.
 	*#producers(ref) {
 		const children = this.#descendants.get(ref);
 		if (children) yield* children;
+		// A single function can also produce an entire object or array.
 		while (ref && !this.#fields.has(ref)) ref = parentPath(ref);
 		if (ref) yield ref;
 	}
 
 	async setupData(data) {
-		const graph = new DepGraph();
+		const pending = new Set(this.#fields.keys());
+		const active = new Set();
 		const deferred = new Set();
-		let probe;
-		for (const [key, { value, dependencies }] of this.#fields) {
-			graph.addNode(key);
-			if (typeof value !== "function") continue;
-			if (dependencies === undefined) probe ??= dependencyProbe(data, this.#fields);
-			const refs = dependencies ?? await probe(value);
-			for (const ref of refs) {
-				if (ref === "collections" || ref.startsWith("collections.")) {
-					deferred.add(key);
-					continue;
-				}
-				for (const producer of this.#producers(ref)) {
-					if (producer === key) continue;
-					graph.addNode(producer);
-					graph.addDependency(key, producer);
-				}
-			}
-		}
+		let collectionsReady = false;
 
-		// Dependencies come first, so postponement propagates to every consumer
-		// without walking the transitive graph again for each computed field.
-		const pending = [];
-		for (const key of graph.overallOrder()) {
-			if (deferred.has(key) || graph.directDependenciesOf(key).some((ref) => deferred.has(ref))) {
-				deferred.add(key);
-				pending.push(key);
-			} else {
-				await this.#apply(data, key);
+		const requirePath = async (ref, reader) => {
+			if (ref === "collections" || ref.startsWith("collections.")) return collectionsReady;
+			for (const key of this.#producers(ref)) {
+				// A field can read its authored value before replacing it.
+				if (key !== reader && pending.has(key) && !await resolve(key)) return false;
 			}
-		}
-		if (pending.length) {
+			return true;
+		};
+
+		const apply = async (key) => {
+			const { value, dependencies } = this.#fields.get(key);
+			if (dependencies) {
+				for (const ref of dependencies) if (!await requirePath(ref, key)) return false;
+			}
+			if (typeof value !== "function") {
+				if (value !== undefined) setPageData(data, key, value);
+				return true;
+			}
+			// Liquid and permalink dependencies are explicit. JS discovers them
+			// on access, so only restart a callback interrupted by a pending read.
+			while (true) {
+				try {
+					const input = dependencies ? data : computedInput(data, pending, this.#descendants, key, collectionsReady);
+					setPageData(data, key, await value(input));
+					return true;
+				} catch (error) {
+					if (!(error instanceof PendingRead)) throw error;
+					if (!await requirePath(error.path, key)) return false;
+				}
+			}
+		};
+
+		const resolve = async (key) => {
+			if (deferred.has(key)) return false;
+			if (active.has(key)) throw new Error(`Circular computed data dependency: ${[...active, key].join(" -> ")}`);
+			active.add(key);
+			const complete = await apply(key);
+			active.delete(key);
+			if (complete) pending.delete(key);
+			else deferred.add(key);
+			return complete;
+		};
+
+		for (const key of pending) await resolve(key);
+		if (pending.size) {
 			return async () => {
-				for (const key of pending) await this.#apply(data, key);
+				collectionsReady = true;
+				deferred.clear();
+				for (const key of pending) await resolve(key);
 			};
 		}
 	}

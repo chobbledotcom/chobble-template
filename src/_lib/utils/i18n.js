@@ -38,10 +38,7 @@ export const baseLanguageErrors = (languages) => {
  * and the feeds, is in the base language.
  *
  * Exactly one language is marked `is_default`, which `validated-config.js`
- * checks once at load, so this does not re-check per page. Eleventy probes
- * computed data with a placeholder object that has no fields at all before it
- * builds the dependency map, and a check here would fail the build on that
- * rather than on anything a site wrote.
+ * checks once at load, so this does not re-check per page.
  * @param {string|undefined} url
  * @param {import("#lib/types").Language[]} languages - Every language the site
  *   publishes, defaulted in the data layer rather than here
