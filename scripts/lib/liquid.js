@@ -12,9 +12,9 @@ import { prelude, projectTemplate } from "#scripts/lib/liquid-templates.js";
 // openProject can run repeatedly in one editor session. Read the schema graph
 // in a fresh module cache so edits to imported field factories take effect.
 /** @param {string} configFileName */
-export const liquidProject = (configFileName) => {
+export const liquidProject = async (configFileName) => {
   const src = join(configFileName ? dirname(configFileName) : ROOT_DIR, "src");
-  const { targets, watchedFiles } = siteTargets(src);
+  const { targets, watchedFiles } = await siteTargets(src);
   const script = join(ROOT_DIR, "scripts/lib/liquid-scope.js");
   const schemas = join(ROOT_DIR, "src/_lib/utils/block-schema");
   return {

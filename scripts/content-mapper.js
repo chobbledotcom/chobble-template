@@ -14,8 +14,8 @@ connection.onRequest("initialize", () => ({
 }));
 connection.onRequest(
   "openProject",
-  (/** @type {Project & { configFileName: string }} */ request) => {
-    const { snapshot, watchedFiles, targets } = liquidProject(
+  async (/** @type {Project & { configFileName: string }} */ request) => {
+    const { snapshot, watchedFiles, targets } = await liquidProject(
       request.configFileName,
     );
     scopes.set(request.projectHandle, { ...JSON.parse(snapshot), targets });

@@ -1,4 +1,4 @@
-import TemplateData from "./Data/TemplateData.js";
+import { getIncludedCollectionNames } from "./Data/CollectionNames.js";
 
 function byDateAndPath(a, b) {
 	const date = a.date.getTime() - b.date.getTime();
@@ -12,7 +12,7 @@ export default class TemplateCollection {
 
 	add(page) {
 		this.#items.push(page);
-		for (const name of TemplateData.getIncludedCollectionNames(page.data)) {
+		for (const name of getIncludedCollectionNames(page.data)) {
 			if (!this.#byTag.has(name)) this.#byTag.set(name, []);
 			this.#byTag.get(name).push(page);
 		}

@@ -87,6 +87,7 @@ const blockTarget = (slug, field) => {
 const staticText = (value) =>
   isScalar(value) &&
   typeof value.value === "string" &&
+  value.value.length > 0 &&
   !value.value.includes("{{") &&
   !value.value.includes("{%");
 
@@ -165,7 +166,7 @@ export const checkBlocks = (blocks, locations, schemas, authored) => {
 const pageReference = (node, target) => {
   if (Array.isArray(node))
     return node.map((child) => pageReference(child, target));
-  if (!isScalar(node) || !staticText(node) || !node.value) return "";
+  if (!isScalar(node) || !staticText(node)) return "";
   return [atNode(JSON.stringify(node), node, target), ";\n"];
 };
 

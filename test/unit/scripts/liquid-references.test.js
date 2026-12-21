@@ -14,7 +14,10 @@ const checkReferences = (pages) =>
       "src/images/card.svg": "<svg/>\n",
       "src/guide-categories/help.md": "# Help",
       "src/news/news.json": '{"tags":["news"]}',
-      "src/news/spring.md": "# Spring",
+      "src/news/spring.md":
+        "---\ntags: [special, hidden]\neleventyExcludeFromCollections: hidden\n---\n# Spring",
+      "src/utils/fragment.html": "<span>News</span>",
+      "src/utils/footer.liquid": "{{ site.name }}",
     },
   );
 
@@ -30,6 +33,9 @@ blocks:
   - { type: snippet, reference: src/snippets/promo.md }
   - { type: include, file: aside.html }
   - { type: items, collection: news }
+  - { type: items, collection: special }
+  - type: video-cards
+    videos: [{ id: dQw4w9WgXcQ, name: Video, thumbnail_url: "" }]
   - { type: items-array, items: [news/, src/news/spring.md] }
   - type: downloads
     items: [{ file: /files/spec.txt, label: Specification }]
@@ -40,6 +46,9 @@ blocks:
 {% image 'card.svg', 'Card' %}
 {% include 'aside.html' %}
 {{ 'promo' | snippet_blocks | size }}
+{{ 'utils/fragment.html' | renderFile: site }}
+{{ 'utils/footer' | renderFile: site }}
+{{ 'aside.html' | renderFile: site }}
 {{ '/files/spec.txt' | fileInfo | json }}`,
   });
   expect(result.output).toBe("");
@@ -68,6 +77,11 @@ guide-category: promo
 {% image 'missing.png', 'Photo' %}
 {{ 'no-snippet' | snippet_blocks | size }}
 {{ '/files/lost.txt' | fileInfo }}`,
+    "src/excluded.yml": "blocks: [{ type: items, collection: hidden }]",
+    "src/pages/missing.md": "{{ 'utils/no.html' | renderFile: site }}",
+    "src/video.yml": `blocks:
+  - type: video-cards
+    videos: [{ id: example, name: Video, thumbnail_url: bad.jpg }]`,
     "src/reviews/new.md": "---\navatar: portrait.png\n---",
     "src/_includes/post.html": "{% image 'post.png', 'Cover' %}",
   });
@@ -91,6 +105,9 @@ test.each([
   ["start.md", 7, "missing.png"],
   ["start.md", 8, "no-snippet"],
   ["start.md", 9, "/files/lost.txt"],
+  ["excluded.yml", 1, "hidden"],
+  ["missing.md", 1, "utils/no.html"],
+  ["video.yml", 3, "bad.jpg"],
   ["new.md", 2, "portrait.png"],
   ["post.html", 1, "post.png"],
 ])("reports %s line %i at the broken reference %s", (file, line, value) => {

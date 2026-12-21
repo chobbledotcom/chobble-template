@@ -1,5 +1,5 @@
 import { DependencyMap } from "./DependencyMap.js";
-import TemplateData from "../Data/TemplateData.js";
+import { getIncludedCollectionNames } from "../Data/CollectionNames.js";
 import { pathParts } from "../Data/DataPath.js";
 
 // Template keys are the same ./paths used by discovery and watch events.
@@ -38,7 +38,7 @@ export class TemplateDepGraph {
 				links.link(inputPath, PREFIX + source);
 			}
 
-			for (const name of TemplateData.getIncludedCollectionNames(data)) {
+			for (const name of getIncludedCollectionNames(data)) {
 				if (source === name) {
 					// collections.all is snapshotted before its own paginators run.
 					if (name === "all") continue;

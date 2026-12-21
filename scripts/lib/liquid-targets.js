@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { posix } from "node:path";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { globSync } from "tinyglobby";
 import { buildRegisteredNames } from "#eleventy/validate-collections.js";
+import { getIncludedCollectionNames } from "#engine/Data/CollectionNames.js";
+import { mergeData } from "#engine/Data/Merge.js";
 import { join } from "#lib/paths.js";
 
 /** @typedef {import("#scripts/lib/liquid-parts.js").Targets} Targets */
@@ -74,15 +78,18 @@ const imageTargets = (files) => {
   };
 };
 
+/** @param {string} file */
+const liquidNames = (file) =>
+  file.endsWith(".liquid") ? withStem(file) : [file];
+
 /** @param {string[]} files @param {string[]} pages @param {string[]} templates @returns {Omit<Targets, "Collection">} */
 const pathTargets = (files, pages, templates) => {
-  const includes = beneath(templates, "_includes/").flatMap((name) =>
-    name.endsWith(".liquid") ? withStem(name) : [name],
-  );
+  const includes = beneath(templates, "_includes/").flatMap(liquidNames);
   return {
     ...imageTargets(files),
     Download: alternatives(files.flatMap((name) => [name, `/${name}`])),
     Include: alternatives(includes),
+    RenderFile: alternatives([...includes, ...templates.flatMap(liquidNames)]),
     Snippet: alternatives(contentNames(pages, "snippets/")),
     Category: alternatives(contentNames(pages, "guide-categories/")),
     Item: alternatives(itemPaths(pages)),
@@ -90,20 +97,36 @@ const pathTargets = (files, pages, templates) => {
   };
 };
 
+/** @param {string} file */
+const pageCollections = async (file) => {
+  const source = await readFile(file, "utf8");
+  if (!source.includes("tags")) return [];
+  // A partial header in the editor is diagnosed by the file transform.
+  // Only recover from a header parse error, not a failed read.
+  const parseHeader = async () => parseFrontMatter(source);
+  const page = await parseHeader().catch(() => undefined);
+  return page
+    ? Array.from(getIncludedCollectionNames(mergeData({}, page.data)))
+    : [];
+};
+
 /** Keep site files out of the module cache: a new project after a rename
  * must have a different config identity, even for unchanged referring pages.
  * @param {string} src */
-export const siteTargets = (src) => {
+export const siteTargets = async (src) => {
   const files = globSync("**/*", { cwd: src, onlyFiles: true }).sort();
   const templates = files.filter((name) => /\.(?:html|liquid|md)$/.test(name));
-  const pages = templates.filter(
-    (name) =>
-      name.endsWith(".md") && !/^(?:_|assets\/|files\/|images\/)/.test(name),
+  const sources = templates.filter(
+    (name) => !/^(?:_|assets\/|files\/|images\/)/.test(name),
+  );
+  const pages = sources.filter((name) => name.endsWith(".md"));
+  const tags = await Promise.all(
+    sources.map((name) => pageCollections(join(src, name))),
   );
   const collections = existsSync(src) ? buildRegisteredNames(src) : [];
   const targets = {
     ...pathTargets(files, pages, templates),
-    Collection: alternatives(collections),
+    Collection: alternatives([...collections, ...tags.flat()]),
   };
   return { targets, watchedFiles: files.map((file) => join(src, file)) };
 };

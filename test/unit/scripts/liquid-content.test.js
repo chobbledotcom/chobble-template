@@ -229,12 +229,14 @@ blocks:
 ---`,
     "src/filters.yaml": "blocks:\n  - content: '{{ page.url | canonicalUrl }}'",
     "src/pages/invalid.md": "---\nname: [broken\n---\n# Text",
+    "src/pages/unfinished.html": "---\ntags: [news]\n",
   });
   expect(result.status).not.toBe(0);
   expect(result.output).toMatch(/unclosed\.md\(5,7\).*not closed/);
   expect(result.output).toMatch(/shortcode\.md\(3,15\).*image/);
   expect(result.output).toMatch(/filters\.yaml\(2,\d+\).*canonicalUrl/);
   expect(result.output).toMatch(/invalid\.md.*flow sequence/i);
+  expect(result.output).toMatch(/unfinished\.html\(1,1\).*Missing closing/);
 }, 15000);
 
 let diagnostics = null;
