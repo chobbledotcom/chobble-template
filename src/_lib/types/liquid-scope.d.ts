@@ -143,16 +143,24 @@ type ReadPath<Data, Parts extends Path> =
 // fields as constants. Pagination still needs its literal size and source.
 type Authored<T> =
   T extends string ? string : T extends number ? number : T extends boolean ? boolean :
-  T extends object ? { -readonly [K in keyof T]: Authored<T[K]> } : T;
+  T extends object ? {
+    -readonly [K in keyof T]: K extends "type" | "kind" ? T[K] : Authored<T[K]>
+  } : T;
 
 type PageData<F> = Overlay<Globals, {
   [K in keyof F]: K extends "pagination" ? F[K] : Authored<F[K]>;
 }>;
 
+// Appending preserves the tuple. A sparse write must not instantiate a
+// tuple proportional to the (potentially very large) requested index.
+type ExtendIndex<Base extends readonly unknown[], Key extends string, Entry> =
+  Key extends `${Base["length"]}` ? [...Base, Entry] :
+  [...Base, ...(Entry | undefined)[]] & { [K in Key]: Entry };
+
 type WriteIndex<Base extends readonly unknown[], Key extends string, Rest extends Path, Value> =
   Key extends keyof Base
     ? { [I in keyof Base]: I extends Key ? WritePath<Rest, Value, Base[I]> : Base[I] }
-    : WritePath<Rest, Value, Base[number]>[];
+    : ExtendIndex<Base, Key, WritePath<Rest, Value>>;
 
 type WriteProperty<Base, Key extends string, Rest extends Path, Value> =
   (Base extends object ? Omit<Base, Key> : unknown) &
@@ -165,7 +173,7 @@ type WritePath<Parts extends Path, Value, Base = unknown> =
     ? Base extends readonly unknown[] ? WriteIndex<Base, Key, Rest, Value>
       : Base extends object ? WriteProperty<Base, Key, Rest, Value>
       : Key extends `-${string}` ? WriteProperty<Base, Key, Rest, Value>
-      : Key extends `${bigint}` ? WritePath<Rest, Value>[]
+      : Key extends `${bigint}` ? ExtendIndex<[], Key, WritePath<Rest, Value>>
       : WriteProperty<Base, Key, Rest, Value>
     : Value;
 

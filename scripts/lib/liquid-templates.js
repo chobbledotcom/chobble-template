@@ -24,6 +24,8 @@ declare function $size(value: string | readonly unknown[] | undefined): number;
 declare function $size<T extends object>(value: T | undefined): "size" extends keyof T ? T["size"] : number;
 declare function $hasEntries<T extends object | string | undefined>(value: T): value is T & { 0: unknown };
 declare function $initial<S, K extends string>(scope: S, key: K): K extends keyof S ? S[K] : undefined;
+declare function $edge<T>(value: readonly [T, ...unknown[]], key: "first"): T;
+declare function $edge<T>(value: readonly [...unknown[], T], key: "last"): T;
 declare function $edge<T extends readonly unknown[]>(value: T | undefined, key: "first"): T[0] | undefined;
 declare function $edge<T extends readonly unknown[]>(value: T | undefined, key: "last"):
   (T extends readonly [...unknown[], infer Last] ? Last : T[number]) | undefined;

@@ -28,6 +28,22 @@ override:eleventyComputed:
   override:heading: '{{ doc.slug }}'
 ---
 {{ heading | strip }}`,
+    "src/pages/extend.md": `---
+groups: [{ title: [Before] }]
+eleventyComputed:
+  groups[1].title: After
+  groups[4].note: Sparse
+---
+{{ groups.first.title | join: ", " }} {{ groups[1].title | strip }}
+{{ groups[4].note | upcase }}`,
+    "src/pages/variants.md": `---
+blocks:
+  - { type: hero, content: Welcome, buttons: [{ text: Go, href: / }] }
+  - { type: markdown, content: Body }
+---
+{% for block in blocks %}
+  {% if block.type == 'hero' %}{{ block.buttons.first.text }}{% endif %}
+{% endfor %}`,
     "src/pages/lookup.md": `---
 lookup: { '2026': { title: [Before], label: Label }, other: Other }
 eleventyComputed:
