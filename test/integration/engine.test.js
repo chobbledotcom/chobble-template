@@ -1321,6 +1321,27 @@ describe("Chobble engine", () => {
     return computed;
   };
 
+  test("map waits for computed indices that extend an authored array", async () => {
+    const computed = new ComputedData();
+    computed.add("summary", (data) =>
+      data.cards.map((card) => card.label).join(","),
+    );
+    computed.add("cards[0].label", () => "Hello");
+    computed.add("cards[2]", () => ({ label: "World" }));
+    const page = { cards: [] };
+    await computed.setupData(page);
+    expect(page.summary).toBe("Hello,,World");
+  });
+
+  test("length can feed an in-bounds edit without a dependency cycle", async () => {
+    const computed = new ComputedData();
+    computed.add("count", (data) => data.cards.length);
+    computed.add("cards[0].label", (data) => `1 of ${data.count}`);
+    const page = { cards: [{}] };
+    await computed.setupData(page);
+    expect(page.cards[0].label).toBe("1 of 1");
+  });
+
   test("resumes a JS array consumer after its collection is populated", async () => {
     const computed = cardSummary((data) => data.collections.news);
     const page = { collections: {} };

@@ -46,6 +46,16 @@ export async function evaluateField(field, data, pending, root, current, collect
 		};
 		return new Proxy(target, {
 			get(target, key) {
+				// Array methods snapshot length before visiting indices. Wait only
+				// for missing indices that can extend it, not edits within bounds.
+				if (key === "length" && Array.isArray(target)) {
+					for (const part of node.children.keys()) {
+						const index = Number(part);
+						if (Number.isInteger(index) && index >= target.length && index < 0xffffffff && String(index) === part) {
+							checkPresence(part);
+						}
+					}
+				}
 				const child = lookup(key);
 				const value = target[key];
 				if (!child) return value;
