@@ -109,6 +109,20 @@ describe("configureCollectionValidation", () => {
     );
   });
 
+  test("merges literal global module tags with JSON before exclusions", async () => {
+    const result = checkFiles({
+      "_data/tags.json": '["original"]',
+      "_data/tags.js": `export default ["special", 'more', "hidden"];`,
+      "_data/eleventyExcludeFromCollections.js": 'export default ["hidden"];',
+      "post.md": "No front matter",
+      "_includes/nav.html":
+        "{{ collections.original }} {{ collections.special }} {{ collections.more }} {{ collections.hidden }}",
+    });
+    await expect(result).rejects.toThrow(
+      "found:\n  - _includes/nav.html:1 → collections.hidden\n\nRegister",
+    );
+  });
+
   test("invalid metadata cannot suppress an independent collection error", async () => {
     const result = checkFiles({
       "invalid.md": "---\ntags: [broken\n---",

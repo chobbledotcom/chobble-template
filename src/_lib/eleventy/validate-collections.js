@@ -33,6 +33,8 @@ const ADD_COLLECTION_PATTERN = /\.addCollection\(\s*["']([^"']+)["']/g;
 const TAG_ARRAY_PATTERN = /(?:["']tags["']|\btags)\s*:\s*\[([^\]]*)\]/g;
 const TAG_STRING_PATTERN = /(?:["']tags["']|\btags)\s*:\s*["']([^"']+)["']/g;
 const TAG_ELEMENT_PATTERN = /["']([^"']+)["']/g;
+const DEFAULT_EXPORT_PATTERN =
+  /export\s+default\s+(?:["']([^"']*)["']|\[([^\]]*)\]|(true|false|null))\s*;?\s*$/;
 
 /** Match collections.NAME (dot notation) in templates */
 const DOT_ACCESS_PATTERN = /collections\.([a-zA-Z_][\w-]*)/g;
@@ -44,7 +46,8 @@ const TEMPLATE_EXTENSIONS = frozenSet([".html", ".liquid"]);
 
 /** @param {string} dir @param {string} file */
 const collectionHeader = async (dir, file) => {
-  const source = await fs.promises.readFile(path.join(dir, file), "utf8");
+  // Like the module scan, close each file before opening the next one.
+  const source = fs.readFileSync(path.join(dir, file), "utf8");
   if (!/tags|layout|eleventyExcludeFromCollections/.test(source)) return;
   // The engine and mapper diagnose malformed headers at the source file.
   // A bad page must not prevent independent templates from being checked.
@@ -87,6 +90,27 @@ const layoutChain = (layouts, key, parents = []) => {
   return layoutChain(layouts, header.layout, [header, ...parents]);
 };
 
+/** @param {Record<string, string>} modules @param {"json" | "js"} extension */
+const globalFields = (modules, extension) => {
+  /** Read literal exports without running project code. @param {string} source */
+  const literalExport = (source) => {
+    const literal = source.match(DEFAULT_EXPORT_PATTERN);
+    if (!literal) return;
+    const [, text, list, scalar] = literal;
+    if (list !== undefined) return captures(list, TAG_ELEMENT_PATTERN);
+    return scalar ? JSON.parse(scalar) : text;
+  };
+  const parse = extension === "json" ? JSON.parse : literalExport;
+  return Object.fromEntries(
+    ["layout", "tags", "eleventyExcludeFromCollections"].flatMap((key) => {
+      const source = modules[`_data/${key}.${extension}`];
+      if (source === undefined) return [];
+      const value = parse(source);
+      return value === undefined ? [] : [[key, value]];
+    }),
+  );
+};
+
 /** Only active layouts publish tags. Merge parents first so the page's
  * own overrides and exclusions have the same precedence as in the engine.
  * @param {string} srcDir */
@@ -97,10 +121,12 @@ export const collectionSources = async (srcDir) => {
     (name) => !/^(?:_data|_includes|_layouts|assets|files|images)\//.test(name),
   );
   const names = templates.filter((file) => file.startsWith("_layouts/"));
-  const [headers, pages] = await Promise.all([
-    Promise.all(names.map((name) => collectionHeader(srcDir, name))),
-    Promise.all(sources.map((name) => collectionHeader(srcDir, name))),
-  ]);
+  const headers = await Promise.all(
+    names.map((name) => collectionHeader(srcDir, name)),
+  );
+  const pages = await Promise.all(
+    sources.map((name) => collectionHeader(srcDir, name)),
+  );
   const layouts = Object.fromEntries(
     names.map((name, i) => [name, headers[i]]),
   );
@@ -109,25 +135,12 @@ export const collectionSources = async (srcDir) => {
       .filter((name) => /\.js(?:on)?$/.test(name))
       .map((file) => [file, fs.readFileSync(path.join(srcDir, file), "utf8")]),
   );
-  const global = Object.fromEntries(
-    ["layout", "tags", "eleventyExcludeFromCollections"].flatMap((key) => {
-      const json = modules[`_data/${key}.json`];
-      return json === undefined ? [] : [[key, JSON.parse(json)]];
-    }),
+  const root = path.basename(srcDir);
+  const global = mergeData(
+    globalFields(modules, "json"),
+    globalFields(modules, "js"),
   );
-  const script = modules["_data/layout.js"];
-  if (script !== undefined)
-    global.layout = script.match(/export\s+default\s+["']([^"']*)["']/)?.[1];
-  return {
-    files,
-    templates,
-    sources,
-    layouts,
-    pages,
-    modules,
-    global,
-    root: path.basename(srcDir),
-  };
+  return { files, templates, sources, layouts, pages, modules, global, root };
 };
 
 /** @param {string} source @param {RegExp} pattern */

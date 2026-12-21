@@ -20,6 +20,7 @@ const checkReferences = (pages) =>
       "src/stories/latest.md": "# No front matter",
       "src/_posts/story.md": "---\ntags: stories\n---\nStory",
       "src/_data/layout.json": '"default"',
+      "src/_data/tags.js": 'export default ["global-news"];',
       "src/_layouts/default.html":
         "---\ntags: global-stories\n---\n{{ content }}",
       "src/news/latest.md":
@@ -90,6 +91,7 @@ blocks:
   - { type: items, collection: from-directory }
   - { type: items, collection: stories }
   - { type: items, collection: global-stories }
+  - { type: items, collection: global-news }
   - { type: items-array, items: [_posts/story.md, _posts/] }
   - { type: items, collection: featured }
   - { type: items, collection: notices }
