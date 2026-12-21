@@ -162,7 +162,7 @@ export default class Core {
 					if (this.env.source === "cli" || !(error instanceof BuildError)) throw error;
 					const message = formatError(error);
 					this.#logger.error(`Watch build failed:\n${message}`);
-					this.#server?.sendError({ name: error.name, message, stack: error.stack });
+					this.#server?.sendError(message);
 				}
 			}
 			if (!this.#closing) this.#logger.log("Waiting…");

@@ -5,7 +5,6 @@ import PathPrefixer from "./Util/PathPrefixer.js";
 export default class Serve {
 	#server;
 	#config;
-	#routes = {};
 
 	constructor(logger, port = 8080) {
 		this.port = port;
@@ -15,23 +14,21 @@ export default class Serve {
 	async start(config) {
 		this.#config = config;
 		this.prefix = PathPrefixer.normalizePathPrefix(config.pathPrefix);
-		this.#routes = { ...config.serverRoutes };
-		this.#server = DevServer.getServer("chobble", config.directories.output, {
+		this.#server = new DevServer(config.directories.output, {
 			logger: this.logger,
 			pathPrefix: this.prefix,
-			onRequest: this.#routes,
+			onRequest: config.serverRoutes,
 		});
-		this.#server.serve(this.port);
-		await this.#server.ready();
-		return this.#server.getServerUrl("localhost");
+		const url = await this.#server.serve(this.port);
+		return url.href;
 	}
 
 	close() {
-		return this.#server.close();
+		return this.#server?.close();
 	}
 
-	sendError(error) {
-		this.#server.sendError({ error });
+	sendError(message) {
+		this.#server.broadcast({ type: "eleventy.error", message });
 	}
 
 	async reload(config, files, copies, templates) {
@@ -41,10 +38,8 @@ export default class Serve {
 				await this.close();
 				return this.start(config);
 			}
-			// The server retains this table. Replace plugin closures on config
-			// reload without disconnecting the browser's live-reload socket.
-			for (const route of Object.keys(this.#routes)) delete this.#routes[route];
-			Object.assign(this.#routes, config.serverRoutes);
+			// Replace plugin closures without disconnecting live-reload clients.
+			this.#server.setRoutes(config.serverRoutes);
 			this.#config = config;
 		}
 
@@ -59,20 +54,13 @@ export default class Serve {
 					stylesheets.push(PathPrefixer.joinUrlParts(this.prefix, url));
 				}
 			}
-			this.#server.reload({ files, subtype: "css", build: { stylesheets } });
+			this.#server.broadcast({ type: "eleventy.reload", subtype: "css", build: { stylesheets } });
 			return;
 		}
 
-		const changed = templates.filter(({ inputPath }) => files.includes(inputPath));
-		this.#server.reload({
-			files,
-			build: {
-				templates: changed.map(({ url, inputPath, content }) => ({
-					url: PathPrefixer.joinUrlParts(this.prefix, url),
-					inputPath,
-					content,
-				})),
-			},
-		});
+		const pages = templates
+			.filter(({ inputPath, outputPath }) => outputPath.endsWith(".html") && files.includes(inputPath))
+			.map(({ url, content }) => ({ url: PathPrefixer.joinUrlParts(this.prefix, url), content: content.toString() }));
+		this.#server.broadcast({ type: "eleventy.reload", build: { templates: pages } });
 	}
 }

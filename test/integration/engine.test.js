@@ -343,7 +343,7 @@ test("watch reports the page and underlying failure, then rebuilds", () => {
       `const failure = once(socket, "message");
        writeFileSync("src/index.liquid", '{{ "carousel" | validateBlock }}');
        const [event] = await failure;
-       console.log(JSON.parse(JSON.parse(event.data).error).message);
+       console.log(JSON.parse(event.data).message);
        const fixed = once(socket, "message");
        writeFileSync("src/index.liquid", "Fixed");
        await fixed;`,

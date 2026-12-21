@@ -1,30 +1,23 @@
-export type ServerRoutes = Record<string, (request: { url: URL }) => unknown>;
+export type ServerRoutes = Record<string, (request: { url: URL; patternGroups: Record<string, string | undefined> }) => unknown>;
 
 interface DevServerOptions {
     liveReload?: boolean;
-    portReassignmentRetryCount?: number;
     pathPrefix?: string;
     onRequest?: ServerRoutes;
     logger?: {
         info(message: string): void;
-        log(message: string): void;
         error(message: string): void;
     };
 }
 
-export default class EleventyDevServer {
-    static getServer(name: string, dir: string, options?: DevServerOptions): EleventyDevServer;
-    serve(port: number | string): void;
-    ready(): Promise<void>;
-    getServerUrl(host: string, pathname?: string): string;
-    reload(event: {
-        files: string[];
-        subtype?: string;
-        build: {
-            stylesheets?: string[];
-            templates?: { url: string; inputPath: string; content: string | Uint8Array }[];
-        };
-    }): void;
-    sendError(event: { error: Error }): void;
+export default class DevServer {
+    constructor(dir: string, options?: DevServerOptions);
+    serve(port?: number | string): Promise<URL>;
+    setRoutes(routes: ServerRoutes): void;
+    broadcast(event:
+        | { type: "eleventy.error"; message: string }
+        | { type: "eleventy.reload"; subtype: "css"; build: { stylesheets: string[] } }
+        | { type: "eleventy.reload"; build: { templates: { url: string; content: string }[] } }
+    ): void;
     close(): Promise<void>;
 }

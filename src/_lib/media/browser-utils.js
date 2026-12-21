@@ -155,31 +155,16 @@ export const createBatchRunner =
  */
 export const startServer = async (siteDir, port = 8080) => {
   const { default: DevServer } = await import("@chobble/engine/dev-server");
-  const server = DevServer.getServer("chobble-template-tools", siteDir, {
+  const server = new DevServer(siteDir, {
     liveReload: false,
-    portReassignmentRetryCount: 0,
-    logger: { info: log, log, error: logError },
+    logger: { info: log, error: logError },
   });
-  server.serve(port);
-
-  const baseUrl = `http://localhost:${port}`;
-  const maxAttempts = 30;
-  const delay = 250;
-  for (let i = 0; i < maxAttempts; i++) {
-    const [result] = await Promise.allSettled([fetch(baseUrl)]);
-    const isReady =
-      result.status === "fulfilled" &&
-      (result.value.ok || result.value.status === 404);
-    if (isReady) break;
-    await new Promise((r) => setTimeout(r, delay));
-    if (i === maxAttempts - 1) {
-      throw new Error(
-        `Server at ${baseUrl} did not respond after ${maxAttempts} attempts`,
-      );
-    }
-  }
-
-  return { port, baseUrl, stop: () => server.close() };
+  const url = await server.serve(port);
+  return {
+    port: Number(url.port || 80),
+    baseUrl: url.origin,
+    stop: () => server.close(),
+  };
 };
 
 /** @param {string} subdir */
