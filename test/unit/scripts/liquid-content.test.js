@@ -80,6 +80,10 @@ eleventyComputed:
   permalink: '/actual/{{ count | minus: 1 }}/'
 ---
 {{ count | plus: '1' }} {{ count | strip | plus: 0 | minus: '1' }}`,
+    "src/pages/computed-type.md": `---
+eleventyComputed:
+  blocks: [{ type: "{{ 'markdown' }}", content: Hello }]
+---`,
     "src/pages/replaced-blocks.md": `---
 blocks: [{ content: '{% not_a_tag %}' }]
 eleventyComputed:
@@ -367,6 +371,12 @@ links: [{ title: Plain }, { title: Linked, href: /target/ }]
 {{ links[0].href }}
 {{ links | map: 'hreff' }}
 {{ links | plus: 1 }}`,
+    "src/pages/computed-type-error.md": `---
+eleventyComputed:
+  blocks:
+    - { type: '{{ site.badTypeField }}', content: Hello }
+    - { type: markdwn, content: Hello }
+---`,
     "src/pages/computed-schema.md": `---
 blocks: [{ type: markdown, content: Original }]
 eleventyComputed:
@@ -461,6 +471,11 @@ test.each([
   ["unknown map key", /typos\.md\(6,\d+\).*hreff/],
   ["list in arithmetic", /typos\.md\(7,\d+\).*not assignable/],
   ["replacement permalink", /replacement\.md\(4,\d+\).*wrongUrl/],
+  [
+    "dynamic block type expression",
+    /computed-type-error\.md\(4,\d+\).*badTypeField/,
+  ],
+  ["literal computed block type", /computed-type-error\.md\(5,\d+\).*markdwn/],
   ["computed block shape", /computed-schema\.md\(4,\d+\).*not assignable/],
   ["replacement block", /replacement-blocks\.md\(4,\d+\).*newBadField/],
   ["untouched block sibling", /other-field\.md\(2,\d+\).*badSibling/],

@@ -138,7 +138,7 @@ export const liquidContent = async (file, source, schemas) => {
     data,
     renderPage,
   );
-  const checks = checkBlocks(blocks, locations, schemas);
+  const checks = checkBlocks(blocks, locations, schemas, data.blocks);
   // Only the blocks reach the caller. Snippet metadata is not in its scope.
   if (renderPage && hasLiquid(content)) {
     const start = source.length - content.length;

@@ -91,8 +91,16 @@ const expectedBlock = (block, schemas) => {
     .join(" | ")}; [field: string]: unknown }`;
 };
 
-/** @param {unknown} blocks @param {Locations} locations @param {Record<string, string>} schemas @returns {Part} */
-export const checkBlocks = (blocks, locations, schemas) => {
+/** Computed strings render before the block renderer selects a schema.
+ * @param {unknown} node @param {unknown} original */
+const renderedType = (node, original) =>
+  node !== original &&
+  isScalar(node) &&
+  typeof node.value === "string" &&
+  (node.value.includes("{{") || node.value.includes("{%"));
+
+/** @param {unknown} blocks @param {Locations} locations @param {Record<string, string>} schemas @param {unknown} authored @returns {Part} */
+export const checkBlocks = (blocks, locations, schemas, authored) => {
   // The renderer treats a falsy list (including a blank YAML value) as empty.
   const source = isScalar(blocks) ? blocks.value : blocks;
   if (!source) return "";
@@ -105,11 +113,15 @@ export const checkBlocks = (blocks, locations, schemas) => {
       ";\n",
     ];
   }
-  return blocks.map((block, i) => [
-    "const ",
-    atNode(`$block${i}`, locations.get(block)?.node),
-    `: ${expectedBlock(block, schemas)} = `,
-    blockLiteral(locations, block),
-    ";\n",
-  ]);
+  return blocks.map((block, i) => {
+    const original = Array.isArray(authored) ? authored[i]?.type : undefined;
+    if (renderedType(block?.type, original)) return "";
+    return [
+      "const ",
+      atNode(`$block${i}`, locations.get(block)?.node),
+      `: ${expectedBlock(block, schemas)} = `,
+      blockLiteral(locations, block),
+      ";\n",
+    ];
+  });
 };
