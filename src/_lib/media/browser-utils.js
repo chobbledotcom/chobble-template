@@ -146,7 +146,7 @@ export const createBatchRunner =
 
 /**
  * Serve a built site directory for browser automation (screenshots,
- * lighthouse). Uses Eleventy Dev Server - the same server behind
+ * lighthouse). Uses the local dev server behind
  * `npm run serve` - with live reload off so pages are served exactly
  * as built, with no injected scripts.
  * @param {string} siteDir
@@ -154,38 +154,17 @@ export const createBatchRunner =
  * @returns {Promise<DevServerHandle>}
  */
 export const startServer = async (siteDir, port = 8080) => {
-  const { default: EleventyDevServer } = await import(
-    "@11ty/eleventy-dev-server"
-  );
-  const server = EleventyDevServer.getServer(
-    "chobble-template-tools",
-    siteDir,
-    {
-      liveReload: false,
-      portReassignmentRetryCount: 0,
-      logger: { info: log, log, error: logError },
-    },
-  );
-  server.serve(port);
-
-  const baseUrl = `http://localhost:${port}`;
-  const maxAttempts = 30;
-  const delay = 250;
-  for (let i = 0; i < maxAttempts; i++) {
-    const [result] = await Promise.allSettled([fetch(baseUrl)]);
-    const isReady =
-      result.status === "fulfilled" &&
-      (result.value.ok || result.value.status === 404);
-    if (isReady) break;
-    await new Promise((r) => setTimeout(r, delay));
-    if (i === maxAttempts - 1) {
-      throw new Error(
-        `Server at ${baseUrl} did not respond after ${maxAttempts} attempts`,
-      );
-    }
-  }
-
-  return { port, baseUrl, stop: () => server.close() };
+  const { default: DevServer } = await import("@chobble/engine/dev-server");
+  const server = new DevServer(siteDir, {
+    liveReload: false,
+    logger: { info: log, error: logError },
+  });
+  const url = await server.serve(port);
+  return {
+    port: Number(url.port || 80),
+    baseUrl: url.origin,
+    stop: () => server.close(),
+  };
 };
 
 /** @param {string} subdir */

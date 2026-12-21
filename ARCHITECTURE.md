@@ -85,15 +85,17 @@ disagree with reality, regenerate rather than trusting either.
 | `.github/workflows/` | CI and the deployment workflows |
 | `.pages.yml` | Generated PagesCMS editing config |
 | `engine/` | Chobble's Node-only fork of Eleventy; [upstream revision](engine/package.json) and [MIT notice](engine/LICENSE) |
-| `.eleventy.js` | Site configuration: plugin and subsystem registration |
+| `engine/dev-server/` | Local fork of Eleventy Dev Server; [upstream revision](engine/dev-server/package.json) and [MIT notice](engine/dev-server/LICENSE) |
+| `.eleventy.js` | Site configuration and subsystem registration |
 | `CLAUDE.md` | Handwritten engineering policy for agents and maintainers |
 
 ## What Happens During A Build
 
 `npm run build` runs `scripts/eleventy-build.js` with the local `@chobble/engine`
-package, then checks every internal link. The engine supports Liquid, HTML,
-Markdown and the site's SCSS extension. It does not aim to run arbitrary
-Eleventy projects. In order:
+package, then checks every internal link. The engine renders Liquid, HTML and
+Markdown pages from one input directory, not a single file or glob. Sass
+sources are not pages or collection members. The engine does not aim to run
+arbitrary Eleventy projects. In order:
 
 1. **Site data validation.** `validateSiteData()` scans the identity files
    for placeholder values before Eleventy starts; then, as Eleventy loads its
@@ -104,7 +106,7 @@ Eleventy projects. In order:
    every problem at once, before any page renders.
 2. **Eleventy configuration.** [`.eleventy.js`](.eleventy.js) sets the input
    (`src/`), output (`_site/`), and layout directories, registers path-prefix
-   URL rewriting, JSON-LD schema output, RSS, and Markdown amendments, then
+   URL rewriting, JSON-LD schema output and Markdown amendments, then
    runs each subsystem's `configure*` function — the `CONFIGURATORS` list:
    blocks, breadcrumbs, filters, navigation, news, guides, images, icons,
    SCSS, the style and JS bundlers, the HTML transform, and the
@@ -136,17 +138,25 @@ Eleventy projects. In order:
    `src/_lib/transforms/` in phases: a fast string phase (URL and email
    linkification, external-link attributes) and a DOM phase that only runs
    when a page actually has tables, phone numbers, or local images to wrap.
-8. **Bundles.** SCSS compiles the design system and the active theme into
-   one stylesheet; browser JavaScript in `src/_lib/public/` bundles with
+   Deployment URL rewriting runs last, so it also covers generated links
+   and responsive images. Non-HTML output bypasses both steps.
+8. **Bundles.** Sass compiles `src/css/design-system-bundle.scss` and its
+   imports into `css/design-system-bundle.css`. In incremental serve mode,
+   editing a Sass partial refreshes the stylesheet without reloading the page.
+   Browser JavaScript in `src/_lib/public/` bundles with
    esbuild. Fonts and favicon copy through from `src/assets/`.
 9. **Search and links.** Pagefind indexes the built pages for the static
    `/search/` page, then `npm run check:links` verifies every internal link,
    including `hreflang` targets, against the routes that were actually
    written.
 
-`npm run serve` starts the local engine with the Eleventy dev server and
-incremental rebuilds. Pagefind runs after the initial build succeeds.
+`npm run serve` starts the local engine with `@chobble/dev-server` and
+incremental rebuilds. Screenshots and Lighthouse use the same server with
+live reload disabled. Pagefind runs after the initial build succeeds.
 Build failures propagate directly from the engine, without parsing CLI logs.
+Use `NODE_DEBUG=chobble:server npm run serve` to trace HTTP requests or
+`NODE_DEBUG=chobble:* npm run serve` for all engine and server diagnostics.
+These traces go to stderr even with `--quiet`.
 
 ## The Content Model
 

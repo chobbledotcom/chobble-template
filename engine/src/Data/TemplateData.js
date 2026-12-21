@@ -1,762 +1,154 @@
-import path from "node:path";
-import lodash from "@11ty/lodash-custom";
-import { Merge, TemplatePath, isPlainObject } from "@11ty/eleventy-utils";
+import { existsSync, readFileSync } from "node:fs";
+import { posix as path } from "node:path";
+import { inspect } from "node:util";
+import { isPlainObject, mergeData } from "./Merge.js";
+import { getData, setData } from "./DataPath.js";
+import { BuildError } from "../Errors.js";
+import { CONFIG_FILE } from "../TemplateConfig.js";
+import { importProjectModule } from "../Util/ProjectModules.js";
+import { fileKey } from "../Util/PathNormalizer.js";
+import { checkReservedData } from "../Util/ReservedData.js";
 
-import { inspect } from "../Adapters/Packages/inspect.js";
-import unique from "../Util/Objects/Unique.js";
-import TemplateGlob from "../TemplateGlob.js";
-import BaseError from "../Errors/BaseError.js";
-import ConfigurationGlobalData from "./ConfigurationGlobalData.js";
-import {
-	getCorePackageJson,
-	importJsonSync,
-	getWorkingProjectPackageJsonPath,
-} from "../Util/ImportJsonSync.js";
-import { DynamicImport, LoadContent } from "../Util/Require.js";
-import { DeepFreeze } from "../Util/Objects/DeepFreeze.js";
-import { coerce } from "../Util/SemverCoerce.js";
-import ReservedData from "../Util/ReservedData.js";
-import { isTypeScriptSupported } from "../Util/TypeScriptFeatureTest.cjs";
-import { ResolveConfigurationData } from "../Data/ResolveConfigurationData.js";
-import { createDebug } from "../Util/DebugLogUtil.js";
+export const LOCAL_DATA_SUFFIX = ".11tydata.js";
 
-const { set: lodashSet, get: lodashGet } = lodash;
-
-const debugWarn = createDebug("Warnings");
-const debug = createDebug("TemplateData");
-
-class TemplateDataParseError extends BaseError {}
+class TemplateDataParseError extends BuildError {}
 
 class TemplateData {
-	// Would be nice if the priorities here matched (see also FilePathUtil used by config file paths)
-
-	// (json not included) priority is reverse order
-	#eligibleJavaScriptExtensions = [
-		...(isTypeScriptSupported() ? ["ts", "cts", "mts"] : []),
-		"js",
-		"cjs",
-		"mjs",
-	];
-
-	// in order of priority
-	#globalDataOrderedExtensions = [
-		"json",
-		"mjs",
-		"cjs",
-		"js",
-		...(isTypeScriptSupported() ? ["mts", "cts", "ts"] : []),
-	];
-
-	#rawImports;
+	// A new instance is created on every build, including watch rebuilds.
+	#initialData;
 	#globalData;
-	#templateDirectoryData = {};
+	#directoryFiles = new Map();
+	#localData = new Map();
 
-	constructor(templateConfig) {
-		if (!templateConfig || templateConfig.constructor.name !== "TemplateConfig") {
-			throw new Error(
-				"Internal error: Missing `templateConfig` or was not an instance of `TemplateConfig`.",
-			);
-		}
-
-		this.templateConfig = templateConfig;
-		this.config = this.templateConfig.getConfig();
-
-		this.benchmarks = {
-			data: this.config.benchmarkManager.get("Data"),
-			aggregate: this.config.benchmarkManager.get("Aggregate"),
-		};
-
-		this.isEsm = false;
-		this.initialGlobalData = new ConfigurationGlobalData(this.templateConfig);
-	}
-
-	get dirs() {
-		return this.templateConfig.directories;
-	}
-
-	get inputDir() {
-		return this.dirs.input;
-	}
-
-	// if this was set but `falsy` we would fallback to inputDir
-	get dataDir() {
-		return this.dirs.data;
-	}
-
-	get absoluteDataDir() {
-		return TemplatePath.absolutePath(this.dataDir);
-	}
-
-	// This was async in 2.0 and prior but doesn’t need to be any more.
-	getInputDir() {
-		return this.dirs.input;
-	}
-
-	getDataDir() {
-		return this.dataDir;
-	}
-
-	exists(pathname) {
-		// It's common for data files not to exist, so we avoid going to the FS to
-		// re-check if they do via a quick-and-dirty cache.
-		return this.templateConfig.existsCache.exists(pathname);
-	}
-
-	setFileSystemSearch(fileSystemSearch) {
-		this.fileSystemSearch = fileSystemSearch;
-	}
-
-	setProjectUsingEsm(isEsmProject) {
-		this.isEsm = !!isEsmProject;
-	}
-
-	get extensionMap() {
-		if (!this._extensionMap) {
-			throw new Error("Internal error: missing `extensionMap` in TemplateData.");
-		}
-		return this._extensionMap;
-	}
-
-	set extensionMap(map) {
-		this._extensionMap = map;
-	}
-
-	get environmentVariables() {
-		return this._env;
-	}
-
-	set environmentVariables(env) {
-		this._env = env;
-	}
-
-	/* Used by tests */
-	_setConfig(config) {
+	constructor(config, files) {
 		this.config = config;
+		this.dirs = config.directories;
+		this.inputDir = path.join(this.dirs.input, ".");
+		this.files = files;
 	}
 
-	getRawImports() {
-		if (!this.config.keys.package) {
-			debug(
-				"Opted-out of package.json assignment for global data with falsy value for `keys.package` configuration.",
-			);
-			return;
+	async #configurationData() {
+		const data = {};
+		for (const [key, value] of Object.entries(this.config.globalData)) {
+			setData(data, key, typeof value === "function" ? await value() : value);
 		}
-
-		if (this.#rawImports) {
-			return this.#rawImports;
-		}
-
-		let projectPackageJsonPath = getWorkingProjectPackageJsonPath();
-		let packageJson = {};
-		if (projectPackageJsonPath) {
-			packageJson = importJsonSync(projectPackageJsonPath);
-		}
-
-		this.#rawImports = {
-			[this.config.keys.package]: packageJson,
-		};
-
-		if (this.config.freezeReservedData) {
-			DeepFreeze(this.#rawImports);
-		}
-
-		return this.#rawImports;
-	}
-
-	clearData() {
-		this.#globalData = null;
-		this.configApiGlobalData = null;
-		this.#templateDirectoryData = {};
-	}
-
-	_getGlobalDataGlobByExtension(extension) {
-		return TemplateGlob.normalizePath(this.dataDir, `/**/*.${extension}`);
-	}
-
-	// This is a backwards compatibility helper with the old `jsDataFileSuffix` configuration API
-	getConfigurationDataFileSuffixes() {
-		// New API
-		if (Array.isArray(this.config.dataFileSuffixes)) {
-			return this.config.dataFileSuffixes;
-		}
-
-		// Backwards compatibility
-		if (this.config.jsDataFileSuffix) {
-			let suffixes = [];
-			suffixes.push(this.config.jsDataFileSuffix); // e.g. filename.data.json
-			suffixes.push(""); // suffix-less for free with old API, e.g. filename.json
-			return suffixes;
-		}
-
-		return []; // if both of these entries are set to false, use no files
-	}
-
-	getAllDataFileSuffixes() {
-		let suffixes = this.getConfigurationDataFileSuffixes();
-		let suffixesWithExtensions = new Set();
-		suffixesWithExtensions.add("json"); // covers .data.json too
-
-		// Typically using [ '.data', '' ] suffixes to find data files
-		for (let suffix of suffixes) {
-			if (!suffix || typeof suffix !== "string") {
-				continue;
-			}
-
-			// .suffix.js
-			if (suffix.startsWith(".")) {
-				suffix = suffix.slice(1);
-			}
-
-			suffixesWithExtensions.add(`${suffix || ""}.mjs`);
-			suffixesWithExtensions.add(`${suffix || ""}.cjs`);
-			suffixesWithExtensions.add(`${suffix || ""}.js`);
-
-			if (isTypeScriptSupported()) {
-				suffixesWithExtensions.add(`${suffix || ""}.mts`);
-				suffixesWithExtensions.add(`${suffix || ""}.cts`);
-				suffixesWithExtensions.add(`${suffix || ""}.ts`);
-			}
-		}
-
-		// Configuration Data Extensions e.g. yaml
-		if (this.hasUserDataExtensions()) {
-			for (let extension of this.getUserDataExtensions()) {
-				if (extension.startsWith(".")) {
-					extension = extension.slice(1);
-				}
-
-				suffixesWithExtensions.add(extension); // covers .data.{extension} too
-			}
-		}
-
-		return suffixesWithExtensions;
-	}
-
-	// This is used exclusively for --watch and --serve chokidar targets
-	getTemplateDataFileGlob() {
-		let suffixesSet = this.getAllDataFileSuffixes();
-
-		let paths = [];
-		if (suffixesSet.size > 0) {
-			paths.push(`${this.inputDir}**/*.{${Array.from(suffixesSet).join(",")}}`);
-		}
-
-		return TemplatePath.addLeadingDotSlashArray(paths);
-	}
-
-	// For spidering dependencies
-	getTemplateJavaScriptDataFileGlob() {
-		let suffixes = Array.from(this.getAllDataFileSuffixes()).filter((entry) => {
-			let lastDotIndex = entry.lastIndexOf(".");
-			if (lastDotIndex === -1) {
-				return false;
-			}
-			let ext = entry.slice(lastDotIndex + 1);
-			// prune out any non-JS extensions
-			return this.#eligibleJavaScriptExtensions.includes(ext);
-		});
-
-		let paths = [];
-		if (suffixes.length > 0) {
-			paths.push(`${this.inputDir}**/*.{${suffixes.join(",")}}`);
-		}
-
-		return TemplatePath.addLeadingDotSlashArray(paths);
-	}
-
-	getGlobalDataGlob() {
-		let extGlob = this.getGlobalDataExtensionPriorities().join(",");
-		return [this._getGlobalDataGlobByExtension("{" + extGlob + "}")];
-	}
-
-	getWatchPathCache() {
-		return this.pathCache;
-	}
-
-	getGlobalDataExtensionPriorities() {
-		return this.getUserDataExtensions().concat(this.#globalDataOrderedExtensions);
-	}
-
-	static calculateExtensionPriority(path, priorities) {
-		for (let i = 0; i < priorities.length; i++) {
-			let ext = priorities[i];
-			if (path.endsWith(ext)) {
-				return i;
-			}
-		}
-		return priorities.length;
-	}
-
-	async getGlobalDataFiles() {
-		let priorities = this.getGlobalDataExtensionPriorities();
-
-		let fsBench = this.benchmarks.aggregate.get("Searching the file system (data)");
-		fsBench.before();
-		let globs = this.getGlobalDataGlob();
-		let paths = [];
-		if (this.fileSystemSearch) {
-			paths = await this.fileSystemSearch.search("global-data", globs);
-		}
-		fsBench.after();
-
-		// sort paths according to extension priorities
-		// here we use reverse ordering, because paths with bigger index in array will override the first ones
-		// example [path/file.json, path/file.js] here js will override json
-		paths = paths.sort((first, second) => {
-			let p1 = TemplateData.calculateExtensionPriority(first, priorities);
-			let p2 = TemplateData.calculateExtensionPriority(second, priorities);
-			if (p1 < p2) {
-				return -1;
-			}
-			if (p1 > p2) {
-				return 1;
-			}
-			return 0;
-		});
-
-		this.pathCache = paths;
-		return paths;
-	}
-
-	getObjectPathForDataFile(dataFilePath) {
-		let absoluteDataFilePath = TemplatePath.absolutePath(dataFilePath);
-		let reducedPath = TemplatePath.stripLeadingSubPath(absoluteDataFilePath, this.absoluteDataDir);
-		let parsed = path.parse(reducedPath);
-		let folders = parsed.dir ? parsed.dir.split("/") : [];
-		folders.push(parsed.name);
-
-		return folders;
-	}
-
-	async getAllGlobalData() {
-		let globalData = {};
-
-		let files = TemplatePath.addLeadingDotSlashArray(await this.getGlobalDataFiles());
-
-		this.config.events.emit("buildawesome.globaldatafiles", files);
-
-		let dataFileConflicts = {};
-
-		for (let file of Object.values(files)) {
-			let data = await this.getDataValue(file);
-			let objectPathTarget = this.getObjectPathForDataFile(file);
-
-			// Since we're joining directory paths and an array is not usable as an objectkey since two identical arrays are not double equal,
-			// we can just join the array by a forbidden character ("/"" is chosen here, since it works on Linux, Mac and Windows).
-			// If at some point this isn't enough anymore, it would be possible to just use JSON.stringify(objectPathTarget) since that
-			// is guaranteed to work but is signifivcantly slower.
-			let objectPathTargetString = objectPathTarget.join(path.sep);
-
-			// if two global files have the same path (but different extensions)
-			// and conflict, let’s merge them.
-			if (dataFileConflicts[objectPathTargetString]) {
-				debugWarn(
-					`merging global data from ${file} with an already existing global data file (${dataFileConflicts[objectPathTargetString]}). Overriding existing keys.`,
-				);
-
-				let oldData = lodashGet(globalData, objectPathTarget);
-				data = Merge(oldData, data);
-			}
-
-			dataFileConflicts[objectPathTargetString] = file;
-			debug(`Found global data file ${file} and adding as: ${objectPathTarget}`);
-
-			lodashSet(globalData, objectPathTarget, data);
-
-			if (this.config.freezeReservedData) {
-				ReservedData.check(globalData, file);
-			}
-		}
-
-		return globalData;
-	}
-
-	getCoreGlobal() {
-		// #2293 for meta[name=generator]
-		const pkg = getCorePackageJson();
-
-		let version = coerce(pkg.version).toString();
-		let global = {
-			version,
-			generator: `Eleventy (Build Awesome) v${version}`,
-		};
-		if (this.environmentVariables) {
-			global.env = Object.assign({}, this.environmentVariables);
-		}
-		if (this.dirs) {
-			global.directories = Object.assign({}, this.dirs.getUserspaceInstance());
-		}
-
-		if (this.config.freezeReservedData) {
-			DeepFreeze(global);
-		}
-
-		return global;
-	}
-
-	async #getInitialGlobalData() {
-		let globalData = await this.initialGlobalData.getData();
-
-		let coreGlobal = this.getCoreGlobal();
-		globalData.eleventy = coreGlobal;
-		globalData.buildawesome = coreGlobal;
-
-		return globalData;
-	}
-
-	async getInitialGlobalData() {
-		if (!this.configApiGlobalData) {
-			this.configApiGlobalData = this.#getInitialGlobalData();
-		}
-
-		return this.configApiGlobalData;
-	}
-
-	async #getGlobalData() {
-		let rawImports = this.getRawImports();
-
-		// Data from the configuration API eleventyConfig.addGLobalData and `eleventy` global
-		let configApiGlobalData = await this.getInitialGlobalData();
-
-		let globalJson = await this.getAllGlobalData();
-		let mergedGlobalData = Merge(globalJson, configApiGlobalData);
-
-		// OK: Shallow merge when combining rawImports (pkg) with global data files
-		return Object.assign({}, mergedGlobalData, rawImports);
-	}
-
-	async getGlobalData() {
-		if (!this.#globalData) {
-			this.#globalData = this.#getGlobalData();
-		}
-
-		return this.#globalData;
-	}
-
-	/* Template and Directory data files */
-	async combineLocalData(localDataPaths) {
-		let localData = {};
-		if (!Array.isArray(localDataPaths)) {
-			localDataPaths = [localDataPaths];
-		}
-
-		// Filter out files we know don't exist to avoid overhead for checking
-		// June 2026 tested improvement from short-circuiting first match for any file filename.11tydata.cjs would skip remaining filename.11tydata.*
-		localDataPaths = localDataPaths.filter((path) => {
-			return this.exists(path);
-		});
-
-		this.config.events.emit("buildawesome.datafiles", localDataPaths);
-
-		if (!localDataPaths.length) {
-			return localData;
-		}
-
-		let dataSource = {};
-		for (let path of localDataPaths) {
-			let dataForPath = await this.getDataValue(path);
-			if (!isPlainObject(dataForPath)) {
-				debug(
-					"Warning: Template and Directory data files expect an object to be returned, instead `%o` returned `%o`",
-					path,
-					dataForPath,
-				);
-			} else {
-				// clean up data for template/directory data files only.
-				let cleanedDataForPath = TemplateData.cleanupData(dataForPath, {
-					file: path,
-				});
-				for (let key in cleanedDataForPath) {
-					if (Object.prototype.hasOwnProperty.call(dataSource, key)) {
-						debugWarn(
-							"Local data files have conflicting data. Overwriting '%s' with data from '%s'. Previous data location was from '%s'",
-							key,
-							path,
-							dataSource[key],
-						);
-					}
-					dataSource[key] = path;
-				}
-
-				Merge(localData, cleanedDataForPath);
-			}
-		}
-
-		return localData;
-	}
-
-	async getTemplateDirectoryData(templatePath) {
-		if (!this.#templateDirectoryData[templatePath]) {
-			let localDataPaths = await this.getLocalDataPaths(templatePath);
-			let importedData = await this.combineLocalData(localDataPaths);
-
-			this.#templateDirectoryData[templatePath] = importedData;
-		}
-
-		return this.#templateDirectoryData[templatePath];
-	}
-
-	getUserDataExtensions() {
-		if (!this.config.dataExtensions) {
-			return [];
-		}
-
-		// returning extensions in reverse order to create proper extension order
-		// later added formats will override first ones
-		return Array.from(this.config.dataExtensions.keys()).reverse();
-	}
-
-	getUserDataParser(extension) {
-		return this.config.dataExtensions.get(extension);
-	}
-
-	isUserDataExtension(extension) {
-		return this.config.dataExtensions && this.config.dataExtensions.has(extension);
-	}
-
-	hasUserDataExtensions() {
-		return this.config.dataExtensions && this.config.dataExtensions.size > 0;
-	}
-
-	async #parseDataFile(path, parser, options = {}) {
-		let readFile = !("read" in options) || options.read === true;
-		let rawInput;
-
-		if (readFile) {
-			rawInput = LoadContent(path, options);
-		}
-
-		if (readFile && !rawInput) {
-			return {};
-		}
-
-		try {
-			if (readFile) {
-				return parser(rawInput, path);
-			} else {
-				// path as a first argument is when `read: false`
-				// path as a second argument is for consistency with `read: true` API
-				return parser(path, path);
-			}
-		} catch (e) {
-			throw new TemplateDataParseError(`Having trouble parsing data file ${path}`, e);
-		}
-	}
-
-	async getDataValue(path) {
-		let extension = TemplatePath.getExtension(path);
-
-		if (this.#eligibleJavaScriptExtensions.includes(extension)) {
-			// JS data file or require’d JSON (no preprocessing needed)
-			if (!this.exists(path)) {
-				return {};
-			}
-
-			let aggregateDataBench = this.benchmarks.aggregate.get("Data File");
-			aggregateDataBench.before();
-			let dataBench = this.benchmarks.data.get(`\`${path}\``);
-			dataBench.before();
-
-			let type = "cjs";
-			if (
-				extension === "mjs" ||
-				(extension === "js" && this.isEsm) ||
-				extension === "mts" ||
-				(extension === "ts" && this.isEsm)
-			) {
-				type = "esm";
-			}
-
-			// We always need to use `import()`, as `require` isn’t available in ESM.
-			let returnValue = await DynamicImport(path, type);
-
-			// Returning a function is executed immediately (it has always done this for global data)
-
-			// TODO some API to allow returning a function without executing it immediately
-			// (e.g. `permalink.js` or `eleventyDataSchema.js` global data)
-			// module.exports = (data) => `${data.page.filePathStem}/`; // Does not work
-			// module.exports = () => ((data) => `${data.page.filePathStem}/`); // Works
-			if (typeof returnValue === "function") {
-				let configApiGlobalData = await this.getInitialGlobalData();
-				returnValue = await returnValue(configApiGlobalData || {});
-			}
-
-			dataBench.after();
-			aggregateDataBench.after();
-
-			return returnValue;
-		} else if (this.isUserDataExtension(extension)) {
-			// Other extensions
-			let { parser, options } = this.getUserDataParser(extension);
-
-			let returnValue = this.#parseDataFile(path, parser, options);
-
-			return returnValue;
-		} else if (extension === "json") {
-			// File to string, parse with JSON (preprocess)
-			let returnValue = this.#parseDataFile(path, (content) => JSON.parse(content));
-
-			return returnValue;
-		} else {
-			throw new TemplateDataParseError(
-				`Could not find an appropriate data parser for ${path}. Do you need to add a plugin to your config file?`,
-			);
-		}
-	}
-
-	_pushExtensionsToPaths(paths, curpath, extensions) {
-		for (let extension of extensions) {
-			paths.push(curpath + "." + extension);
-		}
-	}
-
-	_addBaseToPaths(paths, base, extensions, nonEmptySuffixesOnly = false) {
-		let suffixes = this.getConfigurationDataFileSuffixes();
-
-		for (let suffix of suffixes) {
-			suffix = suffix || "";
-
-			if (nonEmptySuffixesOnly && suffix === "") {
-				continue;
-			}
-
-			// data suffix
-			if (suffix) {
-				for (let extension of this.#eligibleJavaScriptExtensions) {
-					paths.push(base + suffix + "." + extension);
-				}
-			}
-			paths.push(base + suffix + ".json"); // default: .data.json
-
-			// inject user extensions
-			this._pushExtensionsToPaths(paths, base + suffix, extensions);
-		}
-	}
-
-	async getLocalDataPaths(templatePath) {
-		let paths = [];
-		let parsed = path.parse(templatePath);
-		let inputDir = this.inputDir;
-
-		let userExtensions = this.getUserDataExtensions();
-
-		if (parsed.dir) {
-			let fileNameNoExt = this.extensionMap.removeTemplateExtension(parsed.base);
-
-			// default dataSuffix: .data, is appended in _addBaseToPaths
-			debug("Using %o suffixes to find data files.", this.getConfigurationDataFileSuffixes());
-
-			// Template data file paths
-			let filePathNoExt = parsed.dir + "/" + fileNameNoExt;
-			this._addBaseToPaths(paths, filePathNoExt, userExtensions);
-
-			// Directory data file paths
-			let allDirs = TemplatePath.getAllDirs(parsed.dir);
-
-			for (let dir of allDirs) {
-				let lastDir = TemplatePath.getLastPathSegment(dir);
-				let dirPathNoExt = dir + "/" + lastDir;
-
-				// TODO use DirContains
-				if (!inputDir || (dir.startsWith(inputDir) && dir !== inputDir)) {
-					if (this.config.dataFileDirBaseNameOverride) {
-						let indexDataFile = dir + "/" + this.config.dataFileDirBaseNameOverride;
-						this._addBaseToPaths(paths, indexDataFile, userExtensions, true);
-					} else {
-						this._addBaseToPaths(paths, dirPathNoExt, userExtensions);
-					}
-				}
-			}
-
-			// 0.11.0+ include root input dir files
-			// if using `docs/` as input dir, looks for docs/docs.json et al
-			if (inputDir) {
-				let lastInputDir = TemplatePath.addLeadingDotSlash(
-					TemplatePath.join(inputDir, TemplatePath.getLastPathSegment(inputDir)),
-				);
-
-				// in root input dir, search for index.data.json et al
-				if (this.config.dataFileDirBaseNameOverride) {
-					let indexDataFile =
-						TemplatePath.getDirFromFilePath(lastInputDir) +
-						"/" +
-						this.config.dataFileDirBaseNameOverride;
-					this._addBaseToPaths(paths, indexDataFile, userExtensions, true);
-				} else if (lastInputDir !== "./") {
-					this._addBaseToPaths(paths, lastInputDir, userExtensions);
-				}
-			}
-		}
-
-		debug("getLocalDataPaths(%o): %o", templatePath, paths);
-		return unique(paths).reverse();
-	}
-
-	/* Like cleanupData() but does not mutate */
-	static getCleanedTagsImmutable(data, options = {}) {
-		let tags = [];
-
-		if (isPlainObject(data) && data.tags) {
-			if (typeof data.tags === "string") {
-				tags = (data.tags || "").split(",");
-			} else if (Array.isArray(data.tags)) {
-				tags = data.tags;
-			} else if (data.tags) {
-				throw new Error(
-					`String or Array expected for \`tags\`${options.file ? ` in ${options.isVirtualTemplate ? "virtual " : ""}template: ${options.file}` : ""}. Received: ${inspect(data.tags)}`,
-				);
-			}
-
-			// Deduplicate tags
-			// Coerce to string #3875
-			return [...new Set(tags)].map((entry) => String(entry));
-		}
-
-		return tags;
-	}
-
-	static cleanupData(data, options = {}) {
-		if (isPlainObject(data) && "tags" in data) {
-			data.tags = this.getCleanedTagsImmutable(data, options);
-		}
-
+		checkReservedData(data, CONFIG_FILE);
 		return data;
 	}
 
-	static getNormalizedExcludedCollections(data) {
-		let excludes = [];
-		// TODO move this key to defaultConfig->keys->excludeFromCollections
-		let excludeValue = ResolveConfigurationData.getValue(
-			data,
-			"buildawesomeExcludeFromCollections",
-		);
-		if (excludeValue !== true) {
-			if (Array.isArray(excludeValue)) {
-				excludes = excludeValue;
-			} else if (typeof excludeValue === "string") {
-				excludes = (excludeValue || "").split(",");
-			}
-		}
+	get #configuredData() {
+		this.#initialData ??= this.#configurationData();
+		return this.#initialData;
+	}
 
-		return {
-			excludes,
-			excludeAll: excludeValue === true,
-		};
+	async #loadModule(file) {
+		const value = await importProjectModule(file);
+		return typeof value === "function" ? value(await this.#configuredData) : value;
+	}
+
+	#loadJson(file) {
+		try {
+			return JSON.parse(readFileSync(file, "utf8").trim());
+		} catch (error) {
+			throw new TemplateDataParseError(`Having trouble parsing data file ${file}`, error);
+		}
+	}
+
+	async #loadGlobalData() {
+		const configured = await this.#configuredData;
+		const files = await this.files.getGlobalDataFiles();
+		// Matching modules (e.g. config.js) override their JSON defaults.
+		const ordered = files.filter((file) => file.endsWith(".json"))
+			.concat(files.filter((file) => file.endsWith(".js")));
+
+		const data = {};
+		const defaults = new Set();
+		for (const file of ordered) {
+			const ext = path.extname(file);
+			const stem = path.relative(this.dirs.data, file).slice(0, -ext.length);
+			const keys = stem.split("/");
+			if (ext === ".json") {
+				setData(data, keys, this.#loadJson(file));
+				defaults.add(stem);
+			} else {
+				const value = await this.#loadModule(file);
+				setData(data, keys, defaults.has(stem) ? mergeData(getData(data, keys), value) : value);
+			}
+			checkReservedData(data, file);
+		}
+		return mergeData(data, configured);
+	}
+
+	getGlobalData() {
+		this.#globalData ??= this.#loadGlobalData();
+		return this.#globalData;
+	}
+
+	#filesForDirectory(dir) {
+		if (this.#directoryFiles.has(dir)) return this.#directoryFiles.get(dir);
+
+		const parent = path.dirname(dir);
+		const inherited = dir === this.inputDir || dir === parent ? [] : this.#filesForDirectory(parent);
+		const file = fileKey(path.join(dir, path.basename(dir) + LOCAL_DATA_SUFFIX));
+		const files = dir !== "." && existsSync(file) ? inherited.concat(file) : inherited;
+		this.#directoryFiles.set(dir, files);
+		return files;
+	}
+
+	async #loadLocalData(file) {
+		const data = await this.#loadModule(file);
+		if (!isPlainObject(data)) {
+			throw new TemplateDataParseError(`Expected an object from data file ${file}`);
+		}
+		return TemplateData.cleanupData({ ...data }, file);
+	}
+
+	async getTemplateDirectoryData(templatePath) {
+		const { dir, name } = path.parse(path.normalize(templatePath));
+		const inherited = this.#filesForDirectory(dir || ".");
+		const sidecar = fileKey(path.join(dir, name + LOCAL_DATA_SUFFIX));
+		// news/news.md shares its sidecar with the directory. Merge it only once.
+		const files = name !== path.basename(dir) && existsSync(sidecar)
+			? inherited.concat(sidecar)
+			: inherited;
+
+		const data = {};
+		for (const file of files) {
+			if (!this.#localData.has(file)) this.#localData.set(file, this.#loadLocalData(file));
+			mergeData(data, await this.#localData.get(file));
+		}
+		return data;
+	}
+
+	static #tags(tags, file) {
+		if (!tags) return [];
+		if (typeof tags === "string") return tags.split(",");
+		if (Array.isArray(tags)) return tags;
+		const source = file ? ` in template: ${file}` : "";
+		throw new Error(`String or Array expected for \`tags\`${source}. Received: ${inspect(tags, { depth: null })}`);
+	}
+
+	static cleanupData(data, file) {
+		checkReservedData(data, file);
+		if ("tags" in data) data.tags = [...new Set(this.#tags(data.tags, file).map(String))];
+		return data;
 	}
 
 	static getIncludedCollectionNames(data) {
-		let tags = TemplateData.getCleanedTagsImmutable(data);
-
-		let { excludes, excludeAll } = TemplateData.getNormalizedExcludedCollections(data);
-		if (excludeAll) {
-			return [];
+		const exclude = data.eleventyExcludeFromCollections;
+		if (exclude === true) return [];
+		// Merging layout, directory and page data can repeat a tag. Index each
+		// page just once, even if the author also supplied the implicit "all".
+		const names = new Set(["all"]);
+		for (const tag of this.#tags(data.tags)) {
+			const name = String(tag);
+			if (name) names.add(name);
 		}
-
-		return ["all", ...tags].filter((tag) => !excludes.includes(tag));
-	}
-
-	static getIncludedTagNames(data) {
-		return this.getIncludedCollectionNames(data).filter((tagName) => tagName !== "all");
+		if (typeof exclude === "string") names.delete(exclude);
+		else if (Array.isArray(exclude)) {
+			for (const name of exclude) names.delete(name);
+		}
+		return names;
 	}
 }
 

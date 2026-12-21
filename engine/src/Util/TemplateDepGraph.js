@@ -1,160 +1,127 @@
-import { DepGraph as DependencyGraph } from "dependency-graph";
-import { createDebug } from "./DebugLogUtil.js";
+import { DependencyMap } from "./DependencyMap.js";
+import TemplateData from "../Data/TemplateData.js";
+import { pathParts } from "../Data/DataPath.js";
 
-const debug = createDebug("TemplateDepGraph");
+// Template keys are the same ./paths used by discovery and watch events.
+const PREFIX = "collection:";
+const ALL = `${PREFIX}all`;
+const BASIC = "basic";
+const CONFIGURED = "configured";
 
-const COLLECTION_PREFIX = "__collection:";
+function paginationSource(key) {
+	if (typeof key !== "string") return;
+	const [root, name] = pathParts(key);
+	if (root === "collections") return name;
+}
 
-export class TemplateDepGraph extends DependencyGraph {
-	static STAGES = ["[basic]", "[userconfig]", "[keys]", "all"];
+// Rebuild from the current data cascade. Keeping old publication edges would
+// cause a page that left a tag to keep invalidating its former consumers.
+export class TemplateDepGraph {
+	#links = new DependencyMap();
+	#readers = new Set();
 
-	#configCollectionNames = new Set();
-
-	constructor() {
-		// BREAKING TODO move this back to non-circular with errors
-		super({ circular: true });
-
-		let previous;
-		// establish stage relationships, all uses keys, keys uses userconfig, userconfig uses tags
-		for (let stageName of TemplateDepGraph.STAGES.filter(Boolean).reverse()) {
-			let stageKey = `${COLLECTION_PREFIX}${stageName}`;
-			if (previous) {
-				this.uses(previous, stageKey);
-			}
-			previous = stageKey;
-		}
-	}
-
-	uses(from, to) {
-		this.addDependency(from, to);
-	}
-
-	addTag(tagName, type) {
-		if (
-			tagName === "all" ||
-			(tagName.startsWith("[") && tagName.endsWith("]")) ||
-			this.#configCollectionNames.has(tagName)
-		) {
-			return;
-		}
-		if (!type) {
-			throw new Error(
-				`Missing tag type for addTag. Expecting one of ${TemplateDepGraph.STAGES.map((entry) => entry.slice(1, -1)).join(" or ")}. Received: ${type}`,
-			);
-		}
-
-		debug("collection type %o uses tag %o", tagName, type);
-
-		this.uses(`${COLLECTION_PREFIX}[${type}]`, `${COLLECTION_PREFIX}${tagName}`);
-	}
-
-	addConfigCollectionName(collectionName) {
-		if (collectionName === "all") {
-			return;
-		}
-
-		this.#configCollectionNames.add(collectionName);
-		// Collection relationships to `[userconfig]` are added last, in unfilteredOrder()
-	}
-
-	cleanupCollectionNames(collectionNames = []) {
-		let s = new Set(collectionNames);
-		if (s.has("[userconfig]")) {
-			return collectionNames;
-		}
-
-		let hasAnyConfigCollections = collectionNames.find((name) => {
-			if (this.#configCollectionNames.has(name)) {
-				return true;
-			}
-			return false;
-		});
-
-		if (hasAnyConfigCollections) {
-			s.add("[userconfig]");
-		}
-
-		return Array.from(s);
-	}
-
-	addTemplate(filePath, consumes = [], publishesTo = []) {
-		// Move to the beginning if it doesn’t consume anything
-		if (consumes.length === 0) {
-			this.uses(`${COLLECTION_PREFIX}[basic]`, filePath);
-		}
-
-		consumes = this.cleanupCollectionNames(consumes);
-		publishesTo = this.cleanupCollectionNames(publishesTo);
-		// Can’t consume AND publish to `all` simultaneously
-		let consumesAll = consumes.includes("all");
-		if (consumesAll) {
-			publishesTo = publishesTo.filter((entry) => entry !== "all");
-		}
-
-		debug("%o consumes %o and publishes to %o", filePath, consumes, publishesTo);
-
-		for (let collectionName of publishesTo) {
-			if (!consumesAll) {
-				let tagType = "basic";
-
-				let consumesUserConfigCollection = consumes.includes("[userconfig]");
-				if (consumesUserConfigCollection) {
-					// must finish before [keys]
-					tagType = "keys";
+	constructor(entries, collections) {
+		const links = this.#links;
+		links.link(ALL, CONFIGURED);
+		links.link(CONFIGURED, BASIC);
+		for (const { inputPath, data } of entries) {
+			const source = paginationSource(data.pagination?.data);
+			const custom = source && source !== "all" && Object.hasOwn(collections, source);
+			if (!source) {
+				links.link(BASIC, inputPath);
+			} else {
+				// A callback can query any tag, not just the one sharing its name.
+				if (custom) {
+					links.link(inputPath, BASIC);
+					links.link(CONFIGURED, inputPath);
 				}
-
-				this.addTag(collectionName, tagType);
+				links.link(inputPath, PREFIX + source);
 			}
 
-			this.uses(`${COLLECTION_PREFIX}${collectionName}`, filePath);
+			for (const name of TemplateData.getIncludedCollectionNames(data)) {
+				if (source === name) {
+					// collections.all is snapshotted before its own paginators run.
+					if (name === "all") continue;
+					throw new Error(`Pagination in ${inputPath} both consumes and publishes ${data.pagination.data}`);
+				}
+				const tag = PREFIX + name;
+				if (source !== "all" && tag !== ALL && !Object.hasOwn(collections, name)) {
+					links.link(custom ? CONFIGURED : BASIC, tag);
+				}
+				links.link(tag, inputPath);
+			}
 		}
+		for (const name of Object.keys(collections)) {
+			if (name !== "all") links.link(CONFIGURED, PREFIX + name);
+		}
+	}
 
-		for (let collectionName of consumes) {
-			this.uses(filePath, `${COLLECTION_PREFIX}${collectionName}`);
+	*order(entries) {
+		const seen = new Set();
+		const stack = [];
+		const visit = (key) => {
+			if (seen.has(key)) return;
+			seen.add(key);
+			stack.push({ key, inputs: this.#links.get(key).inputs.values() });
+		};
 
-			let stageIndex = TemplateDepGraph.STAGES.indexOf(collectionName);
-			let nextStage = stageIndex > 0 ? TemplateDepGraph.STAGES[stageIndex + 1] : undefined;
-			if (nextStage) {
-				this.uses(`${COLLECTION_PREFIX}${nextStage}`, filePath);
+		// Start at final consumers, then cover any rootless cycles. Finish each
+		// input before its consumer, preserving registration order among siblings.
+		for (const rootsOnly of [true, false]) {
+			for (const [start, node] of this.#links) {
+				if (rootsOnly && node.consumers.size) continue;
+				visit(start);
+				while (stack.length) {
+					const { key, inputs } = stack.at(-1);
+					const input = inputs.next();
+					if (!input.done) {
+						visit(input.value);
+						continue;
+					}
+					stack.pop();
+					if (key === BASIC || key === CONFIGURED) continue;
+					yield key.startsWith(PREFIX) ? key.slice(PREFIX.length) : entries.get(key);
+				}
 			}
 		}
 	}
 
-	addDependency(from, to) {
-		if (!this.hasNode(from)) {
-			this.addNode(from);
-		}
-		if (!this.hasNode(to)) {
-			this.addNode(to);
-		}
-		super.addDependency(from, to);
-	}
-
-	unfilteredOrder() {
-		// these need to be added last, after the template map has been added (see addConfigCollectionName)
-		for (let collectionName of this.#configCollectionNames) {
-			this.uses(`${COLLECTION_PREFIX}[keys]`, `${COLLECTION_PREFIX}${collectionName}`);
-		}
-
-		return super.overallOrder();
-	}
-
-	overallOrder() {
-		let unfiltered = this.unfilteredOrder();
-
-		let filtered = unfiltered.filter((entry) => {
-			if (entry === `${COLLECTION_PREFIX}[keys]`) {
-				return true;
-			}
-			return !entry.startsWith(`${COLLECTION_PREFIX}[`) && !entry.endsWith("]");
+	// Includes, computed fields and layouts can choose a collection dynamically.
+	// Keep those reads out of pagination ordering: a page can list its own tag.
+	observeCollections({ inputPath, data }, collections) {
+		const source = paginationSource(data.pagination?.data);
+		const record = (key) => {
+			if (typeof key === "string" && key !== source) this.#readers.add(inputPath);
+		};
+		return new Proxy(collections, {
+			get(target, key) {
+				record(key);
+				return target[key];
+			},
+			has(target, key) {
+				record(key);
+				return Reflect.has(target, key);
+			},
+			getOwnPropertyDescriptor(target, key) {
+				record(key);
+				return Reflect.getOwnPropertyDescriptor(target, key);
+			},
+			ownKeys: (target) => {
+				this.#readers.add(inputPath);
+				return Reflect.ownKeys(target);
+			},
 		});
+	}
 
-		let allKey = `${COLLECTION_PREFIX}all`;
-		// Add another collections.all entry to the end (if not already the last one)
-		if (filtered[filtered.length - 1] !== allKey) {
-			filtered.push(allKey);
+	// Custom collections can depend on any member. Refresh their readers and
+	// downstream paginators, including consumers of tags a changed page left.
+	select(changed, previous) {
+		const write = new Set(changed);
+		for (const path of previous.#readers) write.add(path);
+		for (const key of write) {
+			previous.#links.addConsumers(key, write);
+			this.#links.addConsumers(key, write);
 		}
-
-		return filtered;
+		return write;
 	}
 }

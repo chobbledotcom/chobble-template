@@ -1,131 +1,84 @@
-import lodash from "@11ty/lodash-custom";
-import { isPlainObject } from "@11ty/eleventy-utils";
+import { isPlainObject } from "./Merge.js";
 
-const { set: lodashSet, get: lodashGet } = lodash;
-
-/* Calculates computed data using Proxies */
-class ComputedDataProxy {
-	constructor(computedKeys) {
-		if (Array.isArray(computedKeys)) {
-			this.computedKeys = new Set(computedKeys);
-		} else {
-			this.computedKeys = computedKeys;
-		}
-	}
-
-	isArrayOrPlainObject(data) {
-		return Array.isArray(data) || isPlainObject(data);
-	}
-
-	getProxyData(data, keyRef) {
-		// WARNING: SIDE EFFECTS
-		// Set defaults for keys not already set on parent data
-
-		// TODO should make another effort to get rid of this,
-		// See the ProxyWrap util for more proxy handlers that will likely fix this
-		let undefinedValue = "__11TY_UNDEFINED__";
-		if (this.computedKeys) {
-			for (let key of this.computedKeys) {
-				if (lodashGet(data, key, undefinedValue) === undefinedValue) {
-					lodashSet(data, key, "");
-				}
-			}
-		}
-
-		let proxyData = this._getProxyData(data, keyRef);
-		return proxyData;
-	}
-
-	_getProxyForObject(dataObj, keyRef, parentKey = "") {
-		return new Proxy(
-			{},
-			{
-				get: (obj, key) => {
-					if (typeof key !== "string") {
-						return obj[key];
-					}
-
-					let newKey = `${parentKey ? `${parentKey}.` : ""}${key}`;
-
-					// Issue #1137
-					// Special case for Collections, always return an Array for collection keys
-					// so they it works fine with Array methods like `filter`, `map`, etc
-					if (newKey === "collections") {
-						keyRef.add(newKey);
-						return new Proxy(
-							{},
-							{
-								get: (target, key) => {
-									if (typeof key === "string") {
-										keyRef.add(`collections.${key}`);
-										return [];
-									}
-									return target[key];
-								},
-							},
-						);
-					}
-
-					let newData = this._getProxyData(dataObj[key], keyRef, newKey);
-					if (!this.isArrayOrPlainObject(newData)) {
-						keyRef.add(newKey);
-					}
-					return newData;
-				},
-			},
-		);
-	}
-
-	_getProxyForArray(dataArr, keyRef, parentKey = "") {
-		return new Proxy(new Array(dataArr.length), {
-			get: (obj, key) => {
-				if (Array.prototype.hasOwnProperty(key)) {
-					// remove `filter`, `constructor`, `map`, etc
-					keyRef.add(parentKey);
-					return obj[key];
-				}
-
-				// Hm, this needs to be better
-				if (key === "then") {
-					keyRef.add(parentKey);
-					return;
-				}
-
-				let newKey = `${parentKey}[${key}]`;
-				let newData = this._getProxyData(dataArr[key], keyRef, newKey);
-				if (!this.isArrayOrPlainObject(newData)) {
-					keyRef.add(newKey);
-				}
-				return newData;
-			},
-		});
-	}
-
-	_getProxyData(data, keyRef, parentKey = "") {
-		if (isPlainObject(data)) {
-			return this._getProxyForObject(data, keyRef, parentKey);
-		} else if (Array.isArray(data)) {
-			return this._getProxyForArray(data, keyRef, parentKey);
-		}
-
-		// everything else!
-		return data;
-	}
-
-	async findVarsUsed(fn, data = {}) {
-		let keyRef = new Set();
-
-		// careful, logging proxyData will mess with test results!
-		let proxyData = this.getProxyData(data, keyRef);
-
-		// squelch console logs for this fake proxy data pass 😅
-		// let savedLog = console.log;
-		// console.log = () => {};
-		await fn(proxyData);
-		// console.log = savedLog;
-
-		return Array.from(keyRef);
+// Liquid wraps errors thrown during property lookup, preserving the original.
+export class PendingRead extends Error {
+	constructor(dependency) {
+		super("Pending computed data");
+		this.dependency = dependency;
 	}
 }
 
-export default ComputedDataProxy;
+// A field can return a branch without reading its children, even inside a
+// new object or array. A later write replaces that branch, so don't publish
+// the old reference. Inspect data properties only, never collection getters.
+function checkResult(value, views, seen) {
+	if (!value || typeof value !== "object") return;
+	const dependencies = views.get(value);
+	if (dependencies) throw new PendingRead(dependencies);
+	if (!Array.isArray(value) && !isPlainObject(value)) return;
+	if (seen.has(value)) return;
+	seen.add(value);
+	for (const key of Object.keys(value)) {
+		checkResult(Object.getOwnPropertyDescriptor(value, key).value, views, seen);
+	}
+}
+
+export async function evaluateField(field, data, pending, root, current, collectionsReady) {
+	const unfinished = (key) => key !== current && pending.has(key);
+	let views;
+
+	// Only proxy branches with unfinished children. Reading page.fileSlug
+	// must not wait for page.url when computing a permalink.
+	function observe(target, node) {
+		const lookup = (key) => {
+			if (node === root && (unfinished(key) || (key === "collections" && !collectionsReady))) {
+				throw new PendingRead(key);
+			}
+			const child = node.children.get(key);
+			if (!child) return;
+			if (unfinished(child.field)) throw new PendingRead(child.field);
+			if (child.descendants?.some(unfinished)) return child;
+		};
+		// Liquid checks scope membership before reading a value.
+		const checkPresence = (key) => {
+			const child = lookup(key);
+			if (child && !Object.hasOwn(target, key)) throw new PendingRead(child.descendants);
+		};
+		return new Proxy(target, {
+			get(target, key) {
+				// Array methods snapshot length before visiting indices. Wait only
+				// for missing indices that can extend it, not edits within bounds.
+				if (key === "length" && Array.isArray(target)) {
+					for (const part of node.children.keys()) {
+						const index = Number(part);
+						if (Number.isInteger(index) && index >= target.length && index < 0xffffffff && String(index) === part) {
+							checkPresence(part);
+						}
+					}
+				}
+				const child = lookup(key);
+				const value = target[key];
+				if (!child) return value;
+				if (value == null || typeof value !== "object") throw new PendingRead(child.descendants);
+				const view = observe(value, child);
+				(views ??= new WeakMap()).set(view, child.descendants);
+				return view;
+			},
+			has(target, key) {
+				checkPresence(key);
+				return Reflect.has(target, key);
+			},
+			getOwnPropertyDescriptor(target, key) {
+				checkPresence(key);
+				return Reflect.getOwnPropertyDescriptor(target, key);
+			},
+			ownKeys(target) {
+				if (node.descendants?.some(unfinished)) throw new PendingRead(node.descendants);
+				return Reflect.ownKeys(target);
+			},
+		});
+	}
+	const result = await field(observe(data, root));
+	if (views && result && typeof result === "object") checkResult(result, views, new WeakSet());
+	return result;
+}

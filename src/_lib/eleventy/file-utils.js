@@ -1,100 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import matter from "gray-matter";
-import markdownIt from "markdown-it";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
+import { renderMarkdown } from "@chobble/engine/markdown";
 import { registerFilters } from "#eleventy/register.js";
 import { toBlockArray } from "#utils/block-columns.js";
 import { normaliseBlocks } from "#utils/block-schema.js";
 import { memoize } from "#utils/fp/memoize.js";
 import { processLiquidStrings } from "#utils/liquid-render.js";
-
-/**
- * @typedef {{ type: string, content: string }} MarkdownToken
- * @typedef {{ children?: MarkdownToken[] }} MarkdownBlockToken
- * @typedef {{ tokens: MarkdownBlockToken[] }} MarkdownState
- */
-
-/** @param {MarkdownBlockToken} token */
-const stripTokenMarkers = (token) => {
-  if (!token.children) return;
-  for (const child of token.children) {
-    if (child.type === "text") {
-      child.content = child.content.replace(/\+\+/g, "");
-    }
-  }
-};
-
-/** @param {MarkdownState} state */
-const stripPlusPlusRule = (state) => {
-  for (const token of state.tokens) {
-    stripTokenMarkers(token);
-  }
-};
-
-/** @param {any} md */
-const stripPlusPlus = (md) => {
-  md.core.ruler.after("inline", "strip_plus_plus", stripPlusPlusRule);
-};
-
-/**
- * Disable indented code blocks so HTML emitted by Liquid includes inside
- * markdown content is never escaped into a code block. Fenced ``` blocks
- * still work for intentional code samples.
- * @param {any} md
- */
-const disableIndentedCode = (md) => {
-  md.disable("code");
-};
-
-/**
- * Require a blank line before a list. Front matter content is hard-wrapped at
- * 80 chars, so a wrapped prose sentence often continues on a line that starts
- * with a dash (e.g. "- and then..."). CommonMark normally lets such a line
- * interrupt a paragraph and turn into a bullet list. We refuse that
- * interruption, so a marker only starts a list when it follows a blank line.
- *
- * The guard fires only for top-level paragraphs (`listIndent < 0`): inside a
- * list, the same paragraph-terminator mechanism is what separates one item
- * from the next, so list items, nested lists and blank-line-separated lists
- * all keep working.
- * @param {any} md
- */
-const requireBlankLineBeforeLists = (md) => {
-  const { ruler } = md.block;
-  // Capture the original rule before ruler.at() replaces it in place;
-  // ruler.at() mutates the rule object, so reading `.fn` afterwards would
-  // point back at this wrapper and recurse forever.
-  const { fn: listRule, alt } = ruler.__rules__[ruler.__find__("list")];
-  ruler.at(
-    "list",
-    /**
-     * @param {any} state
-     * @param {number} startLine
-     * @param {number} endLine
-     * @param {boolean} silent
-     */
-    (state, startLine, endLine, silent) => {
-      if (silent && state.parentType === "paragraph" && state.listIndent < 0) {
-        return false;
-      }
-      return listRule(state, startLine, endLine, silent);
-    },
-    { alt: alt.slice() },
-  );
-};
-
-/** @param {any} md */
-const amendMarkdown = (md) => {
-  stripPlusPlus(md);
-  disableIndentedCode(md);
-  requireBlankLineBeforeLists(md);
-};
-
-const createMarkdownRenderer = () => {
-  const md = new markdownIt({ html: true });
-  amendMarkdown(md);
-  return md;
-};
 
 /**
  * @typedef {{ context: { environments: Record<string, unknown> } }} LiquidFilterContext
@@ -131,7 +43,8 @@ const snippetPath = (name, baseDir, language = "") => {
 };
 
 /** @param {string} file - A snippet path from snippetPath */
-const loadSnippet = (file) => (fs.existsSync(file) ? matter.read(file) : null);
+const loadSnippet = (file) =>
+  fs.existsSync(file) ? parseFrontMatter(fs.readFileSync(file, "utf8")) : null;
 
 const readSnippetData = memoize(
   /**
@@ -159,20 +72,11 @@ const renderSnippet = memoize(
    * @param {string} name
    * @param {string} [defaultString]
    * @param {string} [baseDir]
-   * @param {ReturnType<typeof markdownIt>} [mdRenderer]
    * @param {string} [language]
    */
-  async (
-    name,
-    defaultString = "",
-    baseDir = process.cwd(),
-    mdRenderer = createMarkdownRenderer(),
-    language = "",
-  ) => {
+  (name, defaultString = "", baseDir = process.cwd(), language = "") => {
     const parsed = loadSnippet(snippetPath(name, baseDir, language));
-    if (!parsed) return defaultString;
-
-    return mdRenderer.render(parsed.content);
+    return parsed ? renderMarkdown(parsed.content) : defaultString;
   },
   { cacheKey: cacheKeyFromArgs },
 );
@@ -209,49 +113,26 @@ async function renderBlockLiquidFilter(blocks) {
   return processLiquidStrings(blocks, this.context.environments);
 }
 
-/**
- * @param {string} name
- * @param {string} defaultString
- * @param {ReturnType<typeof markdownIt>} mdRenderer
- * @param {string} [language] - The page language's code
- */
-const renderSnippetShortcode = async (
-  name,
-  defaultString,
-  mdRenderer,
-  language = "",
-) =>
-  await renderSnippet(name, defaultString, process.cwd(), mdRenderer, language);
-
-/**
- * @param {{ addFilter: Function, addAsyncFilter: Function, addShortcode: Function, addAsyncShortcode: Function }} eleventyConfig
- */
+/** @param {import("#lib/types").UserConfig} eleventyConfig */
 const configureFileUtils = (eleventyConfig) => {
-  const mdRenderer = createMarkdownRenderer();
-
   registerFilters(eleventyConfig)({
     snippet_data: snippetDataFilter,
     snippet_blocks: snippetBlocksFilter,
     markdown: /** @param {string | null | undefined} str */ (str) =>
-      str ? mdRenderer.render(str) : "",
-  });
-  registerFilters(
-    eleventyConfig,
-    "addAsyncFilter",
-  )({
+      str ? renderMarkdown(str) : "",
     render_block_liquid: renderBlockLiquidFilter,
   });
 
-  eleventyConfig.addAsyncShortcode(
+  eleventyConfig.addShortcode(
     "render_snippet",
     /**
      * @param {string} name
      * @param {string} defaultString
      * @param {string} [language] - The page language's code
      */
-    async (name, defaultString, language) =>
-      await renderSnippetShortcode(name, defaultString, mdRenderer, language),
+    (name, defaultString, language) =>
+      renderSnippet(name, defaultString, process.cwd(), language),
   );
 };
 
-export { amendMarkdown, configureFileUtils, ensureDir };
+export { configureFileUtils, ensureDir };

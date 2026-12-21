@@ -1,0 +1,43 @@
+const log = (message) => console.log(`[chobble] ${message}`);
+
+function refreshStyles(stylesheets) {
+	let matched = false;
+	for (const link of document.querySelectorAll('link[rel="stylesheet"][href]')) {
+		const url = new URL(link.href);
+		if (!stylesheets.includes(url.pathname)) continue;
+		url.searchParams.set("_bust", Date.now());
+		link.href = url.href;
+		matched = true;
+	}
+	if (!matched) return location.reload();
+	log("CSS updated without page reload.");
+}
+
+function connect(retry = 0) {
+	const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+	const socket = new WebSocket(`${protocol}//${location.host}`);
+	socket.onmessage = (event) => {
+		const { type, message, build, subtype } = JSON.parse(event.data);
+		if (type === "eleventy.status") {
+			if (retry) return location.reload();
+			log("Connected");
+		} else if (type === "eleventy.error") {
+			console.error(`[chobble] Build error: ${message}`);
+		} else if (type === "eleventy.reload") {
+			if (subtype === "css") return refreshStyles(build.stylesheets);
+			// DOM-ready handlers must see the new markup, including menu controls.
+			location.reload();
+		}
+	};
+	socket.onclose = () => {
+		const reconnect = () => {
+			clearTimeout(timer);
+			window.removeEventListener("focus", reconnect);
+			connect(retry + 1);
+		};
+		const timer = setTimeout(reconnect, Math.min(2000 * 2 ** retry, 30000));
+		window.addEventListener("focus", reconnect);
+	};
+}
+
+connect();

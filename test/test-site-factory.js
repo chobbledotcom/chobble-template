@@ -20,7 +20,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import matter from "gray-matter";
+import { stringifyFrontMatter } from "@chobble/engine/front-matter";
 import { afterAll, beforeAll } from "vitest";
 import { directoryData } from "#collections/directory-data.js";
 import { ensureDir } from "#eleventy/file-utils.js";
@@ -88,7 +88,7 @@ const createMarkdownFile =
   (dir) =>
   (filename, { frontmatter = {}, content = "" }) => {
     const write = writeToDir(dir);
-    return write(filename, matter.stringify(content, frontmatter));
+    return write(filename, stringifyFrontMatter(content, frontmatter));
   };
 
 // -----------------------------------------------------------------------------

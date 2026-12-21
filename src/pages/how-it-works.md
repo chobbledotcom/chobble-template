@@ -48,13 +48,13 @@ blocks:
     content: |
       ## 4. Push to deploy
 
-      A bundled workflow builds the site on every push and deploys `main`
-      to Bunny Sites; other branches only build, as a check. The steps are the ones every Chobble site shares; any other
-      static host can serve the `_site/` directory instead.
+      GitHub Actions builds pull requests without deploying. A push to `main`
+      builds the same way and publishes `_site/` to Bunny Sites. Any other
+      static host can serve that directory instead.
     reverse: true
     figure_filename: .github/workflows/build-and-deploy.yaml
     figure_language: yaml
-    figure_code: "jobs:\n  build:\n    uses: chobbledotcom/chobble-client/.github/workflows/shared-build-and-deploy.yml@main\n    with:\n      standalone: true"
+    figure_code: "steps:\n  - uses: actions/checkout@v5\n  - uses: actions/setup-node@v4\n    with:\n      node-version: 22\n  - run: npm ci\n  - run: npm run build"
   - type: cta
     content: |
       ## Explore the blocks

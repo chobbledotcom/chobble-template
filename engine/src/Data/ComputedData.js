@@ -1,122 +1,77 @@
-import lodash from "@11ty/lodash-custom";
+import { causes } from "../Errors.js";
+import { evaluateField, PendingRead } from "./ComputedDataProxy.js";
+import { isDirect, pathParts, setPageData } from "./DataPath.js";
 
-import { createDebug } from "../Util/DebugLogUtil.js";
-import ComputedDataQueue from "./ComputedDataQueue.js";
-import ComputedDataTemplateString from "./ComputedDataTemplateString.js";
-import ComputedDataProxy from "./ComputedDataProxy.js";
-
-const { set: lodashSet, get: lodashGet } = lodash;
-const debug = createDebug("ComputedData");
-
-class ComputedData {
-	constructor(config) {
-		this.computed = {};
-		this.symbolParseFunctions = {};
-		this.templateStringKeyLookup = {};
-		this.computedKeys = new Set();
-		this.declaredDependencies = {};
-		this.queue = new ComputedDataQueue();
-		this.config = config;
-	}
-
-	add(key, renderFn, declaredDependencies = [], symbolParseFn, templateInstance) {
-		this.computedKeys.add(key);
-		this.declaredDependencies[key] = declaredDependencies;
-
-		// bind config filters/JS functions
-		if (typeof renderFn === "function") {
-			let fns = {};
-			// TODO bug? no access to non-universal config things?
-			if (this.config) {
-				fns = {
-					...this.config.javascriptFunctions,
-				};
-			}
-			fns.tmpl = templateInstance;
-
-			renderFn = renderFn.bind(fns);
+// Match the writer's literal keys and path segments. A proxy sees "0" for
+// both cards[0] and cards.0, and "a.b" as one property for labels['a.b'].
+function indexFields(data, keys) {
+	const root = { children: new Map() };
+	for (const key of keys) {
+		if (isDirect(data, key)) continue;
+		let node = root;
+		for (const part of pathParts(key)) {
+			if (node !== root) (node.descendants ??= []).push(key);
+			const children = node.children ??= new Map();
+			if (!children.has(part)) children.set(part, {});
+			node = children.get(part);
 		}
-
-		lodashSet(this.computed, key, renderFn);
-
-		if (symbolParseFn) {
-			lodashSet(this.symbolParseFunctions, key, symbolParseFn);
-		}
+		node.field = key;
 	}
-
-	addTemplateString(key, renderFn, declaredDependencies = [], symbolParseFn, templateInstance) {
-		this.add(key, renderFn, declaredDependencies, symbolParseFn, templateInstance);
-		this.templateStringKeyLookup[key] = true;
-	}
-
-	async resolveVarOrder(data) {
-		let proxyByTemplateString = new ComputedDataTemplateString(this.computedKeys);
-		let proxyByProxy = new ComputedDataProxy(this.computedKeys);
-
-		for (let key of this.computedKeys) {
-			let computed = lodashGet(this.computed, key);
-
-			if (typeof computed !== "function") {
-				// add nodes for non functions (primitives like booleans, etc)
-				// This will not handle template strings, as they are normalized to functions
-				this.queue.addNode(key);
-			} else {
-				this.queue.uses(key, this.declaredDependencies[key]);
-
-				let symbolParseFn = lodashGet(this.symbolParseFunctions, key);
-				let varsUsed = [];
-				if (symbolParseFn) {
-					// use the parseForSymbols function in the TemplateEngine
-					varsUsed = symbolParseFn();
-				} else if (symbolParseFn !== false) {
-					// skip resolution is this is false (just use declaredDependencies)
-					let isTemplateString = !!this.templateStringKeyLookup[key];
-					let proxy = isTemplateString ? proxyByTemplateString : proxyByProxy;
-					varsUsed = await proxy.findVarsUsed(computed, data);
-				}
-
-				debug("%o accesses %o variables", key, varsUsed);
-				let filteredVarsUsed = varsUsed.filter((varUsed) => {
-					return (
-						(varUsed !== key && this.computedKeys.has(varUsed)) ||
-						varUsed.startsWith("collections.")
-					);
-				});
-				this.queue.uses(key, filteredVarsUsed);
-			}
-		}
-	}
-
-	async _setupDataEntry(data, order) {
-		debug("Computed data order of execution: %o", order);
-		for (let key of order) {
-			let computed = lodashGet(this.computed, key);
-
-			if (typeof computed === "function") {
-				let ret = await computed(data);
-				lodashSet(data, key, ret);
-			} else if (computed !== undefined) {
-				lodashSet(data, key, computed);
-			}
-		}
-	}
-
-	async setupData(data, orderFilter) {
-		await this.resolveVarOrder(data);
-
-		await this.processRemainingData(data, orderFilter);
-	}
-
-	async processRemainingData(data, orderFilter) {
-		// process all variables
-		let order = this.queue.getOrder();
-		if (orderFilter && typeof orderFilter === "function") {
-			order = order.filter(orderFilter.bind(this.queue));
-		}
-
-		await this._setupDataEntry(data, order);
-		this.queue.markComputed(order);
-	}
+	return root;
 }
 
-export default ComputedData;
+export default class ComputedData {
+	#fields = new Map();
+
+	add(key, value) {
+		this.#fields.set(key, value);
+	}
+
+	async setupData(data) {
+		const pending = new Set(this.#fields.keys());
+		const paths = indexFields(data, pending);
+		const blocked = new Map();
+
+		// Both JS and Liquid read the real page. Only retry interrupted fields,
+		// including reads through filters, dynamic keys and nested includes.
+		const run = async (collectionsReady) => {
+			while (pending.size) {
+				const before = pending.size;
+				for (const key of pending) {
+					const dependency = blocked.get(key);
+					if (pending.has(dependency) || (!collectionsReady && dependency === "collections")) continue;
+					const field = this.#fields.get(key);
+					try {
+						if (typeof field === "function") {
+							const result = await evaluateField(field, data, pending, paths, key, collectionsReady);
+							setPageData(data, key, result);
+						} else if (field !== undefined) {
+							setPageData(data, key, field);
+						}
+						pending.delete(key);
+						blocked.delete(key);
+					} catch (error) {
+						const read = causes(error).find((cause) => cause instanceof PendingRead);
+						if (!read) throw error;
+						blocked.set(key, read.dependency);
+					}
+				}
+				if (before !== pending.size) continue;
+				if (!collectionsReady && blocked.values().some((path) => path === "collections")) {
+					return () => run(true);
+				}
+				const chain = new Set();
+				let key = pending.values().next().value;
+				while (!chain.has(key)) {
+					chain.add(key);
+					const dependency = blocked.get(key);
+					key = Array.isArray(dependency)
+						? dependency.find((child) => child !== key && pending.has(child))
+						: dependency;
+				}
+				throw new Error(`Circular computed data dependency: ${[...chain, key].join(" -> ")}`);
+			}
+		};
+		return run(false);
+	}
+}

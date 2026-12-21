@@ -1,35 +1,35 @@
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { posix as path } from "node:path";
+import { rewriteUrls } from "../Util/HtmlUrls.js";
 
-import { isValidUrl } from "../Util/UrlUtil.js";
+function urlFilter(url, root) {
+	if (!url || !url.startsWith("/") || url.startsWith("//")) return url;
+	// Only the pathname belongs to the filesystem-style join. A query or
+	// fragment may itself contain a URL, including significant double slashes.
+	const boundary = url.search(/[?#]/);
+	const pathname = boundary < 0 ? url : url.slice(0, boundary);
+	const suffix = boundary < 0 ? "" : url.slice(boundary);
+	if (pathname.startsWith(root) || pathname === root.slice(0, -1)) return url;
+	return path.join(root, pathname) + suffix;
+}
 
-// Note: This filter is used in the Eleventy Navigation plugin in versions prior to 0.3.4
-export default function (url, pathPrefix) {
-	// work with undefined
-	url = url || "";
+// Resolve against the unprefixed post first, so ../, query-only links and
+// fragments all point at the right page even in an external feed reader.
+function absoluteUrl(value, base, prefix) {
+	if (URL.canParse(value)) return value;
+	const url = new URL(value, base);
+	if (!value.startsWith("//")) url.pathname = prefix(url.pathname);
+	return url.href;
+}
 
-	if (isValidUrl(url) || (url.startsWith("//") && url !== "//")) {
-		return url;
-	}
+export function configureUrls(config) {
+	const root = path.join("/", config.pathPrefix, "/");
+	const prefix = (url) => urlFilter(url, root);
+	config.addFilter("url", prefix);
+	config.addFilter("htmlBaseUrl", (url, base) => absoluteUrl(url, base, prefix));
+	config.addFilter("transformWithHtmlBase", (html, base, pageUrl) => {
+		const post = new URL(pageUrl, base);
+		return rewriteUrls(html, (url) => absoluteUrl(url, post, prefix));
+	});
 
-	if (pathPrefix === undefined || typeof pathPrefix !== "string") {
-		// When you retrieve this with config.getFilter("url") it
-		// grabs the pathPrefix argument from your config for you (see defaultConfig.js)
-		throw new Error("pathPrefix (String) is required in the `url` filter.");
-	}
-
-	let normUrl = TemplatePath.normalizeUrlPath(url);
-	let normRootDir = TemplatePath.normalizeUrlPath("/", pathPrefix);
-	let normFull = TemplatePath.normalizeUrlPath("/", pathPrefix, url);
-	let isRootDirTrailingSlash =
-		normRootDir.length && normRootDir.charAt(normRootDir.length - 1) === "/";
-
-	// minor difference with straight `normalize`, "" resolves to root dir and not "."
-	// minor difference with straight `normalize`, "/" resolves to root dir
-	if (normUrl === "/" || normUrl === normRootDir) {
-		return normRootDir + (!isRootDirTrailingSlash ? "/" : "");
-	} else if (normUrl.indexOf("/") === 0) {
-		return normFull;
-	}
-
-	return normUrl;
+	if (root !== "/") config.prefixHtml = (html) => rewriteUrls(html, prefix);
 }

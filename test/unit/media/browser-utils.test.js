@@ -1,5 +1,8 @@
+// @vitest-environment node
 import { existsSync } from "node:fs";
+import { get } from "node:http";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { describe, expect, test, vi } from "vitest";
 import { ROOT_DIR } from "#lib/paths.js";
 import {
@@ -9,8 +12,13 @@ import {
   getChromePath,
   getDefaultOutputDir,
   prepareOutputDir,
+  startServer,
 } from "#media/browser-utils.js";
-import { withTempDir } from "#test/test-utils.js";
+import {
+  createTempFile,
+  withTempDir,
+  withTempDirAsync,
+} from "#test/test-utils.js";
 
 describe("browser-utils path helpers", () => {
   test("prepareOutputDir creates the parent directory for a file", () => {
@@ -143,72 +151,45 @@ describe("batch operations", () => {
 });
 
 describe("startServer", () => {
-  // The real Eleventy Dev Server keeps handles open that stall vitest's
-  // worker teardown, so the module is mocked here; serving real files is
-  // exercised by the lighthouse/screenshot CLI paths.
-  const mockDevServer = async (fetchImpl) => {
-    const serve = vi.fn();
-    const close = vi.fn(() => Promise.resolve());
-    const getServer = vi.fn(() => ({ serve, close }));
-    vi.doMock("@11ty/eleventy-dev-server", () => ({
-      default: { getServer },
-    }));
-    vi.stubGlobal("fetch", vi.fn(fetchImpl));
-    vi.resetModules();
-    const utils = await import("#media/browser-utils.js");
-    return { close, getServer, serve, utils };
-  };
-
-  const unmockDevServer = () => {
-    vi.unstubAllGlobals();
-    vi.doUnmock("@11ty/eleventy-dev-server");
-    vi.resetModules();
-  };
-
-  test("boots the dev server, waits for it, and exposes stop", async () => {
-    const { close, getServer, serve, utils } = await mockDevServer(() =>
-      Promise.resolve({ ok: true, status: 200 }),
-    );
-
-    try {
-      const server = await utils.startServer("/tmp/site-dir", 8471);
-
-      expect(getServer).toHaveBeenCalledWith(
-        "chobble-template-tools",
-        "/tmp/site-dir",
-        expect.objectContaining({ liveReload: false }),
-      );
-      expect(serve).toHaveBeenCalledWith(8471);
-      expect(server.baseUrl).toBe("http://localhost:8471");
-
-      await server.stop();
-      expect(close).toHaveBeenCalled();
-    } finally {
-      unmockDevServer();
-    }
-  });
-
-  test("fails cleanly when the server never comes up", async () => {
-    const { utils } = await mockDevServer(() =>
-      Promise.reject(new Error("connection refused")),
-    );
-    vi.useFakeTimers();
-
-    try {
-      const promise = utils.startServer("/tmp/site-dir", 8472);
-      const expectation = expect(promise).rejects.toThrow(
-        "did not respond after 30 attempts",
-      );
-      for (let i = 0; i < 30; i++) {
-        await vi.advanceTimersByTimeAsync(250);
+  const withServer = (run) =>
+    withTempDirAsync("browser-server", async (dir) => {
+      const server = await startServer(dir, 0);
+      try {
+        await run(server, dir);
+      } finally {
+        await server.stop();
       }
+    });
 
-      await expectation;
-    } finally {
-      vi.useRealTimers();
-      unmockDevServer();
-    }
-  });
+  test("serves the built HTML unmodified for browser automation", () =>
+    withServer(async ({ baseUrl }, dir) => {
+      const html = "<!doctype html><title>News</title><h1>News</h1>";
+      createTempFile(dir, "news.html", html);
+      // fetch sends Sec-Fetch-Mode: cors, which skips injection even in dev mode.
+      const response = await new Promise((resolve, reject) => {
+        get(`${baseUrl}/news`, resolve).on("error", reject);
+      });
+      expect(response.statusCode).toBe(200);
+      expect(await text(response)).toBe(html);
+    }));
+
+  test("rejects an occupied port instead of using the other server", () =>
+    withServer(async ({ port }, dir) => {
+      await expect(startServer(dir, port)).rejects.toMatchObject({
+        code: "EADDRINUSE",
+      });
+    }));
+
+  test("serves only the requested part of a media file", () =>
+    withServer(async ({ baseUrl }, dir) => {
+      createTempFile(dir, "clip.mp4", "0123456789");
+      const response = await fetch(`${baseUrl}/clip.mp4`, {
+        headers: { Range: "bytes=2-5" },
+      });
+      expect(response.status).toBe(206);
+      expect(response.headers.get("Content-Range")).toBe("bytes 2-5/10");
+      expect(await response.text()).toBe("2345");
+    }));
 });
 
 describe("getChromePath", () => {

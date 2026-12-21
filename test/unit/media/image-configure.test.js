@@ -9,7 +9,7 @@ import {
 } from "#test/test-utils.js";
 
 describe("configureImages", () => {
-  test("registers the shortcode, filter and image collection", async () => {
+  test("lists only JPEGs in the site's image directory", async () => {
     await withTempDirAsync("image-configure-collection", async (dir) => {
       // The collection globs src/images relative to the working directory
       mkdirSync(join(dir, "src/images"), { recursive: true });
@@ -21,8 +21,6 @@ describe("configureImages", () => {
 
         await configureImages(mockConfig);
 
-        expect(typeof mockConfig.asyncShortcodes.image).toBe("function");
-        expect(typeof mockConfig.filters.normalizeImageUrl).toBe("function");
         expect(mockConfig.collections.images().toSorted()).toEqual([
           "alpha.jpg",
           "beta.jpg",

@@ -1,0 +1,19 @@
+{%- for entry in entries -%}
+  {%- assign current = "" -%}
+  {%- if entry.url == page.url or entry.url == anchoredUrl -%}
+    {%- assign current = "page" -%}
+  {%- elsif entry.key == activeKey -%}
+    {%- assign current = "true" -%}
+  {%- endif -%}
+  <li>
+    <a{% if current != "" %} class="active" aria-current="{{ current }}"{% endif %}{% if entry.url %} href="{{ entry.url | escape }}"{% endif %}>
+      {%- if nested and config.nav_thumbnails and entry.thumbnail -%}
+        {%- image entry.thumbnail, "", "64,128,480,600", "", "", "1/1", "lazy" -%}
+      {%- endif -%}
+      <span>{{ entry.title | escape }}</span>
+    </a>
+    {%- if entry.children.size > 0 -%}
+      <ul>{%- include "navigation-items.html", entries: entry.children, nested: true -%}</ul>
+    {%- endif -%}
+  </li>
+{%- endfor -%}

@@ -1,143 +1,79 @@
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { existsSync, statSync } from "node:fs";
+import { once } from "node:events";
+import { posix as path } from "node:path";
+import { normalizeSeparators, stripDotSlash } from "./Util/PathNormalizer.js";
 import chokidar from "chokidar";
-
-import { createDebug } from "./Util/DebugLogUtil.js";
-import { isGlobMatch } from "./Util/GlobMatcher.js";
-import { GlobStripper } from "./Util/GlobStripper.js";
-
-const debug = createDebug("Watch");
+import picomatch from "picomatch";
+import { compileGlobs } from "./Util/GlobMatcher.js";
 
 export class Watch {
-	/** @type {module:chokidar} */
 	#chokidar;
-	/** @type {Set} */
-	#watchedGlobs = [];
-	/** @type {Set} */
-	#ignoredGlobs = [];
-	/** @type {Promise} */
-	#ready;
+	#files = new Set();
 
 	constructor(config) {
-		if (!config || config.constructor.name !== "TemplateConfig") {
-			throw new Error("Internal error: Missing or invalid `config` argument.");
-		}
-		this.templateConfig = config;
+		this.config = config;
 	}
 
-	getChokidarConfig() {
-		let options = Object.assign(
-			{
-				ignoreInitial: true,
-				awaitWriteFinish: {
-					stabilityThreshold: 150,
-					pollInterval: 25,
-				},
+	async start(files, modules) {
+		const roots = new Set();
+		const globs = [];
+		const targets = [...files.watchTargets];
+		const resets = [];
+		for (const [target, reset] of this.config.additionalWatchTargets) {
+			const file = normalizeSeparators(target || ".");
+			const pattern = statSync(file, { throwIfNoEntry: false })?.isDirectory() ? path.join(file, "**") : file;
+			targets.push(pattern);
+			if (reset) resets.push(pattern);
+		}
+		this.resetsConfig = compileGlobs(resets);
+		for (const target of targets) {
+			const pattern = stripDotSlash(target);
+			const { base, isGlob } = picomatch.scan(pattern);
+			if (isGlob) globs.push(pattern);
+			else this.#files.add(pattern);
+			roots.add(base || ".");
+		}
+		for (const file of modules) this.#files.add(stripDotSlash(file));
+		for (const file of this.#files) roots.add(file);
+
+		const excluded = compileGlobs(files.watchIgnores);
+		const included = compileGlobs(globs);
+		const options = {
+			ignoreInitial: true,
+			awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 25 },
+			ignored: (file, stats) => {
+				if (file === ".") return false;
+				if (excluded(file)) return true;
+				// Chokidar probes paths before stat, then calls again with metadata.
+				if (!stats || stats.isDirectory()) return false;
+				return !this.#files.has(stripDotSlash(file)) && !included(file);
 			},
-			this.templateConfig.userConfig.chokidarConfig,
-		);
-
-		// unsupported: using your own `ignored`
-		if (options.ignored) {
-			delete options.ignored;
-		}
-
-		return options;
-	}
-
-	// alias for watchTargets() (backwards compat)
-	add(targets = []) {
-		this.watchTargets(targets);
-	}
-
-	watchTargets(targets = []) {
-		let uniqueSet = new Set();
-		for (let target of targets) {
-			this.#watchedGlobs.push(TemplatePath.stripLeadingDotSlash(target));
-
-			// strip globs off of target, chokidar@4
-			let { path } = GlobStripper.parse(target);
-			if (path) {
-				uniqueSet.add(path);
-			}
-		}
-
-		this.#chokidar?.add(Array.from(uniqueSet));
-	}
-
-	addIgnores(ignores) {
-		for (let target of ignores) {
-			this.#ignoredGlobs.push(target);
-		}
-	}
-
-	#isDirectory(path) {
-		return this.templateConfig.existsCache.isDirectory(path);
-	}
-
-	async start() {
-		let options = this.getChokidarConfig();
-
-		options.ignored = (filepath) => {
-			// don’t ignore root (if specified)
-			if (filepath === ".") {
-				return false;
-			}
-
-			if (this.#ignoredGlobs.length > 0 && isGlobMatch(filepath, this.#ignoredGlobs)) {
-				debug("Ignore file (ignore globs)", filepath);
-				return true;
-			}
-
-			// don’t ignore directories that are not in ignores
-			if (this.#isDirectory(filepath)) {
-				return false;
-			}
-
-			// make sure this matches at least one of the original globs
-			if (this.#watchedGlobs.length === 0 || !isGlobMatch(filepath, this.#watchedGlobs)) {
-				debug("Ignore file (no glob match)", filepath, this.#watchedGlobs);
-				return true;
-			}
-
-			return false;
 		};
 
-		// strip globs off of target, chokidar@4
-		let targets = this.#watchedGlobs
-			.map((target) => {
-				let { path } = GlobStripper.parse(target);
-				return path;
-			})
-			.filter(Boolean);
-		this.#chokidar = chokidar.watch(targets, options);
-
-		// Note: if there are no watch targets the `ready` event doesn’t fire so skip it
-		if (targets.length > 0) {
-			this.#ready = await new Promise((resolve) => {
-				this.#chokidar.on("ready", () => resolve());
-			});
-		} else {
-			this.#ready = Promise.resolve();
-		}
+		// Missing paths count twice toward Chokidar's ready event. Add them
+		// only after existing files are listening or the first edit can be lost.
+		const existing = [];
+		const missing = [];
+		for (const root of roots) (existsSync(root) ? existing : missing).push(root);
+		this.#chokidar = chokidar.watch(existing, options);
+		if (existing.length) await once(this.#chokidar, "ready");
+		if (missing.length) this.#chokidar.add(missing);
 	}
 
-	async getWatched() {
-		if (this.#ready) {
-			await this.#ready;
+	addModules(files) {
+		for (const file of files) {
+			const name = stripDotSlash(file);
+			if (this.#files.has(name)) continue;
+			this.#files.add(name);
+			this.#chokidar.add(name);
 		}
-
-		return this.#chokidar.getWatched();
 	}
 
 	on(event, callback) {
 		this.#chokidar.on(event, callback);
 	}
 
-	emit(event, ...args) {
-		this.#chokidar.emit(event, ...args);
-	}
-
-	async close() {
+	close() {
 		return this.#chokidar?.close();
 	}
 }

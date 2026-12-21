@@ -2,7 +2,7 @@
  * Detects Eleventy filters and shortcodes that no template uses.
  *
  * The inverse gate to unregistered-collections: a filter registered in
- * src/_lib (via addFilter/addAsyncFilter/addShortcode/addAsyncShortcode
+ * src/_lib (via addFilter/addShortcode
  * or the central FILTERS registry) with no `| name` / `{% name %}`
  * reference in any template is dead code — it ships, gets tested, and
  * rots without ever rendering a page. Delete the registration (and the
@@ -10,7 +10,6 @@
  */
 import { describe, expect, test } from "vitest";
 import { configureGuides } from "#collections/guides.js";
-import { configureNavigation } from "#collections/navigation.js";
 import { configureReviews } from "#collections/reviews.js";
 import { configureBlocks } from "#eleventy/blocks.js";
 import { configureBreadcrumbs } from "#eleventy/breadcrumbs.js";
@@ -29,8 +28,7 @@ import {
 } from "#test/test-utils.js";
 import { unique } from "#utils/fp/array.js";
 
-const REGISTRATION_PATTERN =
-  /\.add(?:Async)?(?:Filter|Shortcode)\(\s*\n?\s*"([^"]+)"/g;
+const REGISTRATION_PATTERN = /\.add(?:Filter|Shortcode)\(\s*"([^"]+)"/g;
 
 /** Every configure* module, so the helper-registered maps are seen too. */
 const CONFIGURE_MODULES = [
@@ -42,18 +40,12 @@ const CONFIGURE_MODULES = [
   configureGuides,
   configureIconify,
   configureImages,
-  configureNavigation,
   configureReviews,
   configureStyleBundle,
   configureVideo,
 ];
 
-const REGISTRATION_MAPS = [
-  "filters",
-  "asyncFilters",
-  "shortcodes",
-  "asyncShortcodes",
-];
+const REGISTRATION_MAPS = ["filters", "shortcodes"];
 
 const registeredNames = async () => {
   const mockConfig = createMockEleventyConfig();
@@ -92,7 +84,7 @@ describe("unused-filters", () => {
 
   test("the scan sees known-good registrations and templates", async () => {
     const names = await registeredNames();
-    for (const name of ["cacheBust", "image", "toNavigation", "getBySlug"]) {
+    for (const name of ["cacheBust", "image", "renderIcon", "getBySlug"]) {
       expect(names).toContain(name);
     }
     expect(usagePattern("cacheBust").test(templates)).toBe(true);

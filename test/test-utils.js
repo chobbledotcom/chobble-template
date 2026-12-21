@@ -7,7 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import matter from "gray-matter";
+import { stringifyFrontMatter } from "@chobble/engine/front-matter";
 import { expect, vi } from "vitest";
 import { ROOT_DIR, SRC_DIR } from "#lib/paths.js";
 
@@ -166,20 +166,12 @@ const SCRIPT_JS_FILES = memoizedFiles(/^(scripts\/|bin\/).*\.js$/);
 // SRC_JS_FILES and TEST_FILES instead.
 const ALL_JS_FILES = memoizedFiles(/^(src\/|test\/|scripts\/|bin\/).*\.js$/);
 
-// ============================================
-// Object Utilities (for test infrastructure)
-// ============================================
-// SCSS Compilation (for testing SCSS behavior)
-// ============================================
-
-/**
- * Compile SCSS through the registered Eleventy extension (test utility).
- */
+// Use the same stylesheet compiler registered by the site.
 const compileScss = async (inputContent, inputPath) => {
   const { configureScss } = await import("#build/scss.js");
   const config = createMockEleventyConfig();
   configureScss(config);
-  return await config.extensions.scss.compile(inputContent, inputPath)({});
+  return config.stylesheet.compile(inputContent, inputPath);
 };
 
 // HTML wrapper for creating complete documents in transform tests
@@ -221,32 +213,13 @@ const createArrayMethod = (propName) =>
   };
 
 const createMockEleventyConfig = () => ({
-  htmlTransformer: {
-    addPosthtmlPlugin(extensions, plugin, options) {
-      this.plugins = this.plugins || {};
-      this.plugins[extensions] = { plugin, options };
-    },
-  },
-  addPlugin: function (plugin, config) {
-    this.pluginCalls = this.pluginCalls || [];
-    this.pluginCalls.push({ plugin, config });
-  },
   addCollection: createMapMethod("collections"),
   addFilter: createMapMethod("filters"),
-  addAsyncFilter: createMapMethod("asyncFilters"),
   addShortcode: createMapMethod("shortcodes"),
-  addAsyncShortcode: createMapMethod("asyncShortcodes"),
-  addPairedShortcode: createMapMethod("pairedShortcodes"),
-  addExtension: createMapMethod("extensions"),
-  addTransform: createMapMethod("transforms"),
   addGlobalData: createMapMethod("globalData"),
   on: createMapMethod("eventHandlers"),
-  addTemplateFormats: createArrayMethod("templateFormats"),
   addWatchTarget: createArrayMethod("watchTargets"),
   addPassthroughCopy: createArrayMethod("passthroughCopies"),
-  resolvePlugin: () => () => {
-    // no-op: stub for plugin resolution
-  },
   pathPrefix: "/",
 });
 
@@ -273,7 +246,7 @@ const item = (name, options = {}) => ({
  */
 
 const createFrontmatter = (frontmatterData, content = "") =>
-  matter.stringify(content, frontmatterData);
+  stringifyFrontMatter(content, frontmatterData);
 
 // ============================================
 // Eleventy-specific assertion helpers
@@ -294,17 +267,15 @@ const collectionApi = (items) => ({
 // Curried Config Mock Factories
 // ============================================
 
-/** Configure mock and return { mockConfig, filters, asyncFilters, collections, ... } */
+/** Run a configurator and expose its registered callbacks. */
 const withConfiguredMock = (configureFn) => () => {
   const mockConfig = createMockEleventyConfig();
   configureFn(mockConfig);
   return {
     mockConfig,
     filters: mockConfig.filters || {},
-    asyncFilters: mockConfig.asyncFilters || {},
     collections: mockConfig.collections || {},
     shortcodes: mockConfig.shortcodes || {},
-    asyncShortcodes: mockConfig.asyncShortcodes || {},
   };
 };
 

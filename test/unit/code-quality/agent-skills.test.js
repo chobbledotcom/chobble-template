@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import matter from "gray-matter";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
 import {
   assertDocumentationTarget,
@@ -22,7 +22,7 @@ const ALLOWED_FIELDS = [
 ];
 
 const skillSource = readFileSync(SKILL_FILE, "utf-8");
-const skill = matter(skillSource);
+const skill = parseFrontMatter(skillSource);
 const evalConfig = JSON.parse(readFileSync(EVALS_FILE, "utf-8"));
 const packageJson = JSON.parse(
   readFileSync(join(rootDir, "package.json"), "utf8"),

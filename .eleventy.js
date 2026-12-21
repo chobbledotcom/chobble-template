@@ -1,9 +1,7 @@
-import { HtmlBasePlugin, RenderPlugin } from "@chobble/engine";
-import schemaPlugin from "@quasibit/eleventy-plugin-schema";
 import getConfig from "#data/config.js";
 
 // Path prefix for deployments that serve the site from a subdirectory
-// (e.g. a static host serving it at /chobble-template/). The HTML base plugin
+// (e.g. a static host serving it at /chobble-template/). The engine
 // rewrites rendered URLs; templates and frontend code read `pathPrefix`.
 const PATH_PREFIX = process.env.PATH_PREFIX || "/";
 
@@ -18,10 +16,9 @@ import { configureReviews } from "#collections/reviews.js";
 import { configureBlocks } from "#eleventy/blocks.js";
 import { configureBreadcrumbs } from "#eleventy/breadcrumbs.js";
 import { configureCollectionLookup } from "#eleventy/collection-lookup.js";
-import { amendMarkdown, configureFileUtils } from "#eleventy/file-utils.js";
+import { configureFileUtils } from "#eleventy/file-utils.js";
 import { configureFilters } from "#eleventy/filters.js";
-import { configureHtmlTransform } from "#eleventy/html-transform.js";
-import { configureLayoutAliases } from "#eleventy/layout-aliases.js";
+import { createHtmlTransform } from "#eleventy/html-transform.js";
 import { configureScreenshots } from "#eleventy/screenshots.js";
 import { configureStyleBundle } from "#eleventy/style-bundle.js";
 import { configureCollectionValidation } from "#eleventy/validate-collections.js";
@@ -30,19 +27,15 @@ import { configureIconify } from "#media/iconify.js";
 import { configureImages, processAndWrapImage } from "#media/image.js";
 import { configureUnusedImages } from "#media/unused-images.js";
 
-/** Every plugin registered with Eleventy, in registration order. */
+/** Site subsystems in registration order. */
 const CONFIGURATORS = [
   configureBlocks,
   configureBreadcrumbs,
   configureCollectionLookup,
   configureFilters,
-  configureLayoutAliases,
   configureFileUtils,
   configureGuides,
   configureDocsReferences,
-  /** @param {*} eleventyConfig */
-  (eleventyConfig) =>
-    configureHtmlTransform(eleventyConfig, processAndWrapImage),
   configureImages,
   configureIconify,
   configureNavigation,
@@ -60,10 +53,8 @@ const CONFIGURATORS = [
 /** @param {import("#lib/types").UserConfig} eleventyConfig */
 export default async function (eleventyConfig) {
   eleventyConfig.addWatchTarget("./src/**/*");
-  eleventyConfig.setLayoutsDirectory("_layouts");
-  if (!getConfig().disable_liquid_cache) {
-    eleventyConfig.setLiquidOptions({ cache: true });
-  }
+  eleventyConfig.liquidCache = !getConfig().disable_liquid_cache;
+  eleventyConfig.transformHtml = createHtmlTransform(processAndWrapImage);
   eleventyConfig
     .addPassthroughCopy("src/assets")
     .addPassthroughCopy("src/files")
@@ -73,12 +64,7 @@ export default async function (eleventyConfig) {
   // Static analysis: validates template collection references before build
   configureCollectionValidation(eleventyConfig);
 
-  eleventyConfig.addPlugin(schemaPlugin);
-  eleventyConfig.addPlugin(RenderPlugin);
-  eleventyConfig.addPlugin(HtmlBasePlugin);
   eleventyConfig.addGlobalData("pathPrefix", PATH_PREFIX);
-
-  eleventyConfig.amendLibrary("md", amendMarkdown);
 
   for (const configure of CONFIGURATORS) {
     await configure(eleventyConfig);
@@ -93,8 +79,5 @@ export default async function (eleventyConfig) {
       data: "_data",
     },
     pathPrefix: PATH_PREFIX,
-    templateFormats: ["liquid", "md", "html"],
-    htmlTemplateEngine: "liquid",
-    markdownTemplateEngine: "liquid",
   };
 }

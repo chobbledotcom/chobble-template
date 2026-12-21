@@ -378,14 +378,6 @@ export type EleventyCollectionApi = {
 };
 
 /**
- * Eleventy navigation data
- */
-export type EleventyNavigation = {
-  order?: number;
-  key?: string;
-};
-
-/**
  * Page data available to eleventyComputed functions.
  * Combines Eleventy's page object with frontmatter data.
  */

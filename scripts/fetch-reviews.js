@@ -22,7 +22,10 @@
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import matter from "gray-matter";
+import {
+  parseFrontMatter,
+  stringifyFrontMatter,
+} from "@chobble/engine/front-matter";
 import sharp from "sharp";
 import getConfig from "#data/config.js";
 import { ROOT_DIR } from "#lib/paths.js";
@@ -207,7 +210,9 @@ const storedReviews = (reviewsDir) =>
   readdirSync(reviewsDir)
     .filter((file) => file.endsWith(".md"))
     .map((file) => {
-      const parsed = matter(readFileSync(path.join(reviewsDir, file), "utf8"));
+      const parsed = parseFrontMatter(
+        readFileSync(path.join(reviewsDir, file), "utf8"),
+      );
       return {
         file,
         name: parsed.data.name,
@@ -318,7 +323,7 @@ export const fetchReviews = async (settings, dirs, token) => {
     const avatar = await storeAvatar(review, dirs.avatars);
     writeFileSync(
       path.join(dirs.reviews, review.file),
-      matter.stringify(`\n${review.content}\n`, {
+      stringifyFrontMatter(`\n${review.content}\n`, {
         name: review.name,
         rating: review.rating,
         source: review.source,

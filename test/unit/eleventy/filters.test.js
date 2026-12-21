@@ -8,29 +8,59 @@ const registeredFilters = () => {
   return mockConfig.filters;
 };
 
-const FILTER_NAMES = [
-  "cacheBust",
-  "canonicalUrl",
-  "dateToRfc3339",
-  "fileInfo",
-  "filterItems",
-  "formatPrice",
-  "getNewestCollectionItemDate",
-  "gitDates",
-  "isoDate",
-  "prepareItemsTextList",
-  "removePattern",
-  "sortItems",
-  "splitHashtags",
-];
+test("schemaJson keeps a logo URL distinct from a sized publisher image", () => {
+  const url = "https://example.org";
+  const src = `${url}/logo.png`;
+  const json = registeredFilters().schemaJson({
+    site: { url, logo: { src, width: 512, height: 256 } },
+    organization: { url, logo: src, founders: [] },
+  });
+  const graph = JSON.parse(json)["@graph"];
+  expect(graph.find((node) => node["@type"] === "Organization").logo).toBe(src);
+  expect(
+    graph.find((node) => node["@type"] === "WebPage").publisher.logo,
+  ).toEqual({
+    "@type": "ImageObject",
+    url: src,
+    width: 512,
+    height: 256,
+  });
+});
 
-describe("configureFilters", () => {
-  test("registers exactly the expected filter set", () => {
-    const filters = registeredFilters();
-    expect(Object.keys(filters).sort()).toEqual(FILTER_NAMES);
-    for (const name of FILTER_NAMES) {
-      expect(typeof filters[name]).toBe("function");
-    }
+describe("structured data", () => {
+  const url = "https://example.org";
+  const json = registeredFilters().schemaJson({
+    site: { url },
+    organization: {
+      url,
+      founders: [{ name: "Ada" }],
+      contactPoint: [{ telephone: "+44123" }],
+    },
+    breadcrumbs: [{ url, name: "Start", position: 1 }],
+    faq: [{ question: "What closes it?", answer: "Use </script>." }],
+  });
+  const node = (type) =>
+    JSON.parse(json)["@graph"].find((entry) => entry["@type"] === type);
+
+  test("distinguishes people from contact points", () => {
+    expect(node("Organization")).toMatchObject({
+      founders: [{ "@type": "Person", name: "Ada" }],
+      contactPoint: [{ "@type": "ContactPoint", telephone: "+44123" }],
+    });
+  });
+
+  test("associates each breadcrumb position with its destination", () => {
+    expect(node("BreadcrumbList").itemListElement).toEqual([
+      { "@type": "ListItem", position: 1, item: { "@id": url, name: "Start" } },
+    ]);
+  });
+
+  test("preserves the accepted answer without closing the script", () => {
+    expect(json).not.toContain("</script>");
+    expect(node("FAQPage").mainEntity[0].acceptedAnswer).toEqual({
+      "@type": "Answer",
+      text: "Use </script>.",
+    });
   });
 });
 

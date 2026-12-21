@@ -4,7 +4,22 @@
  * Types for generating structured data (JSON-LD).
  */
 
-import type { Faq } from './content.d.ts';
+import type { Faq, Organization } from './content.d.ts';
+
+type Logo = { src: string; width: number; height: number };
+
+/** Metadata after site defaults, language and breadcrumbs are resolved. */
+export type PageSchema = SchemaOrgMeta & {
+  site: { name: string; url: string; description?: string; logo?: Logo };
+  language: string;
+  organization: Organization & {
+    name: string;
+    url: string;
+    logo?: string | Logo;
+    founders: { name?: string }[];
+    sameAs: string[];
+  };
+};
 
 /**
  * Schema.org metadata for a page

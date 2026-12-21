@@ -1,7 +1,6 @@
 import { enableCompileCache } from "node:module";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { getEnvValue } from "./src/Util/EnvironmentVars.cjs";
 
 const help = `Usage: node engine/cli.js [options]
 
@@ -36,7 +35,7 @@ export async function run(args) {
 		return false;
 	}
 
-	if (!getEnvValue("SKIP_NODE_COMPILE_CACHE")) {
+	if (!process.env.ELEVENTY_SKIP_NODE_COMPILE_CACHE) {
 		enableCompileCache();
 	}
 	const { default: Core } = await import("./src/Core.js");
@@ -46,36 +45,28 @@ export async function run(args) {
 	}
 
 	const runMode = values.serve ? "serve" : values.watch ? "watch" : "build";
-	const core = new Core(undefined, undefined, {
+	const core = new Core({
 		source: "cli",
 		quietMode: values.quiet,
+		incremental: values.incremental,
 		runMode,
 	});
-	await core.init();
-	if (values.incremental) {
-		core.setIncrementalBuild(true);
-	}
-
-	if (runMode === "build") {
-		await core.write();
-		return true;
-	}
 
 	try {
-		await core.watch();
-		if (values.serve) {
-			await core.serve(values.port);
+		if (runMode === "build") {
+			await core.write();
+		} else {
+			await core.watch();
+			if (values.serve) await core.serve(values.port);
+			process.once("SIGINT", () => core.close());
 		}
+		return true;
 	} catch (error) {
+		const { reportFatal } = await import("./src/Util/ConsoleLogger.js");
+		reportFatal(error, "Build failed");
 		await core.close();
-		throw error;
+		return false;
 	}
-
-	process.once("SIGINT", async () => {
-		core.interrupt();
-		await core.close();
-	});
-	return true;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

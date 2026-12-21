@@ -188,10 +188,11 @@ const configureImages = async (eleventyConfig) => {
     globSync(pattern, { cwd: "." }),
   );
 
-  const { setupLogger } = await import("@chobble/image");
-  setupLogger(eleventyConfig);
+  // Images are written at build time, including in serve mode.
+  const { setupLogger } = await getEleventyImg();
+  setupLogger(eleventyConfig, {});
 
-  eleventyConfig.addAsyncShortcode("image", imageShortcode);
+  eleventyConfig.addShortcode("image", imageShortcode);
   eleventyConfig.addFilter("normalizeImageUrl", normalizeImageUrl);
   eleventyConfig.addCollection("images", () =>
     imageFiles.map((i) => i.split("/")[2]).reverse(),

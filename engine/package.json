@@ -11,41 +11,35 @@
 	},
 	"type": "module",
 	"exports": {
-		".": {
-			"types": "./types/index.d.ts",
-			"default": "./src/Core.js"
-		},
+		".": "./src/Core.js",
 		"./cli": {
 			"types": "./types/cli.d.ts",
 			"default": "./cli.js"
+		},
+		"./dev-server": {
+			"types": "./dev-server/server.d.ts",
+			"default": "./dev-server/server.js"
+		},
+		"./front-matter": {
+			"types": "./types/front-matter.d.ts",
+			"default": "./src/FrontMatter.js"
+		},
+		"./markdown": {
+			"types": "./types/markdown.d.ts",
+			"default": "./src/Engines/Markdown.js"
 		},
 		"./UserConfig": { "types": "./types/UserConfig.d.ts" }
 	},
 	"engines": { "node": ">=22.15" },
 	"dependencies": {
-		"@11ty/dependency-tree": "^4.0.2",
-		"@11ty/dependency-tree-esm": "^2.0.4",
-		"@11ty/dependency-tree-typescript": "^1.0.0",
-		"@11ty/eleventy-dev-server": "^3.0.0-alpha.10",
-		"@11ty/eleventy-utils": "^2.0.7",
-		"@11ty/gray-matter": "^2.1.0",
-		"@11ty/lodash-custom": "^4.17.21",
-		"@11ty/parse-date-strings": "^2.0.6",
-		"@11ty/posthtml-urls": "^1.0.3",
-		"@11ty/recursive-copy": "^5.0.2",
-		"@sindresorhus/slugify": "^3.0.0",
+		"@chobble/dev-server": "file:dev-server",
 		"chokidar": "^5.0.0",
-		"dependency-graph": "^1.0.0",
-		"import-module-string": "^2.0.3",
-		"kleur": "^4.1.5",
+		"htmlparser2": "^7.2.0",
+		"js-yaml": "^4.3.2",
 		"liquidjs": "^10.27.1",
 		"markdown-it": "^14.2.0",
-		"moo": "0.5.2",
-		"node-retrieve-globals": "^6.0.1",
-		"obug": "^2.1.3",
+		"parse-srcset": "^1.0.2",
 		"picomatch": "^4.0.4",
-		"posthtml": "^0.16.7",
-		"semver": "^7.8.5",
 		"tinyglobby": "^0.2.17"
 	}
 }

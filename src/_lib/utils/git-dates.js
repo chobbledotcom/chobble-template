@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { compact } from "#utils/fp/array.js";
+import { compact, unique } from "#utils/fp/array.js";
 
 /**
  * @param {string} repo
@@ -9,11 +9,15 @@ import { compact } from "#utils/fp/array.js";
  * @returns {string | undefined}
  */
 const runGit = (repo, args) => {
-  const result = execFileSync("git", ["-C", repo, ...args], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 5000,
-  });
+  const result = execFileSync(
+    "git",
+    ["-C", repo, "--literal-pathspecs", "log", ...args],
+    {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 5000,
+    },
+  );
   const trimmed = result.trim();
   return trimmed === "" ? undefined : trimmed;
 };
@@ -22,64 +26,49 @@ const runGit = (repo, args) => {
 export const datesFor = (inputPath) => {
   if (!inputPath) return null;
 
-  /** @param {string} path */
-  const pathCandidates = (path) => {
-    const rel = path.replace(/^\.\//, "");
-    return rel.startsWith("src/") ? [rel, rel.slice(4)] : [rel];
-  };
-
-  const candidateRepos = () => {
-    const repos = compact([
-      process.env.GIT_DATES_REPO,
-      process.cwd(),
-      resolve(process.cwd(), "..", "source"),
-    ]).filter((repo) => existsSync(resolve(repo)));
-
-    const roots = compact(
-      repos
-        .filter((repo) => existsSync(resolve(repo, ".git")))
-        .map((repo) => runGit(resolve(repo), ["rev-parse", "--show-toplevel"])),
-    );
-
-    return [...new Set(roots)];
-  };
-
   /**
+   * The sitemap only reads updated. Walk the rename history only when a
+   * consumer asks for published, starting at the same revision we observed.
    * @param {string} repo
-   * @param {string} rel
+   * @param {string} file
    */
-  const datesForPath = (repo, rel) => {
-    const created = runGit(repo, [
-      "log",
-      "--follow",
-      "--diff-filter=A",
-      "--format=%aI",
-      "--",
-      rel,
-    ])
-      ?.split("\n")
-      .filter(Boolean)
-      .pop();
-
-    const modified = runGit(repo, ["log", "-1", "--format=%aI", "--", rel]);
-
-    if (!created && !modified) return null;
-
-    const published = created || modified;
-    const updated = modified || created;
-
-    return { published, updated };
+  const datesForPath = (repo, file) => {
+    const latest = runGit(repo, ["-1", "--format=%H %aI", "--", file]);
+    if (!latest) return null;
+    const [revision, updated] = latest.split(" ");
+    return {
+      updated,
+      get published() {
+        const additions = runGit(repo, [
+          "--follow",
+          "--diff-filter=A",
+          "--format=%aI",
+          revision,
+          "--",
+          file,
+        ]);
+        return additions ? additions.split("\n").at(-1) : updated;
+      },
+    };
   };
 
-  const pairs = candidateRepos().flatMap((repo) =>
-    pathCandidates(inputPath).map((rel) => [repo, rel]),
+  const path = inputPath.replace(/^\.\//, "");
+  const paths = path.startsWith("src/") ? [path, path.slice(4)] : [path];
+
+  // These are checkout roots (including worktrees), not arbitrary
+  // subdirectories. Resolve relative to the site being built.
+  const repos = unique(
+    compact([process.env.GIT_DATES_REPO, ".", "../source"]).map((repo) =>
+      resolve(repo),
+    ),
   );
-
-  for (const [repo, rel] of pairs) {
-    const result = datesForPath(repo, rel);
-    if (result) return result;
+  const candidates = repos
+    .filter((repo) => existsSync(resolve(repo, ".git")))
+    .flatMap((repo) => paths.map((file) => [repo, file]));
+  for (const [repo, file] of candidates) {
+    const dates = datesForPath(repo, file);
+    if (dates) return dates;
   }
-
   return null;
 };
 

@@ -9,19 +9,17 @@
  * A code-quality test asserts every registered filter is referenced by a
  * template, so an entry here must have a consumer under src/.
  */
-import {
-  dateToRfc3339,
-  getNewestCollectionItemDate,
-} from "@11ty/eleventy-plugin-rss";
 import { fileInfo } from "#eleventy/file-info.js";
 import { registerFilters } from "#eleventy/register.js";
 import { canonicalUrl } from "#utils/canonical-url.js";
 import { filterItems } from "#utils/collection-filter.js";
 import { formatPrice } from "#utils/format-price.js";
 import { sort } from "#utils/fp/array.js";
+import { memoize, memoizeByRef } from "#utils/fp/memoize.js";
 import { frozenObject } from "#utils/fp/object.js";
 import { compareBy } from "#utils/fp/sorting.js";
 import { datesFor, formatIso } from "#utils/git-dates.js";
+import * as schema from "#utils/schema-json.js";
 import { sortItems } from "#utils/sorting.js";
 
 const BUILD_TIMESTAMP = Math.floor(Date.now() / 1000);
@@ -95,19 +93,50 @@ const prepareItemsTextList = (collection, currentUrl) => {
   }));
 };
 
+/**
+ * @param {import("#lib/types/schema.d.ts").PageSchema} meta
+ * @param {string[]} tags
+ */
+const schemaJson = (meta, tags = []) => {
+  const graph = [
+    schema.organizationNode(meta.organization),
+    meta.breadcrumbs && schema.breadcrumbNode(meta.breadcrumbs),
+    {
+      "@type": "WebSite",
+      "@id": `${meta.site.url}#website`,
+      url: meta.site.url,
+      name: meta.site.name,
+      description: meta.site.description,
+      inLanguage: meta.language,
+    },
+    meta.faq && schema.faqNode(meta.faq),
+    schema.pageNode(meta, tags),
+  ].filter(Boolean);
+  // A literal closing tag ends the script element even inside a JSON string.
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": graph,
+  }).replaceAll("<", "\\u003c");
+};
+
+// Paginated URLs share a source. The collection is new on each rebuild,
+// so a commit made while watching cannot leave a stale lastmod.
+const datesByCollection = memoizeByRef(() => memoize(datesFor));
+
 /** Filter name → implementation, registered verbatim by configureFilters. */
 const FILTERS = frozenObject({
   cacheBust,
   canonicalUrl,
-  dateToRfc3339,
   fileInfo,
   filterItems,
   formatPrice,
-  getNewestCollectionItemDate,
-  gitDates: datesFor,
+  /** @param {string} path @param {unknown[]} [pages] */
+  gitDates: (path, pages) =>
+    pages ? datesByCollection(pages)(path) : datesFor(path),
   isoDate: formatIso,
   prepareItemsTextList,
   removePattern,
+  schemaJson,
   sortItems: sort(sortItems),
   splitHashtags,
 });

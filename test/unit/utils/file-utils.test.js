@@ -64,7 +64,7 @@ const withSnippetSetup = async (testName, snippetName, content, callback) => {
 
 const testSnippet = (testName, snippetName, content, callback) =>
   withSnippetSetup(testName, snippetName, content, async (mockConfig) => {
-    const result = await mockConfig.asyncShortcodes.render_snippet(snippetName);
+    const result = await mockConfig.shortcodes.render_snippet(snippetName);
     await callback(result);
   });
 
@@ -74,17 +74,6 @@ const testSnippetData = (testName, snippetName, content, callback) =>
   });
 
 describe("file-utils", () => {
-  describe("configureFileUtils", () => {
-    test("Registers all expected filters and shortcodes", () => {
-      const mockConfig = createMockEleventyConfig();
-      configureFileUtils(mockConfig);
-
-      expect(typeof mockConfig.filters.snippet_data).toBe("function");
-      expect(typeof mockConfig.filters.markdown).toBe("function");
-      expect(typeof mockConfig.asyncShortcodes.render_snippet).toBe("function");
-    });
-  });
-
   describe("markdown filter", () => {
     test("Renders markdown to HTML", () => {
       const { markdown } = createConfiguredMock().filters;
@@ -189,7 +178,7 @@ World`;
       withTempDir("render_snippet-missing", async (tempDir) => {
         const mockConfig = createConfiguredMock();
         await withMockedCwd(tempDir, async () => {
-          const result = await mockConfig.asyncShortcodes.render_snippet(
+          const result = await mockConfig.shortcodes.render_snippet(
             "nonexistent",
             "Default content",
           );
@@ -269,30 +258,30 @@ Unicode: café résumé naïve`;
     test("A page reads its language's own version of a snippet", () =>
       withLocalisedSnippets(
         "snippets-localised",
-        async ({ filters, asyncShortcodes }) => {
+        async ({ filters, shortcodes }) => {
           expect(filters.snippet_data("footer", "es").blocks[0].content).toBe(
             "Español",
           );
           expect(filters.snippet_blocks("footer", "es")[0].content).toBe(
             "Español",
           );
-          expect(
-            await asyncShortcodes.render_snippet("footer", "", "es"),
-          ).toContain("<h1>Español</h1>");
+          expect(await shortcodes.render_snippet("footer", "", "es")).toContain(
+            "<h1>Español</h1>",
+          );
         },
       ));
 
     test("Falls back to the shared snippet for a language without one", () =>
       withLocalisedSnippets(
         "snippets-fallback",
-        async ({ filters, asyncShortcodes }) => {
+        async ({ filters, shortcodes }) => {
           expect(filters.snippet_data("footer", "de").blocks[0].content).toBe(
             "Shared",
           );
           expect(filters.snippet_blocks("footer").at(0).content).toBe("Shared");
-          expect(
-            await asyncShortcodes.render_snippet("footer", "", "de"),
-          ).toContain("<h1>Shared</h1>");
+          expect(await shortcodes.render_snippet("footer", "", "de")).toContain(
+            "<h1>Shared</h1>",
+          );
         },
       ));
   });
@@ -397,17 +386,9 @@ Just body text`,
   describe("render_block_liquid filter", () => {
     const callRenderBlockLiquid = (blocks, pageContext) => {
       const mockConfig = createConfiguredMock();
-      const filter = mockConfig.asyncFilters.render_block_liquid;
+      const filter = mockConfig.filters.render_block_liquid;
       return filter.call({ context: { environments: pageContext } }, blocks);
     };
-
-    test("Registers as an async filter", () => {
-      const mockConfig = createMockEleventyConfig();
-      configureFileUtils(mockConfig);
-      expect(typeof mockConfig.asyncFilters.render_block_liquid).toBe(
-        "function",
-      );
-    });
 
     test("Returns empty array for null/undefined blocks", async () => {
       expect(await callRenderBlockLiquid(null, {})).toEqual([]);

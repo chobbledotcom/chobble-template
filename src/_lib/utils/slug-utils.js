@@ -1,7 +1,7 @@
 /**
  * Slug utilities for URL generation and title formatting.
  *
- * Uses @sindresorhus/slugify (same as Eleventy) for consistent slug generation.
+ * Uses @sindresorhus/slugify for consistent slug generation.
  * normaliseSlug handles PagesCMS references which use full paths - extracts
  * just the filename minus extension for simpler URLs.
  */
