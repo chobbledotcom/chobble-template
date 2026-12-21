@@ -116,7 +116,6 @@ type DataFiles = LoadedData<{
 
 export type Globals = Omit<BaseItemData, keyof ComputedFields> & PageFields & ComputedFields & DataFiles & {
   config: SiteConfig;
-  eleventy: { generator: string; version: string };
   pathPrefix: string;
   production: boolean;
   encryptKey: string;
