@@ -1,12 +1,13 @@
 import { isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
 
 import TemplateCollection from "./TemplateCollection.js";
-import ErrorUtil from "./Errors/ErrorUtil.js";
-import UsingCircularTemplateContentReferenceError from "./Errors/UsingCircularTemplateContentReferenceError.js";
-import DuplicatePermalinkOutputError from "./Errors/DuplicatePermalinkOutputError.js";
+import { BuildError, isPrematureContentError } from "./Errors.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 
 const debug = createDebug("TemplateMap");
+
+class UsingCircularTemplateContentReferenceError extends BuildError {}
+class DuplicatePermalinkOutputError extends BuildError {}
 
 // These template URL filenames are allowed to exclude file extensions
 const EXTENSIONLESS_URL_ALLOWLIST = [
@@ -71,10 +72,9 @@ class TemplateMap {
 		}
 		if (refreshAll) await this.#setCollection("all");
 		await Promise.all(this.#deferred.map((finish) => finish()));
+		this.#validateOutputs();
 		await this.populateContentDataInMap(ordered);
 		this.populateCollectionsWithContent();
-		this.checkForDuplicatePermalinks();
-		this.checkForMissingFileExtensions();
 	}
 
 	async populateContentDataInMap(orderedMap) {
@@ -91,7 +91,7 @@ class TemplateMap {
 				try {
 					await render(page);
 				} catch (error) {
-					if (!ErrorUtil.isPrematureTemplateContentError(error)) throw error;
+					if (!isPrematureContentError(error)) throw error;
 					deferred.push(page);
 				}
 			}
@@ -103,7 +103,7 @@ class TemplateMap {
 			try {
 				await render(page);
 			} catch (error) {
-				if (!ErrorUtil.isPrematureTemplateContentError(error)) throw error;
+				if (!isPrematureContentError(error)) throw error;
 				throw new UsingCircularTemplateContentReferenceError(
 					`${page.inputPath} contains a circular reference (using collections) to its own templateContent.`,
 				);
@@ -134,89 +134,35 @@ class TemplateMap {
 		}
 	}
 
-	#onEachPage(callback) {
-		for (let template of this.map) {
-			for (let page of template._pages) {
-				callback(page, template);
-			}
-		}
-	}
-
-	checkForDuplicatePermalinks() {
-		let inputs = {};
-		let outputPaths = {};
-		let warnings = {};
-		this.#onEachPage((page, template) => {
-			if (page.outputPath === false || page.url === false) {
-				// do nothing (also serverless)
-			} else {
-				// Make sure output doesn’t overwrite input (e.g. --input=. --output=.)
-				// Related to https://github.com/11ty/eleventy/issues/3327
-				if (page.outputPath === page.inputPath) {
+	#validateOutputs() {
+		const owners = new Map();
+		for (const { inputPath, _pages } of this.map) {
+			for (const { outputPath, url, data } of _pages) {
+				if (outputPath === false) continue;
+				// Check all inputs, including pages that haven't been visited yet.
+				if (this.inputPathMap.has(outputPath)) {
+					const target = outputPath === inputPath ? "itself" : `an existing template at "${outputPath}"`;
+					throw new DuplicatePermalinkOutputError(`The template at "${inputPath}" attempted to overwrite ${target}.`);
+				}
+				if (owners.has(outputPath)) {
 					throw new DuplicatePermalinkOutputError(
-						`The template at "${page.inputPath}" attempted to overwrite itself.`,
-					);
-				} else if (inputs[page.outputPath]) {
-					throw new DuplicatePermalinkOutputError(
-						`The template at "${page.inputPath}" attempted to overwrite an existing template at "${page.outputPath}".`,
+						`Output conflict: "${owners.get(outputPath)}" and "${inputPath}" both write to "${outputPath}". Use distinct permalink values.`,
 					);
 				}
-				inputs[page.inputPath] = true;
-
-				if (!outputPaths[page.outputPath]) {
-					outputPaths[page.outputPath] = [template.inputPath];
-				} else {
-					warnings[page.outputPath] = `Output conflict: multiple input files are writing to \`${
-						page.outputPath
-					}\`. Use distinct \`permalink\` values to resolve this conflict.
-  1. ${template.inputPath}
-${outputPaths[page.outputPath]
-	.map(function (inputPath, index) {
-		return `  ${index + 2}. ${inputPath}\n`;
-	})
-	.join("")}
-`;
-					outputPaths[page.outputPath].push(template.inputPath);
+				owners.set(outputPath, inputPath);
+				if (
+					!this.config.errorReporting.allowMissingExtensions &&
+					!data.eleventyAllowMissingExtension &&
+					!TemplatePath.getExtension(outputPath) &&
+					!EXTENSIONLESS_URL_ALLOWLIST.some((suffix) => url.endsWith(suffix))
+				) {
+					throw new BuildError(
+						`The output "${outputPath}" for "${inputPath}" has no file extension. ` +
+						"Add an extension or a trailing slash to the permalink, or set eleventyAllowMissingExtension: true.",
+					);
 				}
 			}
-		});
-
-		let warningList = Object.values(warnings);
-		if (warningList.length) {
-			// throw one at a time
-			throw new DuplicatePermalinkOutputError(warningList[0]);
 		}
-	}
-
-	checkForMissingFileExtensions() {
-		// disabled in config
-		if (this.config.errorReporting.allowMissingExtensions === true) {
-			return;
-		}
-
-		this.#onEachPage((page) => {
-			if (
-				page.outputPath === false ||
-				page.url === false ||
-				page.data.eleventyAllowMissingExtension ||
-				EXTENSIONLESS_URL_ALLOWLIST.some((url) => page.url.endsWith(url))
-			) {
-				// do nothing (also serverless)
-			} else {
-				if (TemplatePath.getExtension(page.outputPath) === "") {
-					let e =
-						new Error(`The template at '${page.inputPath}' attempted to write to '${page.outputPath}'${page.data.permalink ? ` (via \`permalink\` value: '${page.data.permalink}')` : ""}, which is a target on the file system that does not include a file extension.
-
-You *probably* want to add a file extension to your permalink so that hosts will know how to correctly serve this file to web browsers. Without a file extension, this file may not be reliably deployed without additional hosting configuration (it won’t have a mime type) and may also cause local development issues if you later attempt to write to a subdirectory of the same name.
-
-Learn more: https://v3.11ty.dev/docs/permalinks/#trailing-slashes
-
-This is usually but not *always* an error so if you’d like to disable this error message, add \`eleventyAllowMissingExtension: true\` somewhere in the data cascade for this template or use \`$config.configureErrorReporting({ allowMissingExtensions: true });\` to disable this feature globally.`);
-					e.skipOriginalStack = true;
-					throw e;
-				}
-			}
-		});
 	}
 }
 

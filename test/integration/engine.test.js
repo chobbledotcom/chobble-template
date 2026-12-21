@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import ComputedData from "#engine/Data/ComputedData.js";
-import { ErrorHandler } from "#engine/Errors/ErrorHandler.js";
 import {
   defaultPermalink,
   outputLocations,
@@ -311,6 +310,69 @@ test("changes to a parent layout reach pages using a child alias", () => {
   });
 });
 
+const withReloadSocket = (dir, action) =>
+  runWatchingEngine(
+    dir,
+    "serve",
+    `const url = new URL(await core.serve(0));
+     const socket = new WebSocket("ws://" + url.host);
+     await once(socket, "message");
+     try {
+       ${action}
+     } finally {
+       socket.close();
+     }`,
+  );
+
+test("watch reports the page and underlying failure, then rebuilds", () => {
+  withTempDir("watch-error", (dir) => {
+    fs.mkdirSync(path.join(dir, "src"));
+    createTempFile(dir, "src/index.liquid", "Ready");
+    createTempFile(
+      dir,
+      ".eleventy.js",
+      `export default config => {
+         config.addFilter("validateBlock", name => {
+           throw new Error("Invalid content", { cause: new Error("Unknown block: " + name) });
+         });
+         return { dir: { input: "src" } };
+       };`,
+    );
+    const result = withReloadSocket(
+      dir,
+      `const failure = once(socket, "message");
+       writeFileSync("src/index.liquid", '{{ "carousel" | validateBlock }}');
+       const [event] = await failure;
+       console.log(JSON.parse(JSON.parse(event.data).error).message);
+       const fixed = once(socket, "message");
+       writeFileSync("src/index.liquid", "Fixed");
+       await fixed;`,
+    );
+    expect(result).toMatch(/src\/index\.liquid[\s\S]*Unknown block: carousel/);
+    expect(fs.readFileSync(path.join(dir, "_site/index.html"), "utf8")).toBe(
+      "Fixed",
+    );
+  });
+});
+
+test("a permalink cannot overwrite another input, even an unpublished one", () => {
+  withTempDir("input-conflict", (dir) => {
+    fs.mkdirSync(path.join(dir, "src"));
+    createTempFile(dir, "src/a.liquid", "---\npermalink: z.html\n---\nA");
+    const original = "---\npermalink: false\n---\nZ";
+    createTempFile(dir, "src/z.html", original);
+    expect(() =>
+      buildWithConfig(
+        dir,
+        'export default () => ({ dir: { input: "src", output: "src" } });',
+      ),
+    ).toThrow(/a\.liquid.*overwrite.*z\.html/);
+    expect(fs.readFileSync(path.join(dir, "src/z.html"), "utf8")).toBe(
+      original,
+    );
+  });
+});
+
 test("live reload targets the published stylesheet under the site prefix", () => {
   withTempDir("serve-css", (dir) => {
     fs.mkdirSync(path.join(dir, "src"));
@@ -324,18 +386,13 @@ test("live reload targets the published stylesheet under the site prefix", () =>
        };`,
     );
 
-    const result = runWatchingEngine(
+    const result = withReloadSocket(
       dir,
-      "serve",
-      `const url = new URL(await core.serve(0));
-       const socket = new WebSocket("ws://" + url.host);
-       await once(socket, "message"); // connected
-       const update = once(socket, "message");
+      `const update = once(socket, "message");
        writeFileSync("src/style.css", "body { color: blue; }");
        const [message] = await update;
        const { subtype, build } = JSON.parse(message.data);
-       console.log(JSON.stringify([subtype, build.stylesheets]));
-       socket.close();`,
+       console.log(JSON.stringify([subtype, build.stylesheets]));`,
     );
     expect(result).toContain('["css",["/project/assets/site.css"]]');
   });
@@ -476,17 +533,6 @@ describe("Chobble engine", () => {
       url,
       outputPath: `./_site/${file}`,
     });
-  });
-
-  test("watch errors report the page and the underlying validation failure", () => {
-    const handler = new ErrorHandler();
-    const message = vi.fn();
-    handler.logger = { message };
-    const cause = new Error("Unknown block: carousel");
-    handler.error(new Error("Rendering pages/home.md", { cause }), "Build");
-    expect(message.mock.calls[0][0]).toMatch(
-      /pages\/home\.md[\s\S]*Unknown block: carousel/,
-    );
   });
 
   test("collection-only items have neither a URL nor an output file", () => {

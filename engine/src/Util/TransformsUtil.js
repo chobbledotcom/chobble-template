@@ -1,9 +1,9 @@
-import BaseError from "../Errors/BaseError.js";
+import { BuildError } from "../Errors.js";
 import { createDebug } from "./DebugLogUtil.js";
 
 const debug = createDebug("Transforms");
 
-class TransformError extends BaseError {}
+class TransformError extends BuildError {}
 
 export async function runTransforms(content, page, transforms, logger, baseHref) {
 	const { inputPath, outputPath, url } = page;

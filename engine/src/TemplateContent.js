@@ -6,14 +6,13 @@ import JavaScriptFrontMatter from "./Engines/FrontMatter/JavaScript.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import TemplateData from "./Data/TemplateData.js";
 import TemplateRender from "./TemplateRender.js";
-import BaseError from "./Errors/BaseError.js";
-import ErrorUtil from "./Errors/ErrorUtil.js";
+import { BuildError } from "./Errors.js";
 
 const debug = createDebug("TemplateContent");
 
-class TemplateContentFrontMatterError extends BaseError {}
-class TemplateContentCompileError extends BaseError {}
-class TemplateContentRenderError extends BaseError {}
+class TemplateContentFrontMatterError extends BuildError {}
+class TemplateContentCompileError extends BuildError {}
+class TemplateContentRenderError extends BuildError {}
 
 class TemplateContent {
 	#file;
@@ -104,7 +103,6 @@ class TemplateContent {
 
 			return await fn(data);
 		} catch (error) {
-			if (ErrorUtil.isPrematureTemplateContentError(error)) throw error;
 			const engine = this.templateRender.getEnginesList();
 			debug(`Having trouble rendering ${engine} template ${this.inputPath}: %O`, str);
 			throw new TemplateContentRenderError(

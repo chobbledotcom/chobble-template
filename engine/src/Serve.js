@@ -9,11 +9,7 @@ export default class Serve {
 
 	constructor(logger, port = 8080) {
 		this.port = port;
-		this.logger = {
-			log: (message) => logger.forceLog(message),
-			info: (message) => logger.logWithOptions({ message, type: "info", force: true }),
-			error: (message) => logger.logWithOptions({ message, type: "error", force: true }),
-		};
+		this.logger = logger;
 	}
 
 	async start(config) {

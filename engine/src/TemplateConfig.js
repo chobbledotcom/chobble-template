@@ -1,4 +1,4 @@
-import BaseError from "./Errors/BaseError.js";
+import { BuildError } from "./Errors.js";
 import UserConfig from "./UserConfig.js";
 import ProjectDirectories from "./Util/ProjectDirectories.js";
 import { importProjectModule } from "./Util/ProjectModules.js";
@@ -6,7 +6,7 @@ import registerDefaults from "./defaultConfig.js";
 
 export const CONFIG_FILE = "./.eleventy.js";
 
-class ConfigError extends BaseError {}
+class ConfigError extends BuildError {}
 
 export async function loadConfig(options, logger) {
 	const config = new UserConfig(new ProjectDirectories(options), logger);

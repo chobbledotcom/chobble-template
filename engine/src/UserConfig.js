@@ -1,11 +1,11 @@
 import { DeepCopy, isPlainObject } from "@11ty/eleventy-utils";
 import satisfies from "semver/functions/satisfies.js";
 import pkg from "../package.json" with { type: "json" };
-import BaseError from "./Errors/BaseError.js";
+import { BuildError } from "./Errors.js";
 import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
 
-class UserConfigError extends BaseError {}
-class PluginError extends BaseError {}
+class UserConfigError extends BuildError {}
+class PluginError extends BuildError {}
 
 const defaultIgnores = ["**/node_modules/**", ".git/**"];
 

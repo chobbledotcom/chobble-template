@@ -1,6 +1,6 @@
-import BaseError from "./Errors/BaseError.js";
+import { BuildError } from "./Errors.js";
 
-class TemplateRenderUnknownEngineError extends BaseError {}
+class TemplateRenderUnknownEngineError extends BuildError {}
 
 // File input uses Liquid before Markdown. An explicit `renderContent: "md"`
 // renders authored text as Markdown only, without evaluating embedded Liquid.

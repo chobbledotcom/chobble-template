@@ -3,8 +3,8 @@ import { posix as path } from "node:path";
 import lodash from "@11ty/lodash-custom";
 import { Merge, isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
 
-import { inspect } from "../Adapters/Packages/inspect.js";
-import BaseError from "../Errors/BaseError.js";
+import { inspect } from "node:util";
+import { BuildError } from "../Errors.js";
 import pkg from "../../package.json" with { type: "json" };
 import { CONFIG_FILE } from "../TemplateConfig.js";
 import { importProjectModule } from "../Util/ProjectModules.js";
@@ -14,7 +14,7 @@ import ReservedData from "../Util/ReservedData.js";
 
 export const LOCAL_DATA_SUFFIX = ".11tydata.js";
 
-class TemplateDataParseError extends BaseError {}
+class TemplateDataParseError extends BuildError {}
 
 class TemplateData {
 	// A new instance is created on every build, including watch rebuilds.
@@ -143,7 +143,7 @@ class TemplateData {
 				tags = data.tags;
 			} else if (data.tags) {
 				throw new Error(
-					`String or Array expected for \`tags\`${options.file ? ` in template: ${options.file}` : ""}. Received: ${inspect(data.tags)}`,
+					`String or Array expected for \`tags\`${options.file ? ` in template: ${options.file}` : ""}. Received: ${inspect(data.tags, { depth: null })}`,
 				);
 			}
 

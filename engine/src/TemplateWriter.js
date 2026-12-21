@@ -1,9 +1,9 @@
 import Template from "./Template.js";
 import TemplateMap from "./TemplateMap.js";
-import BaseError from "./Errors/BaseError.js";
+import { BuildError } from "./Errors.js";
 import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
 
-class TemplateError extends BaseError {}
+class TemplateError extends BuildError {}
 
 export default class TemplateWriter {
 	copyCount = 0;

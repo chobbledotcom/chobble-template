@@ -2,12 +2,12 @@ import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { posix as path } from "node:path";
 import { TemplatePath } from "@11ty/eleventy-utils";
-import BaseError from "./Errors/BaseError.js";
+import { BuildError } from "./Errors.js";
 import DirContains from "./Util/DirContains.js";
 import { isDynamicPattern } from "tinyglobby";
 import { compileGlobs, findFiles } from "./Util/GlobMatcher.js";
 
-class PassthroughError extends BaseError {}
+class PassthroughError extends BuildError {}
 
 function copyRule(source, target) {
 	const input = TemplatePath.normalize(source);

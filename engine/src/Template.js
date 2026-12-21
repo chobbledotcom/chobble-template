@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { Merge, isPlainObject } from "@11ty/eleventy-utils";
 
-import chalk from "./Adapters/Packages/chalk.js";
+import kleur from "kleur";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import { getCreatedTimestamp, getUpdatedTimestamp } from "./Util/Git.js";
 import TemplateContent from "./TemplateContent.js";
@@ -12,14 +12,14 @@ import TemplateLayout from "./TemplateLayout.js";
 import { templateFileInfo } from "./TemplateFileSlug.js";
 import ComputedData from "./Data/ComputedData.js";
 import { paginate } from "./Plugins/Pagination.js";
-import TemplateContentPrematureUseError from "./Errors/TemplateContentPrematureUseError.js";
-import TemplateContentUnrenderedTemplateError from "./Errors/TemplateContentUnrenderedTemplateError.js";
-import BaseError from "./Errors/BaseError.js";
+import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import ReservedData from "./Util/ReservedData.js";
 import { runTransforms } from "./Util/TransformsUtil.js";
 
 const debug = createDebug("Template");
+
+class TemplateContentUnrenderedTemplateError extends BuildError {}
 
 class Template extends TemplateContent {
 	renderMode = "write";
@@ -34,7 +34,7 @@ class Template extends TemplateContent {
 		try {
 			return TemplateLayout.getTemplate(layoutKey, this.extensionMap);
 		} catch (e) {
-			throw new BaseError(
+			throw new BuildError(
 				`Problem creating an Eleventy Layout for the "${this.inputPath}" template file.`,
 				e,
 			);
@@ -183,12 +183,6 @@ class Template extends TemplateContent {
 	}
 
 	_write({ url, outputPath, rawInput }, finalContent) {
-		if (this.logger.isLoggingEnabled()) {
-			const engineList = this.templateRender.getReadableEnginesListDifferingFromFileExtension();
-			const suffix = engineList ? ` (${engineList})` : "";
-			this.logger.log(`Writing ${outputPath} ${chalk.gray(`from ${this.inputPath}${suffix}`)}`);
-		}
-
 		if (!Buffer.isBuffer(finalContent) && typeof finalContent !== "string") {
 			throw new Error(
 				`The return value from the render function for the ${this.templateRender.extension} template was not a String or Buffer. Received ${finalContent}`,
@@ -198,7 +192,14 @@ class Template extends TemplateContent {
 		// Synchronous writes keep concurrent renders from exhausting file descriptors.
 		mkdirSync(dirname(outputPath), { recursive: true });
 		writeFileSync(outputPath, finalContent);
-		debug(`${outputPath} written.`);
+		if (this.logger.logsFiles) {
+			const engine = this.templateRender.getReadableEnginesListDifferingFromFileExtension();
+			const suffix = engine ? ` (${engine})` : "";
+			this.logger.logWithOptions({
+				message: `Writing ${outputPath} ${kleur.gray(`from ${this.inputPath}${suffix}`)}`,
+			});
+		}
+		debug("%s written.", outputPath);
 
 		return {
 			inputPath: this.inputPath,

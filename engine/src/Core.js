@@ -1,20 +1,18 @@
 import { TemplatePath } from "@11ty/eleventy-utils";
 import pkg from "../package.json" with { type: "json" };
-import chalk from "./Adapters/Packages/chalk.js";
+import kleur from "kleur";
 import TemplateData from "./Data/TemplateData.js";
-import BaseError from "./Errors/BaseError.js";
-import { ErrorHandler } from "./Errors/ErrorHandler.js";
+import { BuildError, formatError } from "./Errors.js";
 import ExtensionMap from "./ExtensionMap.js";
 import { Files } from "./Files.js";
 import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
 import TemplateWriter from "./TemplateWriter.js";
-import ConsoleLogger from "./Util/ConsoleLogger.js";
+import ConsoleLogger, { reportFatal } from "./Util/ConsoleLogger.js";
 import { compileGlobs } from "./Util/GlobMatcher.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
 
 export default class Core {
 	#logger = new ConsoleLogger();
-	#errors = new ErrorHandler();
 	#modules;
 	#watcher;
 	#resetsConfig;
@@ -28,7 +26,6 @@ export default class Core {
 		this.options = options;
 		this.runMode = options.runMode ?? "build";
 		this.incremental = options.incremental ?? false;
-		this.#errors.logger = this.#logger;
 		this.env = {
 			source: options.source ?? "script",
 			runMode: this.runMode,
@@ -92,36 +89,23 @@ export default class Core {
 			outputMode: "fs",
 			incremental: this.incremental,
 		};
-		let color = "green";
-		try {
-			await config.emit("eleventy.before", details);
-			const { passthroughCopy, templates } = await writer.write();
-			details.results = templates;
-			details.uses = config.usesGraph;
-			await config.emit("eleventy.after", details);
-			return [passthroughCopy, templates];
-		} catch (error) {
-			color = "red";
-			const severity = this.env.source === "cli" ? "fatal" : "error";
-			this.#errors.once(severity, error, "Problem writing Eleventy templates");
-			throw error;
-		} finally {
-			this.#logBuild(writer.getMetadata(), performance.now() - start, color);
-		}
+		await config.emit("eleventy.before", details);
+		const { passthroughCopy, templates } = await writer.write();
+		details.results = templates;
+		details.uses = config.usesGraph;
+		await config.emit("eleventy.after", details);
+		this.#logBuild(writer.getMetadata(), performance.now() - start);
+		return [passthroughCopy, templates];
 	}
 
-	#logBuild({ copyCount, skipCount, writeCount }, elapsed, color) {
-		const copied = copyCount ? `Copied ${chalk.bold(copyCount)} ` : "";
-		const written = `Wrote ${chalk.bold(writeCount)} ${writeCount === 1 ? "file" : "files"}`;
+	#logBuild({ copyCount, skipCount, writeCount }, elapsed) {
+		const copied = copyCount ? `Copied ${kleur.bold(copyCount)} ` : "";
+		const written = `Wrote ${kleur.bold(writeCount)} ${writeCount === 1 ? "file" : "files"}`;
 		const skipped = skipCount ? ` (skipped ${skipCount})` : "";
-		const duration = chalk.bold((elapsed / 1000).toFixed(2));
+		const duration = kleur.bold((elapsed / 1000).toFixed(2));
 		const average = elapsed >= 1000 && writeCount > 1 ? `${(elapsed / writeCount).toFixed(1)}ms each, ` : "";
-		const version = chalk.gray(`(${average}v${pkg.version}, ${TemplatePath.stripLeadingDotSlash(CONFIG_FILE)})`);
-		this.#logger.logWithOptions({
-			message: `${copied}${written}${skipped} in ${duration} seconds ${version}`,
-			color,
-			force: true,
-		});
+		const version = kleur.gray(`(${average}v${pkg.version}, ${TemplatePath.stripLeadingDotSlash(CONFIG_FILE)})`);
+		this.#logger.log(kleur.green(`${copied}${written}${skipped} in ${duration} seconds ${version}`));
 	}
 
 	async watch() {
@@ -130,7 +114,7 @@ export default class Core {
 		try {
 			await this.write();
 			await this.#startWatch();
-			this.#logger.forceLog("Waiting…");
+			this.#logger.log("Waiting…");
 		} catch (error) {
 			await this.close();
 			throw error;
@@ -156,7 +140,7 @@ export default class Core {
 		if (this.#closing) return;
 		const file = TemplatePath.standardizeFilePath(path);
 		const action = { add: "added", change: "changed", unlink: "deleted" }[event];
-		this.#logger.forceLog(`File ${action}: ${TemplatePath.stripLeadingDotSlash(file)}`);
+		this.#logger.log(`File ${action}: ${TemplatePath.stripLeadingDotSlash(file)}`);
 		// An add followed by a change still needs inserting into the file index.
 		if (event !== "change" || !this.#pending.has(file)) this.#pending.set(file, event);
 		if (this.#building) return;
@@ -175,14 +159,15 @@ export default class Core {
 					await this.#rebuild(batch);
 					await this.config.emit("eleventy.afterwatch");
 				} catch (error) {
-					if (this.env.source === "cli" || !(error instanceof BaseError)) throw error;
-					this.#errors.once("error", error, "Eleventy watch error");
-					this.#server?.sendError(error);
+					if (this.env.source === "cli" || !(error instanceof BuildError)) throw error;
+					const message = formatError(error);
+					this.#logger.error(`Watch build failed:\n${message}`);
+					this.#server?.sendError({ name: error.name, message, stack: error.stack });
 				}
 			}
-			if (!this.#closing) this.#logger.forceLog("Waiting…");
+			if (!this.#closing) this.#logger.log("Waiting…");
 		} catch (error) {
-			this.#errors.once("fatal", error, "Eleventy fatal watch error");
+			reportFatal(error, "Watch failed");
 			await this.close();
 		} finally {
 			this.#building = false;
@@ -198,7 +183,7 @@ export default class Core {
 			if (event !== "change") this.files = undefined;
 			this.config.templateCache.delete(file);
 		}
-		this.#logger.forceLog(`Build starting…${reset ? " (configuration reset)" : ""}`);
+		this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
 		if (reset) await this.config.emit("eleventy.reset");
 		const [copies, templates] = await this.#build(ignoresChanged ? [] : changes, reset);
 		if (this.#closing) return;

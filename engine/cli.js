@@ -52,23 +52,21 @@ export async function run(args) {
 		runMode,
 	});
 
-	if (runMode === "build") {
-		await core.write();
-		return true;
-	}
-
 	try {
-		await core.watch();
-		if (values.serve) {
-			await core.serve(values.port);
+		if (runMode === "build") {
+			await core.write();
+		} else {
+			await core.watch();
+			if (values.serve) await core.serve(values.port);
+			process.once("SIGINT", () => core.close());
 		}
+		return true;
 	} catch (error) {
+		const { reportFatal } = await import("./src/Util/ConsoleLogger.js");
+		reportFatal(error, "Build failed");
 		await core.close();
-		throw error;
+		return false;
 	}
-
-	process.once("SIGINT", () => core.close());
-	return true;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
