@@ -44,22 +44,28 @@ const BRACKET_ACCESS_PATTERN = /collections\[(["'])([^"']+)\1\]/g;
 
 const TEMPLATE_EXTENSIONS = frozenSet([".html", ".liquid"]);
 
-/** @param {string} dir @param {string} file */
-const collectionHeader = async (dir, file) => {
-  // Like the module scan, close each file before opening the next one.
-  const source = fs.readFileSync(path.join(dir, file), "utf8");
-  if (!/tags|layout|eleventyExcludeFromCollections/.test(source)) return;
-  // The engine and mapper diagnose malformed headers at the source file.
-  // A bad page must not prevent independent templates from being checked.
-  const data = await (async () => parseFrontMatter(source).data)().catch(
-    () => undefined,
+/** @param {string} dir @param {string[]} paths */
+const readHeaders = (dir, paths) =>
+  Promise.all(
+    paths.map(async (file) => {
+      // Like the module scan, close each file before opening the next one.
+      const source = fs.readFileSync(path.join(dir, file), "utf8");
+      if (!/tags|layout|eleventyExcludeFromCollections/.test(source)) return;
+      // The engine and mapper diagnose malformed headers at the source file.
+      // A bad page must not prevent independent templates from being checked.
+      const data = await (async () => parseFrontMatter(source).data)().catch(
+        () => undefined,
+      );
+      if (
+        !data ||
+        !validPageTags(data.tags) ||
+        !validPageTags(data["override:tags"])
+      )
+        return;
+      if ("tags" in data) data.tags = normalizePageTags(data.tags, file);
+      return data;
+    }),
   );
-  if (!data) return;
-  if (!validPageTags(data.tags) || !validPageTags(data["override:tags"]))
-    return;
-  if ("tags" in data) data.tags = normalizePageTags(data.tags, file);
-  return data;
-};
 
 /** @typedef {Record<string, unknown>} Header */
 
@@ -121,12 +127,8 @@ export const collectionSources = async (srcDir) => {
     (name) => !/^(?:_data|_includes|_layouts|assets|files|images)\//.test(name),
   );
   const names = templates.filter((file) => file.startsWith("_layouts/"));
-  const headers = await Promise.all(
-    names.map((name) => collectionHeader(srcDir, name)),
-  );
-  const pages = await Promise.all(
-    sources.map((name) => collectionHeader(srcDir, name)),
-  );
+  const headers = await readHeaders(srcDir, names);
+  const pages = await readHeaders(srcDir, sources);
   const layouts = Object.fromEntries(
     names.map((name, i) => [name, headers[i]]),
   );
