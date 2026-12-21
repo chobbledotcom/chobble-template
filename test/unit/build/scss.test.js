@@ -19,7 +19,7 @@ const compileDesignSystemBundle = async () => {
 };
 
 describe("scss", () => {
-  test("Compiles SCSS variables through the registered extension", async () => {
+  test("Compiles SCSS variables through the site stylesheet compiler", async () => {
     const inputPath = "/test/design-system-bundle.scss";
     const simpleScss = "$color: red; body { color: $color; }";
     const result = await compileScss(simpleScss, inputPath);
@@ -104,16 +104,6 @@ describe("scss", () => {
     await expect(compileScss(invalidScss, inputPath)).rejects.toThrow(/./);
   });
 
-  test.each([
-    "style.scss",
-    "_partial.scss",
-    "design-system-bundle.scss.bak",
-  ])("skips invalid SCSS outside a bundle: %s", async (filename) => {
-    await expect(
-      compileScss(".test { color: ; }", `/project/src/css/${filename}`),
-    ).resolves.toBeUndefined();
-  });
-
   test("Bundle compilation fails when CSS variables are undefined", async () => {
     const scss = "body { color: var(--does-not-exist); }";
     const inputPath = "/project/design-system-bundle.scss";
@@ -150,14 +140,6 @@ describe("scss", () => {
     await expect(compileScss(scss, inputPath)).rejects.toThrow(
       /--font-heading/,
     );
-  });
-
-  test("Non-bundle files with undefined CSS variables produce no output", async () => {
-    const scss = "body { color: var(--does-not-exist); }";
-    const inputPath = "/project/partial.scss";
-
-    const result = await compileScss(scss, inputPath);
-    expect(result).toBeUndefined();
   });
 
   test.each([

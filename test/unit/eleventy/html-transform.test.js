@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { configureHtmlTransform } from "#eleventy/html-transform.js";
+import { createHtmlTransform } from "#eleventy/html-transform.js";
 import { configureUrls } from "#engine/Filters/Url.js";
 import { createMockEleventyConfig } from "#test/test-utils.js";
 
@@ -15,8 +15,7 @@ describe("deployment URLs", () => {
   const config = createMockEleventyConfig();
   config.pathPrefix = "/docs/";
   configureUrls(config);
-  const applyPathPrefix = (html) =>
-    config.transforms["chobble/path-prefix"](html, "index.html");
+  const applyPathPrefix = config.prefixHtml;
 
   test("uses the post URL for feed links without prefixing other hosts", () => {
     const base = "https://site.test/";
@@ -82,31 +81,13 @@ describe("html-transform", () => {
     return `<div class="image-wrapper"><picture><img src="${options.imageName}"></picture></div>`;
   };
 
-  const config = createMockEleventyConfig();
-  configureHtmlTransform(config, mockImageProcessor);
-  const runRegisteredTransform = (content, outputPath = "index.html") =>
-    config.transforms["chobble/html-transform"](content, outputPath);
+  const transformHtml = createHtmlTransform(mockImageProcessor);
 
-  describe("registered transform", () => {
-    test("skips non-HTML files", async () => {
-      const content = "body { color: red; }";
-      expect(await runRegisteredTransform(content, "style.css")).toBe(content);
-    });
-
-    test("returns empty content unchanged", async () => {
-      expect(await runRegisteredTransform("", "index.html")).toBe("");
-      expect(await runRegisteredTransform(null, "index.html")).toBe(null);
-    });
-
-    test("returns content when outputPath is null", async () => {
-      const content = "<p>Test</p>";
-      expect(await runRegisteredTransform(content, null)).toBe(content);
-    });
-
+  describe("HTML output", () => {
     test("linkifies URLs in text", async () => {
       const html =
         "<html><body><p>Visit https://example.com today</p></body></html>";
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       expect(result).toContain('href="https://example.com"');
       expect(result).toContain(">example.com</a>");
@@ -115,7 +96,7 @@ describe("html-transform", () => {
     test("leaves inline script bodies unescaped while linkifying", async () => {
       const script = "<script>const f = (a) => a > 1 && a < 5;</script>";
       const html = `<html><body><p>Visit https://example.com</p>${script}</body></html>`;
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       expect(result).toContain(script);
       expect(result).not.toContain("&gt;");
@@ -125,7 +106,7 @@ describe("html-transform", () => {
     test("leaves inline style bodies unescaped while linkifying", async () => {
       const style = "<style>.parent > .child { color: red; }</style>";
       const html = `<html><body><p>Visit https://example.com</p>${style}</body></html>`;
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       expect(result).toContain(style);
       expect(result).not.toContain("&gt;");
@@ -133,7 +114,7 @@ describe("html-transform", () => {
 
     test("linkifies and encrypts email addresses", async () => {
       const html = "<html><body><p>Contact hello@example.com</p></body></html>";
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       expect(result).not.toContain("mailto:hello@example.com");
       expect(result).toContain("data-decrypt-link");
@@ -144,7 +125,7 @@ describe("html-transform", () => {
     test("linkifies phone numbers with default config", async () => {
       // Valid 11-digit UK phone number
       const html = "<html><body><p>Call 01234 567 890</p></body></html>";
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       // Phone transform runs - default config may have phoneNumberLength=null (treated as 11)
       // Test that transform completes without error
@@ -154,7 +135,7 @@ describe("html-transform", () => {
     test("wraps tables in scrollable containers", async () => {
       const html =
         "<html><body><table><tr><td>Cell</td></tr></table></body></html>";
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       expect(result).toContain('class="scrollable-table"');
     });
@@ -162,14 +143,14 @@ describe("html-transform", () => {
     test("processes images with /images/ src", async () => {
       const html =
         '<html><body><img src="/images/test.jpg" alt="Test"></body></html>';
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       expect(result).toContain('class="image-wrapper"');
     });
 
     test("preserves doctype declaration", async () => {
       const html = "<!DOCTYPE html><html><body><p>Test</p></body></html>";
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       expect(result.startsWith("<!DOCTYPE html>")).toBe(true);
     });
@@ -180,7 +161,7 @@ describe("html-transform", () => {
         <table><tr><td>Data</td></tr></table>
         <img src="/images/photo.jpg" alt="Photo">
       </body></html>`;
-      const result = await runRegisteredTransform(html, "index.html");
+      const result = await transformHtml(html);
 
       // URLs linkified
       expect(result).toContain('href="https://example.com"');
