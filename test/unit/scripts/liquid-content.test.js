@@ -7,6 +7,27 @@ const checkContent = (files) => checkMappedFiles(files, { checkJs: false });
 
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({
+    "src/pages/indexed.md": `---
+groups:
+  - { title: [Before], label: Label, inner: [{ part: A }] }
+  - { title: [Unchanged], detail: Detail }
+eleventyComputed:
+  "groups[0].title": After
+  "groups[0].inner[0].caption": New
+---
+{{ groups.first.label }} {{ groups.first.title | strip }}
+{{ groups[1].title | join: ", " }} {{ groups.last.detail }}
+{{ groups.first.inner.first.part }} {{ groups.first.inner.first.caption }}`,
+    "src/pages/cascade.md": `---
+blocks: [{ content: '{{ shadowed }}' }]
+override:blocks: [{ content: '{{ extra.label }}' }]
+override:extra:
+  override:label: Label
+override:pagination: { data: collections.docsReferences, size: 1, alias: doc }
+override:eleventyComputed:
+  override:heading: '{{ doc.slug }}'
+---
+{{ heading | strip }}`,
     "src/pages/literal-key.md": `---
 "summary.heading": [A, B]
 summary: { heading: [C, D] }
@@ -115,6 +136,22 @@ blocks:
 let diagnostics = null;
 beforeAll(() => {
   diagnostics = checkContent({
+    "src/pages/cascade.md": `---
+override:blocks:
+  - content: '{{ site.badd }}'
+override:permalink: /{{ site.nmae }}/
+override:eleventyComputed:
+  message: '{{ pageLanguage.labl }}'
+---`,
+    "src/pages/indexed.md": `---
+groups: [{ title: [Before], label: Label }]
+other: [{ label: Old }]
+eleventyComputed:
+  "groups[0].title": After
+  other: [{ caption: New }]
+---
+{{ groups.first.title | join: ", " }}
+{{ other.first.label }}`,
     "src/pages/own.md": `---
 "summary.heading": [A, B]
 eleventyComputed:
@@ -183,6 +220,11 @@ blocks: [{ content: *value }]`,
 }, 15000);
 
 test.each([
+  ["override block", /cascade\.md\(3,\d+\).*'badd'/],
+  ["override permalink", /cascade\.md\(4,\d+\).*'nmae'/],
+  ["override computed value", /cascade\.md\(6,\d+\).*'labl'/],
+  ["updated array element", /indexed\.md\(8,\d+\).*not assignable/],
+  ["whole array replacement", /indexed\.md\(9,\d+\).*'label'/],
   ["no fabricated nested key", /own\.md\(6,\d+\).*'summary'/],
   ["literal key consumer", /own\.md\(7,\d+\).*not assignable/],
   [

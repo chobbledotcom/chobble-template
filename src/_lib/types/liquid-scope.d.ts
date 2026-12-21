@@ -139,9 +139,30 @@ type ReadPath<Data, Parts extends Path> =
     ? ReadPath<Lookup<Data, Key>, Rest>
     : Data;
 
-type WritePath<Parts extends Path, Value> =
+// Preserve authored array positions without treating text and numeric
+// fields as constants. Pagination still needs its literal size and source.
+type Authored<T> =
+  T extends string ? string : T extends number ? number : T extends boolean ? boolean :
+  T extends object ? { -readonly [K in keyof T]: Authored<T[K]> } : T;
+
+type PageData<F> = Overlay<Globals, {
+  [K in keyof F]: K extends "pagination" ? F[K] : Authored<F[K]>;
+}>;
+
+type WriteIndex<Base, Key extends string, Rest extends Path, Value> =
+  Base extends readonly unknown[] ? Key extends keyof Base
+    ? { [I in keyof Base]: I extends Key ? WritePath<Rest, Value, Base[I]> : Base[I] }
+    : WritePath<Rest, Value, Base[number]>[]
+  : WritePath<Rest, Value>[];
+
+// An indexed write changes a field of the existing element. Only assigning
+// an array to the leaf itself replaces the entire array.
+type WritePath<Parts extends Path, Value, Base = unknown> =
   Parts extends readonly [infer Key extends string, ...infer Rest extends Path]
-    ? Key extends `${number}` ? WritePath<Rest, Value>[] : { [K in Key]: WritePath<Rest, Value> }
+    ? Key extends `${number}`
+      ? WriteIndex<Base, Key, Rest, Value>
+      : (Base extends object ? Omit<Base, Key> : unknown) &
+        { [K in Key]: WritePath<Rest, Value, Lookup<Base, K>> }
     : Value;
 
 // getData checks for a literal own key before traversing the path. Pagination
@@ -151,7 +172,7 @@ type Source<Data, Parts extends Path> = (
 ) extends infer Items extends readonly unknown[] ? Items : unknown;
 
 export type PaginationSource<FrontMatter, SourcePath extends Path> =
-  Source<Overlay<Globals, FrontMatter>, SourcePath>;
+  Source<PageData<FrontMatter>, SourcePath>;
 
 type PageItem<Data, Parts extends Path> =
   Source<Data, Parts> extends readonly (infer Item)[] ? Item : unknown;
@@ -167,16 +188,16 @@ type Paginated<Data, SourcePath extends Path, AliasPath extends Path> =
 
 // Keep the YAML key path distinct from the output path parsed by setData.
 // Excluding the current definition leaves its original value in Data.
-type Definitions = Record<string, { source: Path; target: Path }>;
+type Definition = { key: string; source: Path; target: Path };
 
-type Intersect<T> =
-  (T extends unknown ? (value: T) => void : never) extends (value: infer Result) => void ? Result : never;
-
-type WithComputed<Data, Fields extends Definitions> =
-  keyof Fields extends never ? Data :
-  Data extends { eleventyComputed: infer Source } ? Overlay<Data, Intersect<{
-    [K in keyof Fields]: WritePath<Fields[K]["target"], ReadPath<Source, Fields[K]["source"]>>;
-  }[keyof Fields]>> : Data;
+type WithComputed<Data, Fields extends Definition[], Self extends string, Source> =
+  Fields extends [infer Field extends Definition, ...infer Rest extends Definition[]]
+    ? WithComputed<
+        Field["key"] extends Self ? Data :
+          WritePath<Field["target"], ReadPath<Source, Field["source"]>, Data>,
+        Rest, Self, Source
+      >
+    : Data;
 
 type TemplateInputs<P extends string, I> =
   P extends `_includes/${infer Name extends keyof I & string}` ? I[Name] :
@@ -184,6 +205,7 @@ type TemplateInputs<P extends string, I> =
 
 export type Scope<
   P extends string, I, B, FrontMatter,
-  SourcePath extends Path, AliasPath extends Path, Fields extends Definitions,
-> = WithComputed<Paginated<Overlay<Globals, FrontMatter>, SourcePath, AliasPath>, Fields> &
+  SourcePath extends Path, AliasPath extends Path, Fields extends Definition[], Self extends string,
+> = WithComputed<Paginated<PageData<FrontMatter>, SourcePath, AliasPath>,
+      Fields, Self, Authored<Lookup<FrontMatter, "eleventyComputed">>> &
   ([B] extends [never] ? TemplateInputs<P, I> : BlockScope<B>);

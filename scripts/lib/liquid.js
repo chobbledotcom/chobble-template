@@ -45,20 +45,16 @@ const checkPagination = (pagination) => {
 
 /** @param {string} file @param {Scopes} scopes @param {Page} page @param {string | undefined} block */
 const pageScope = (file, scopes, { data, pagination, computed }, block) => {
-  const { pagination: options, ...fields } = data;
-  const front = options
-    ? `{...${JSON.stringify(fields)}, pagination: ${JSON.stringify(options)} as const}`
-    : JSON.stringify(fields);
   return `
     import type { Scope, Includes, PaginationSource, PipeDelimited } from "#lib/types/liquid-scope.js";
     type Inputs = ${scopes.inputs};
-    const $front = ${front};
+    const $front = ${JSON.stringify(data)} as const;
     type SourcePath = ${JSON.stringify(pagination ? pagination.source : [])};
     type AliasPath = ${JSON.stringify(pagination ? pagination.alias : [])};
     type Definitions = ${JSON.stringify(computed)};
-    type PageScope<Self extends keyof Definitions = never> = Scope<${JSON.stringify(file)}, Inputs, ${block || "never"}, typeof $front, SourcePath, AliasPath, Omit<Definitions, Self>>;
+    type PageScope<Self extends string = never> = Scope<${JSON.stringify(file)}, Inputs, ${block || "never"}, typeof $front, SourcePath, AliasPath, Definitions, Self>;
     declare const $scope: PageScope;
-    declare function $input<Self extends keyof Definitions>(key: Self): PageScope<Self>;
+    declare function $input<Self extends string>(key: Self): PageScope<Self>;
   `;
 };
 
@@ -99,7 +95,7 @@ export const transformLiquid = async (fileName, content, scopes) => {
     return projectFile(
       file,
       scopes,
-      { data: {}, computed: {}, fragments, pagination: undefined },
+      { data: {}, computed: [], fragments, pagination: undefined },
       block,
     );
   }
