@@ -2,8 +2,6 @@ import { BuildError } from "./Errors.js";
 
 class TemplateRenderUnknownEngineError extends BuildError {}
 
-// File input uses Liquid before Markdown. An explicit `renderContent: "md"`
-// renders authored text as Markdown only, without evaluating embedded Liquid.
 export default class TemplateRender {
 	constructor(inputPath, extensionMap) {
 		this.inputPath = inputPath;

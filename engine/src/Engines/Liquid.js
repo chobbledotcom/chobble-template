@@ -106,13 +106,11 @@ export default class Liquid {
 		const engine = this.liquidLib;
 		const parsed = engine.parse(str, inputPath);
 		const defaults = this.liquidOptions?.globals;
-		const relative = inputPath && inputPath !== "liquid" && inputPath !== "md";
-		const options = relative ? { root: [dirname(inputPath)] } : {};
+		const root = [dirname(inputPath)];
 
-		// Compiled functions outlive a build. Never retain the previous page
-		// or its collections in the options captured by this closure.
+		// Pagination variants share the parsed template, not the page globals.
 		return (data) => engine.render(parsed, data, {
-			...options,
+			root,
 			globals: { page: data?.page, eleventy: data?.eleventy, collections: data?.collections, ...defaults },
 		});
 	}
