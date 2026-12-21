@@ -1,7 +1,7 @@
-// Interrupt only reads of unfinished fields. A JS consumer cannot use a
-// string stand-in for an array, a date or an object returned by a producer.
-export class PendingRead {
+// Liquid wraps errors thrown during property lookup, preserving the original.
+export class PendingRead extends Error {
 	constructor(path) {
+		super(path);
 		this.path = path;
 	}
 }
@@ -16,6 +16,14 @@ export function computedInput(data, pending, descendants, current, collectionsRe
 	// reading page.fileSlug must not wait for page.url to resolve a permalink.
 	function observe(target, prefix) {
 		const pathFor = (key) => Array.isArray(target) ? `${prefix}[${key}]` : prefix ? `${prefix}.${key}` : key;
+		// Liquid checks scope membership and own properties before getting a
+		// value. A missing branch may still be created by a pending descendant.
+		const checkPresence = (key) => {
+			if (typeof key !== "string") return;
+			const path = pathFor(key);
+			check(path);
+			if (!Object.hasOwn(target, key) && descendants.get(path)?.some(unfinished)) throw new PendingRead(path);
+		};
 		return new Proxy(target, {
 			get(target, key) {
 				if (typeof key !== "string") return target[key];
@@ -27,11 +35,11 @@ export function computedInput(data, pending, descendants, current, collectionsRe
 				return observe(value, path);
 			},
 			has(target, key) {
-				if (typeof key === "string") check(pathFor(key));
+				checkPresence(key);
 				return Reflect.has(target, key);
 			},
 			getOwnPropertyDescriptor(target, key) {
-				if (typeof key === "string") check(pathFor(key));
+				checkPresence(key);
 				return Reflect.getOwnPropertyDescriptor(target, key);
 			},
 			ownKeys(target) {

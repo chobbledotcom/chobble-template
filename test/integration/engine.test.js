@@ -928,6 +928,45 @@ describe("template rendering", () => {
     );
   });
 
+  test("computed includes read later fields from the page", () => {
+    withTempDir("computed-include", (dir) => {
+      fs.mkdirSync(path.join(dir, "_includes"));
+      createTempFile(dir, "_includes/part.html", "{{ title | upcase }}");
+      createTempFile(
+        dir,
+        "index.liquid",
+        `---
+eleventyComputed:
+  summary: '{% include "part.html" %}'
+  title: Hello
+---
+{{ summary }}|{{ title }}`,
+      );
+      buildWithConfig(dir, "export default () => {};");
+      expect(readIndex(dir).trim()).toBe("HELLO|Hello");
+    });
+  });
+
+  test("dynamic Liquid reads wait for the selector and only the selected field", () => {
+    withTempDir("computed-lookup", (dir) => {
+      createTempFile(
+        dir,
+        "index.liquid",
+        `---
+eleventyComputed:
+  summary: "{{ seo[field] }}"
+  field: title
+  seo:
+    teaser: "{{ summary | upcase }}"
+    title: Hello
+---
+{{ summary }}|{{ seo.teaser }}`,
+      );
+      buildWithConfig(dir, "export default () => {};");
+      expect(readIndex(dir).trim()).toBe("Hello|HELLO");
+    });
+  });
+
   test("an authored permalink waits for computed fields and filter arguments", () => {
     withTempDir("computed-route", (dir) => {
       createTempFile(dir, "index.liquid", "Home");

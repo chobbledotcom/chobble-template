@@ -90,20 +90,13 @@ class Template extends TemplateContent {
 		return value;
 	}
 
-	#symbols(value) {
-		if (typeof value === "string") return this.extensionMap.liquid.parseForSymbols(value);
-		if (Array.isArray(value)) return value.flatMap((item) => this.#symbols(item));
-		if (isPlainObject(value)) return this.#symbols(Object.values(value));
-		return [];
-	}
-
 	#addFields(computed, fields, prefix = "") {
 		for (const [name, value] of Object.entries(fields)) {
 			const key = prefix + name;
 			if (isPlainObject(value)) {
 				this.#addFields(computed, value, `${key}.`);
 			} else if (typeof value === "string" || Array.isArray(value)) {
-				computed.add(key, (data) => this.#renderValue(value, data), this.#symbols(value));
+				computed.add(key, (data) => this.#renderValue(value, data));
 			} else {
 				computed.add(key, value);
 			}
@@ -121,12 +114,10 @@ class Template extends TemplateContent {
 		const computed = new ComputedData();
 		// A function-valued permalink must run only once for both fields.
 		let locations;
-		const resolve = () => (locations ??= this.#outputLocations(data));
-		// A directory's computed permalink can pass through the authored Liquid string.
-		const dependencies = this.#symbols(data.permalink);
-		if (fields.permalink !== undefined) dependencies.push("permalink");
-		computed.add("page.url", async () => (await resolve()).url, dependencies);
-		computed.add("page.outputPath", async () => (await resolve()).outputPath, dependencies);
+		// Cache only a completed lookup: a read of a pending field interrupts it.
+		const resolve = async (input) => (locations ??= await this.#outputLocations(input));
+		computed.add("page.url", async (input) => (await resolve(input)).url);
+		computed.add("page.outputPath", async (input) => (await resolve(input)).outputPath);
 		this.#addFields(computed, fields);
 		const finish = await computed.setupData(data);
 		if (finish) deferred.push(finish);

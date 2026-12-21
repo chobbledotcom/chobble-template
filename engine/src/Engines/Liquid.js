@@ -59,11 +59,6 @@ export default class Liquid {
 		};
 	}
 
-	parseForSymbols(str) {
-		if (!this.needsCompilation(str)) return [];
-		return this.liquidLib.globalFullVariablesSync(str, { partials: false });
-	}
-
 	needsCompilation(str) {
 		return str.includes("{%") || str.includes("{{");
 	}
@@ -76,7 +71,12 @@ export default class Liquid {
 		// Pagination variants share the parsed template, not the page globals.
 		return (data) => engine.render(parsed, data, {
 			root,
-			globals: { page: data.page, eleventy: data.eleventy, collections: data.collections },
+			globals: {
+				page: data.page,
+				eleventy: data.eleventy,
+				// Merely constructing a Liquid context isn't a collection dependency.
+				get collections() { return data.collections; },
+			},
 		});
 	}
 }

@@ -18,7 +18,7 @@ export class TemplateContentPrematureUseError extends BuildError {
 
 // Liquid wraps exceptions in originalError. The engine uses native Error.cause.
 // Neither a frozen error nor a cycle in its causes should mask the failure.
-function* causes(error) {
+export function* causes(error) {
 	const seen = new Set();
 	while (error != null && !seen.has(error)) {
 		seen.add(error);
