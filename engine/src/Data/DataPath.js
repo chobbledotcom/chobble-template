@@ -12,7 +12,7 @@ export function pathParts(key) {
 	return parts;
 }
 
-function isDirect(data, key) {
+export function isDirect(data, key) {
 	return !Array.isArray(key) && (!/[.\[]/.test(key) || Object.hasOwn(data, key));
 }
 

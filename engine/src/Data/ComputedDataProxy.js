@@ -1,38 +1,38 @@
 // Liquid wraps errors thrown during property lookup, preserving the original.
 export class PendingRead extends Error {
-	constructor(path) {
-		super(path);
-		this.path = path;
+	constructor(dependency) {
+		super("Pending computed data");
+		this.dependency = dependency;
 	}
 }
 
-export function computedInput(data, pending, descendants, current, collectionsReady) {
-	const unfinished = (path) => path !== current && pending.has(path);
-	const check = (path) => {
-		if (unfinished(path) || (path === "collections" && !collectionsReady)) throw new PendingRead(path);
-	};
+export function computedInput(data, pending, root, current, collectionsReady) {
+	const unfinished = (key) => key !== current && pending.has(key);
 
-	// Only wrap branches with outstanding computed children. In particular,
-	// reading page.fileSlug must not wait for page.url to resolve a permalink.
-	function observe(target, prefix) {
-		const pathFor = (key) => Array.isArray(target) ? `${prefix}[${key}]` : prefix ? `${prefix}.${key}` : key;
-		// Liquid checks scope membership and own properties before getting a
-		// value. A missing branch may still be created by a pending descendant.
+	// Only proxy branches with unfinished children. Reading page.fileSlug
+	// must not wait for page.url when computing a permalink.
+	function observe(target, node) {
+		const lookup = (key) => {
+			if (node === root && (unfinished(key) || (key === "collections" && !collectionsReady))) {
+				throw new PendingRead(key);
+			}
+			const child = node.children.get(key);
+			if (!child) return;
+			if (unfinished(child.field)) throw new PendingRead(child.field);
+			if (child.descendants?.some(unfinished)) return child;
+		};
+		// Liquid checks scope membership before reading a value.
 		const checkPresence = (key) => {
-			if (typeof key !== "string") return;
-			const path = pathFor(key);
-			check(path);
-			if (!Object.hasOwn(target, key) && descendants.get(path)?.some(unfinished)) throw new PendingRead(path);
+			const child = lookup(key);
+			if (child && !Object.hasOwn(target, key)) throw new PendingRead(child.descendants);
 		};
 		return new Proxy(target, {
 			get(target, key) {
-				if (typeof key !== "string") return target[key];
-				const path = pathFor(key);
-				check(path);
+				const child = lookup(key);
 				const value = target[key];
-				if (!descendants.get(path)?.some(unfinished)) return value;
-				if (value == null || typeof value !== "object") throw new PendingRead(path);
-				return observe(value, path);
+				if (!child) return value;
+				if (value == null || typeof value !== "object") throw new PendingRead(child.descendants);
+				return observe(value, child);
 			},
 			has(target, key) {
 				checkPresence(key);
@@ -43,10 +43,10 @@ export function computedInput(data, pending, descendants, current, collectionsRe
 				return Reflect.getOwnPropertyDescriptor(target, key);
 			},
 			ownKeys(target) {
-				if (prefix && descendants.get(prefix).some(unfinished)) throw new PendingRead(prefix);
+				if (node.descendants?.some(unfinished)) throw new PendingRead(node.descendants);
 				return Reflect.ownKeys(target);
 			},
 		});
 	}
-	return observe(data, "");
+	return observe(data, root);
 }

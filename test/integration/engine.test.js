@@ -715,6 +715,28 @@ permalink: "/batch/{{ pagination.pageNumber }}/"
   });
 });
 
+test("JS and Liquid consumers see computed dotted array indices, not inherited values", () => {
+  withTempDir("computed-index", (dir) => {
+    createTempFile(
+      dir,
+      "index.liquid",
+      "{{ summary }}|{{ teaser }}|{{ cards[0].label }}",
+    );
+    buildWithConfig(
+      dir,
+      `export default config => {
+         config.addGlobalData("cards", [{ label: "Original" }]);
+         config.addGlobalData("eleventyComputed", {
+           summary: data => data.cards[0].label.toUpperCase(),
+           teaser: "{{ cards[0].label | downcase }}",
+           "cards.0.label": () => "Updated",
+         });
+       };`,
+    );
+    expect(readIndex(dir)).toBe("UPDATED|updated|Updated");
+  });
+});
+
 test("ordinary pages keep computed labels in inherited arrays separate", () => {
   withTempDir("inherited-cards", (dir) => {
     for (const name of ["alpha", "beta"]) {
@@ -1106,6 +1128,19 @@ describe("Chobble engine", () => {
     await computed.setupData(page);
     expect(page.heading).toBe("Welcome to BERLIN");
     expect(page.places).toEqual([{ name: "BERLIN" }]);
+  });
+
+  test("distinguishes a quoted dotted key from a nested field", async () => {
+    const computed = new ComputedData();
+    computed.add(
+      "summary",
+      (data) => `${data.labels["a.b"]}/${data.labels.a.b}`,
+    );
+    computed.add("labels['a.b']", () => "single");
+    computed.add("labels.a.b", () => "nested");
+    const page = { labels: { "a.b": "old", a: { b: "old" } } };
+    await computed.setupData(page);
+    expect(page.summary).toBe("single/nested");
   });
 
   test("enumerates a computed object that had no authored fields", async () => {

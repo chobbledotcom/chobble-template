@@ -1,27 +1,35 @@
 import { causes } from "../Errors.js";
 import { computedInput, PendingRead } from "./ComputedDataProxy.js";
-import { setPageData } from "./DataPath.js";
+import { isDirect, pathParts, setPageData } from "./DataPath.js";
 
-function parentPath(path) {
-	const end = Math.max(path.lastIndexOf("."), path.lastIndexOf("["));
-	if (end > 0) return path.slice(0, end);
+// Match the writer's literal keys and path segments. A proxy sees "0" for
+// both cards[0] and cards.0, and "a.b" as one property for labels['a.b'].
+function indexFields(data, keys) {
+	const root = { children: new Map() };
+	for (const key of keys) {
+		if (isDirect(data, key)) continue;
+		let node = root;
+		for (const part of pathParts(key)) {
+			if (node !== root) (node.descendants ??= []).push(key);
+			const children = node.children ??= new Map();
+			if (!children.has(part)) children.set(part, {});
+			node = children.get(part);
+		}
+		node.field = key;
+	}
+	return root;
 }
 
 export default class ComputedData {
 	#fields = new Map();
-	#descendants = new Map();
 
 	add(key, value) {
 		this.#fields.set(key, value);
-		// Whole-object reads such as `seo | json` need all computed leaves.
-		for (let parent = parentPath(key); parent; parent = parentPath(parent)) {
-			if (!this.#descendants.has(parent)) this.#descendants.set(parent, []);
-			this.#descendants.get(parent).push(key);
-		}
 	}
 
 	async setupData(data) {
 		const pending = new Set(this.#fields.keys());
+		const paths = indexFields(data, pending);
 		const blocked = new Map();
 
 		// Both JS and Liquid read the real page. Only retry interrupted fields,
@@ -35,7 +43,7 @@ export default class ComputedData {
 					const field = this.#fields.get(key);
 					try {
 						if (typeof field === "function") {
-							const input = computedInput(data, pending, this.#descendants, key, collectionsReady);
+							const input = computedInput(data, pending, paths, key, collectionsReady);
 							setPageData(data, key, await field(input));
 						} else if (field !== undefined) {
 							setPageData(data, key, field);
@@ -45,7 +53,7 @@ export default class ComputedData {
 					} catch (error) {
 						const read = causes(error).find((cause) => cause instanceof PendingRead);
 						if (!read) throw error;
-						blocked.set(key, read.path);
+						blocked.set(key, read.dependency);
 					}
 				}
 				if (before !== pending.size) continue;
@@ -56,8 +64,10 @@ export default class ComputedData {
 				let key = pending.values().next().value;
 				while (!chain.has(key)) {
 					chain.add(key);
-					const path = blocked.get(key);
-					key = pending.has(path) ? path : this.#descendants.get(path).find((child) => child !== key && pending.has(child));
+					const dependency = blocked.get(key);
+					key = Array.isArray(dependency)
+						? dependency.find((child) => child !== key && pending.has(child))
+						: dependency;
 				}
 				throw new Error(`Circular computed data dependency: ${[...chain, key].join(" -> ")}`);
 			}
