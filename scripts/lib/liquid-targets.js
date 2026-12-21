@@ -3,7 +3,10 @@ import { readFile } from "node:fs/promises";
 import { posix } from "node:path";
 import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { globSync } from "tinyglobby";
-import { buildRegisteredNames } from "#eleventy/validate-collections.js";
+import {
+  buildRegisteredNames,
+  collectionConfigPath,
+} from "#eleventy/validate-collections.js";
 import { getIncludedCollectionNames } from "#engine/Data/CollectionNames.js";
 import { mergeData } from "#engine/Data/Merge.js";
 import { join } from "#lib/paths.js";
@@ -130,5 +133,11 @@ export const siteTargets = async (src) => {
     ...pathTargets(files, pages, templates),
     Collection: alternatives([...collections, ...tags.flat()]),
   };
-  return { targets, watchedFiles: files.map((file) => join(src, file)) };
+  return {
+    targets,
+    watchedFiles: [
+      collectionConfigPath(src),
+      ...files.map((file) => join(src, file)),
+    ],
+  };
 };

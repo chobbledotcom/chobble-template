@@ -6,6 +6,9 @@ const checkReferences = (pages) =>
     pages,
     { checkJs: false },
     {
+      ".eleventy.js": `export default function (config) {
+        config.addCollection("featured", api => api.getFilteredByTag("news"));
+      }`,
       "src/_layouts/article.html": "{{ content }}",
       "src/_includes/aside.html": "<aside>Info</aside>",
       "src/snippets/promo.md":
@@ -29,7 +32,7 @@ test("resolves local files, CMS paths and collection tags without treating gener
     "src/guide-pages/intro.md": `---
 layout: article
 thumbnail: /images/card.svg
-gallery: [images/card.svg, https://example.org/photo.jpg]
+gallery: [card.svg, images/card.svg, https://example.org/photo.jpg]
 guide-category: src/guide-categories/help.md
 blocks:
   - { type: snippet, reference: promo }
@@ -38,6 +41,7 @@ blocks:
   - { type: include, file: utils/fragment.html }
   - { type: items, collection: news }
   - { type: items, collection: special }
+  - { type: items, collection: featured }
   - { type: items, collection: notices }
   - type: video-cards
     videos: [{ id: dQw4w9WgXcQ, name: Video, thumbnail_url: "" }]

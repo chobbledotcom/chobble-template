@@ -181,7 +181,7 @@ export const checkPageReferences = (data, file, locations) => [
     : "",
   pageReference(data.layout, "Layout"),
   pageReference(data.thumbnail, "Thumbnail"),
-  pageReference(data.gallery, "Thumbnail"),
+  pageReference(data.gallery, "Image"),
   file.startsWith("reviews/") ? pageReference(data.avatar, "Image") : "",
   file.startsWith("guide-pages/")
     ? pageReference(data["guide-category"], "Category")

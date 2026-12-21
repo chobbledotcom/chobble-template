@@ -51,7 +51,15 @@ const captures = (source, pattern) =>
   Array.from(source.matchAll(pattern), (match) => match[1]);
 
 /** @param {string} srcDir */
+export const collectionConfigPath = (srcDir) =>
+  path.join(path.dirname(srcDir), ".eleventy.js");
+
+/** @param {string} srcDir */
 export const buildRegisteredNames = (srcDir) => {
+  const config = collectionConfigPath(srcDir);
+  const registrations = fs.existsSync(config)
+    ? captures(fs.readFileSync(config, "utf-8"), ADD_COLLECTION_PATTERN)
+    : [];
   const files = collectFiles(srcDir, (name) => /\.js(?:on)?$/.test(name));
   const names = files.flatMap((file) => {
     const source = fs.readFileSync(file, "utf-8");
@@ -65,7 +73,7 @@ export const buildRegisteredNames = (srcDir) => {
       ),
     ];
   });
-  return frozenSet(["all", ...names]);
+  return frozenSet(["all", ...registrations, ...names]);
 };
 
 /**
