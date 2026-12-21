@@ -21,12 +21,10 @@ export default class UserConfig {
 	templateCache = new Map();
 	usesGraph;
 	pathPrefix = "/";
-	keys = { layout: "layout", engineOverride: "templateEngineOverride" };
 	collections = {};
 	liquidOptions = {};
 	liquidFilters = {};
 	liquidShortcodes = {};
-	javascriptFunctions = {};
 	libraryAmendments = { liquid: [], md: [] };
 	transforms = {};
 	globalData = Object.create(null);
@@ -76,14 +74,11 @@ export default class UserConfig {
 	}
 
 	getFilter(name) {
-		return this.liquidFilters[name] ?? this.javascriptFunctions[name];
+		return this.liquidFilters[name];
 	}
 
-	// Liquid awaits both kinds of callback. Computed data and permalinks can
-	// also call filters and shortcodes as JavaScript functions.
 	addFilter(name, callback) {
 		register(this.liquidFilters, name, callback, "Filter");
-		this.javascriptFunctions[name] = callback;
 	}
 
 	addAsyncFilter(name, callback) {
@@ -92,15 +87,10 @@ export default class UserConfig {
 
 	addShortcode(name, callback) {
 		register(this.liquidShortcodes, name, callback, "Shortcode");
-		this.javascriptFunctions[name] = callback;
 	}
 
 	addAsyncShortcode(name, callback) {
 		this.addShortcode(name, callback);
-	}
-
-	addJavaScriptFunction(name, callback) {
-		register(this.javascriptFunctions, name, callback, "JavaScript Function");
 	}
 
 	addTransform(name, callback) {

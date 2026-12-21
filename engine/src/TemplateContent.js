@@ -63,7 +63,7 @@ class TemplateContent {
 
 	async renderPermalink(permalink, data) {
 		if (typeof permalink === "function") {
-			const result = await permalink.call({ ...this.config.javascriptFunctions }, data);
+			const result = await permalink(data);
 			return Buffer.isBuffer(result) ? result.toString() : result;
 		}
 		if (this.templateRender.compiler || typeof permalink !== "string" || !permalink.includes("{")) {
@@ -78,7 +78,7 @@ class TemplateContent {
 				return str;
 			}
 
-			const fn = await this.compile(str, bypassMarkdown, data[this.config.keys.engineOverride]);
+			const fn = await this.compile(str, bypassMarkdown, data.templateEngineOverride);
 			if (fn === undefined) return;
 			if (typeof fn !== "function") {
 				throw new Error(`The \`compile\` function did not return a function. Received ${fn}`);

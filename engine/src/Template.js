@@ -60,8 +60,7 @@ class Template extends TemplateContent {
 		const localData = await templateData.getTemplateDirectoryData(this.inputPath);
 		const globalData = await templateData.getGlobalData();
 		const { data: frontMatterData, content } = this.read();
-		const key = this.config.keys.layout;
-		const layout = this.templateRender.useLayouts && (frontMatterData[key] || localData[key] || globalData[key]);
+		const layout = this.templateRender.useLayouts && (frontMatterData.layout || localData.layout || globalData.layout);
 		const mergedLayoutData = layout ? this.getLayout(layout).getData() : {};
 
 		try {
@@ -74,7 +73,7 @@ class Template extends TemplateContent {
 				fileSlug: this.file.fileSlug,
 				filePathStem: this.file.filePathStem,
 				outputFileExtension: this.templateRender.outputFileExtension,
-				templateSyntax: this.templateRender.getEnginesList(mergedData[this.config.keys.engineOverride]),
+				templateSyntax: this.templateRender.getEnginesList(mergedData.templateEngineOverride),
 				date: await this.getMappedDate(mergedData.date),
 				rawInput: content,
 			} });
@@ -132,7 +131,7 @@ class Template extends TemplateContent {
 		}
 
 		ReservedData.checkSubset(fields);
-		const computed = new ComputedData(this.config);
+		const computed = new ComputedData();
 		// A function-valued permalink must run only once for both fields.
 		let locations;
 		const resolve = () => (locations ??= this.#outputLocations(data));
@@ -146,7 +145,7 @@ class Template extends TemplateContent {
 
 	async getTemplates(data, deferred) {
 		const rawInput = data.page.rawInput;
-		const variants = "pagination" in data ? paginate(data, this.config, this.inputPath) : [data];
+		const variants = "pagination" in data ? paginate(data, this.inputPath) : [data];
 		const pages = [];
 		for (const variant of variants) {
 			await this.#compute(variant, deferred);
@@ -212,7 +211,7 @@ class Template extends TemplateContent {
 
 	async renderPageEntry(pageEntry) {
 		let content = pageEntry.templateContent;
-		const key = pageEntry.data[this.config.keys.layout];
+		const key = pageEntry.data.layout;
 		if (this.templateRender.useLayouts && key) {
 			content = await this.getLayout(key).renderLayoutPageEntry(pageEntry);
 		}

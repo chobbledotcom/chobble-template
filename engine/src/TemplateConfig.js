@@ -22,7 +22,6 @@ export async function loadConfig(options, logger) {
 			config.directories.apply(site.dir);
 		}
 		if (site?.pathPrefix !== undefined) config.pathPrefix = site.pathPrefix;
-		if (site?.keys) Object.assign(config.keys, site.keys);
 	} catch (error) {
 		throw new ConfigError(`Error in your Eleventy config file '${CONFIG_FILE}'.`, error);
 	}

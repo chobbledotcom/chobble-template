@@ -3,7 +3,7 @@ import { ProxyWrap } from "../Util/Objects/ProxyWrap.js";
 
 // Paginate an array, keeping shared data (especially collections) out of the
 // per-page copies. Each page resolves its own permalink with the alias in scope.
-export function paginate(data, config, inputPath) {
+export function paginate(data, inputPath) {
 	const options = data.pagination;
 	if (!options || typeof options.data !== "string" || !Number.isInteger(options.size) || options.size < 1) {
 		throw new Error(`Expected pagination.data and a positive integer pagination.size in ${inputPath}`);
@@ -19,7 +19,7 @@ export function paginate(data, config, inputPath) {
 	if (!Array.isArray(source)) {
 		throw new Error(`Expected an array at ${key} for pagination in ${inputPath}`);
 	}
-	const items = before ? before.call(config.javascriptFunctions, source.slice(), data) : source;
+	const items = before ? before(source.slice(), data) : source;
 	if (!Array.isArray(items)) {
 		throw new Error(`Expected pagination.before to return an array in ${inputPath}`);
 	}

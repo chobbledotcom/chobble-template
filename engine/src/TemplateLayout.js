@@ -77,7 +77,6 @@ class TemplateLayout extends TemplateContent {
 		const seen = new Set();
 		const layouts = [];
 		const frontMatter = [];
-		const key = this.config.keys.layout;
 		let layout = this;
 		while (layout) {
 			if (seen.has(layout.inputPath)) {
@@ -89,10 +88,10 @@ class TemplateLayout extends TemplateContent {
 			layouts.push(layout);
 			const { data } = layout.#source ??= layout.read();
 			frontMatter.push(data);
-			layout = data[key] ? TemplateLayout.getTemplate(data[key], this.extensionMap) : null;
+			layout = data.layout ? TemplateLayout.getTemplate(data.layout, this.extensionMap) : null;
 		}
 		const data = mergeData({}, ...frontMatter.reverse());
-		delete data[key];
+		delete data.layout;
 		return { layouts, data };
 	}
 

@@ -5,16 +5,9 @@ import { setData } from "./DataPath.js";
 export default class ComputedData {
 	#fields = new Map();
 
-	constructor(config) {
-		this.config = config;
-	}
-
 	// Liquid and permalink fields supply their dependencies directly. Only
 	// authored JS functions need to run against the dependency-tracking proxy.
 	add(key, value, dependencies) {
-		if (typeof value === "function" && dependencies === undefined) {
-			value = value.bind({ ...this.config?.javascriptFunctions });
-		}
 		this.#fields.set(key, { value, dependencies });
 	}
 

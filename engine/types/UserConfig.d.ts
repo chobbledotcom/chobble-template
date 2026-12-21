@@ -27,7 +27,6 @@ export default class UserConfig {
     addAsyncFilter(name: string, callback: Callback): void;
     addShortcode(name: string, callback: Callback): void;
     addAsyncShortcode(name: string, callback: Callback): void;
-    addJavaScriptFunction(name: string, callback: Callback): void;
     addPlugin(plugin: (config: UserConfig) => unknown): void;
     addPassthroughCopy(source: string | Record<string, string>): this;
     amendLibrary(engineName: "liquid" | "md", callback: Callback): void;
