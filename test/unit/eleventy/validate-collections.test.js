@@ -82,6 +82,33 @@ describe("configureCollectionValidation", () => {
     );
   });
 
+  test.each([
+    [{}, "articles", "features"],
+    [
+      { "_data/layout.js": 'export default "feature";' },
+      "features",
+      "articles",
+    ],
+    [
+      { "post.11tydata.js": "export default { layout: false };" },
+      "general",
+      "articles",
+    ],
+  ])("resolves global defaults below module and local overrides: %j", async (files, active, inactive) => {
+    const result = checkFiles({
+      "_data/layout.json": '"article"',
+      "_data/tags.json": '["general"]',
+      "_layouts/article.html": "---\ntags: articles\n---\n{{ content }}",
+      "_layouts/feature.html": "---\ntags: features\n---\n{{ content }}",
+      "post.md": "Post without a header",
+      "_includes/nav.html": `{{ collections.general }} {{ collections.${active} }} {{ collections.${inactive} }}`,
+      ...files,
+    });
+    await expect(result).rejects.toThrow(
+      `found:\n  - _includes/nav.html:1 → collections.${inactive}\n\nRegister`,
+    );
+  });
+
   test("invalid metadata cannot suppress an independent collection error", async () => {
     const result = checkFiles({
       "invalid.md": "---\ntags: [broken\n---",
