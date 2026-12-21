@@ -2,6 +2,7 @@ import { isMap, isNode, isPair, isScalar, Scalar, visit } from "yaml";
 import { isPlainObject } from "#engine/Data/Merge.js";
 import { member } from "#scripts/lib/liquid-expressions.js";
 import { isPipeItem } from "#utils/block-schema/shared.js";
+import { normaliseSlug } from "#utils/slug-utils.js";
 
 /**
  * @typedef {import("yaml").Node} Node
@@ -84,7 +85,7 @@ const blockTarget = (slug, field) => {
   }
 };
 
-/** @param {unknown} value */
+/** @param {unknown} value @returns {value is Scalar<string>} */
 const staticText = (value) =>
   isScalar(value) &&
   typeof value.value === "string" &&
@@ -180,8 +181,9 @@ export const checkBlocks = (blocks, locations, schemas, authored) => {
 const pageReference = (node, target) => {
   if (Array.isArray(node))
     return node.map((child) => pageReference(child, target));
-  if (!isScalar(node) || !staticText(node)) return "";
-  return [atNode(JSON.stringify(node), node, target), ";\n"];
+  if (!staticText(node)) return "";
+  const value = target === "Category" ? normaliseSlug(node.value) : node.value;
+  return [atNode(JSON.stringify(value), node, target), ";\n"];
 };
 
 /** @param {Record<string, unknown>} data @param {string} file @param {Locations} locations */

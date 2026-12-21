@@ -9,7 +9,13 @@ const checkReferences = (pages) =>
       ".eleventy.js": `export default function (config) {
         config.addCollection("featured", api => api.getFilteredByTag("news"));
       }`,
-      "src/_layouts/article.html": "{{ content }}",
+      "src/_layouts/article.html":
+        "---\nlayout: base\ntags: article\n---\n{{ content }}",
+      "src/_layouts/base.liquid":
+        "---\ntags: [inherited, private]\n---\n{{ content }}",
+      "src/_layouts/unused.html": "---\ntags: unused\n---\n{{ content }}",
+      "src/news/latest.md":
+        "---\nlayout: article\ntags: latest\neleventyExcludeFromCollections: private\n---\nNews",
       "src/_includes/aside.html": "<aside>Info</aside>",
       "src/_includes/form/field.html": "<label>{{ label }}</label>",
       "src/_includes/design-system/blocks/card.html": "Card",
@@ -20,6 +26,8 @@ const checkReferences = (pages) =>
       "src/files/spec.txt": "Product specification",
       "src/images/card.svg": "<svg/>\n",
       "src/guide-categories/help.md": "# Help",
+      "src/guide-categories/2026-01-01-support.md": "# Support",
+      "src/guide-categories/events/index.md": "# Events",
       "src/news/news.11tydata.js": `export default { tags: ["news", 'notices'] };`,
       "src/_includes/legal.txt": "Hello {{ name }}",
       "src/landing/card.html": "Card",
@@ -51,6 +59,8 @@ eleventyComputed:
   thumbnail: /images/card.svg
   gallery[0]: card.svg
 ---`,
+    "src/guide-pages/support.md": "---\nguide-category: support\n---",
+    "src/guide-pages/events.md": "---\nguide-category: events\n---",
     "src/guide-pages/intro.md": `---
 layout: article
 thumbnail: /images/card.svg
@@ -64,6 +74,9 @@ blocks:
   - { type: include, file: ./aside.html }
   - { type: items, collection: news }
   - { type: items, collection: special }
+  - { type: items, collection: article }
+  - { type: items, collection: inherited }
+  - { type: items, collection: latest }
   - { type: items, collection: featured }
   - { type: items, collection: notices }
   - type: video-cards
@@ -120,7 +133,11 @@ eleventyComputed:
   gallery: [bad-gallery.jpg]
 ---`,
     "src/pages/bad-tags.md": "---\ntags: 1\n---\n{{ site.badTagField }}",
-    "src/excluded.yml": "blocks: [{ type: items, collection: hidden }]",
+    "src/excluded.yml": `blocks:
+  - { type: items, collection: hidden }
+  - { type: items, collection: unused }
+  - { type: items, collection: private }`,
+    "src/guide-pages/wrong.md": "---\nguide-category: index\n---",
     "src/relative.yml": "blocks: [{ type: include, file: ./unknown.html }]",
     "src/pages/includes.md": `---
 blocks:
@@ -170,7 +187,10 @@ test.each([
   ["computed-missing.md", 4, "bad-gallery.jpg"],
   ["bad-tags.md", 2, "not assignable"],
   ["bad-tags.md", 4, "badTagField"],
-  ["excluded.yml", 1, "hidden"],
+  ["excluded.yml", 2, "hidden"],
+  ["excluded.yml", 3, "unused"],
+  ["excluded.yml", 4, "private"],
+  ["wrong.md", 2, "index"],
   ["relative.yml", 1, "./unknown.html"],
   ["includes.md", 5, "utils/fragment.html"],
   ["includes.md", 6, "shared"],
