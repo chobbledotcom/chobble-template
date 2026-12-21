@@ -1,23 +1,11 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { posix } from "node:path";
-import { parseFrontMatter } from "@chobble/engine/front-matter";
-import { globSync } from "tinyglobby";
 import {
   buildRegisteredNames,
   collectionConfigPath,
+  collectionSources,
 } from "#eleventy/validate-collections.js";
-import {
-  getIncludedCollectionNames,
-  normalizePageTags,
-  validPageTags,
-} from "#engine/Data/CollectionNames.js";
-import { mergeData } from "#engine/Data/Merge.js";
-import {
-  findLayout,
-  isTemplate,
-  templateFileInfo,
-} from "#engine/TemplateFileSlug.js";
+import { templateFileInfo } from "#engine/TemplateFileSlug.js";
 import { join } from "#lib/paths.js";
 
 /** @typedef {import("#scripts/lib/liquid-parts.js").Targets} Targets */
@@ -141,79 +129,16 @@ const pathTargets = (files, sources, templates) => {
   };
 };
 
-/** @param {string} file */
-const collectionHeader = async (file) => {
-  const source = await readFile(file, "utf8");
-  if (!/tags|layout|eleventyExcludeFromCollections/.test(source)) return;
-  // The file transform diagnoses malformed headers and invalid tag values.
-  // Neither should prevent unrelated files from opening, even if this page
-  // is outside the tsconfig. Read errors still propagate.
-  const parseHeader = async () => parseFrontMatter(source);
-  const page = await parseHeader().catch(() => undefined);
-  if (!page || !validPageTags(page.data.tags)) return;
-  const { data } = page;
-  if ("tags" in data) data.tags = normalizePageTags(data.tags, file);
-  return data;
-};
-
-/** @typedef {(key: unknown) => Record<string, unknown> | undefined} LayoutLookup */
-
-/** @param {string} src @param {string[]} templates @returns {Promise<LayoutLookup>} */
-const layoutHeaders = async (src, templates) => {
-  const names = beneath(templates, "_layouts/");
-  const headers = await Promise.all(
-    names.map((name) => collectionHeader(join(src, "_layouts", name))),
-  );
-  const layouts = new Map(names.map((name, i) => [name, headers[i]]));
-  return (key) => {
-    if (typeof key !== "string" || !key) return;
-    const name = findLayout(posix.normalize(key), (path) => layouts.has(path));
-    if (name) return layouts.get(name);
-  };
-};
-
-/** Only used layouts publish tags. Follow parent layouts before applying
- * the page's own overrides and exclusions, as in Template.getData.
- * @param {Record<string, unknown> | undefined} page
- * @param {LayoutLookup} lookup */
-const pageCollections = (page, lookup) => {
-  if (!page) return [];
-  const key = Object.hasOwn(page, "override:layout")
-    ? page["override:layout"]
-    : page.layout;
-  const parents = new Set();
-  let layout = lookup(key);
-  while (layout && !parents.has(layout)) {
-    parents.add(layout);
-    layout = lookup(layout.layout);
-  }
-  const data = parents.size
-    ? mergeData({}, ...Array.from(parents).reverse(), page)
-    : mergeData({}, page);
-  if (!validPageTags(data.tags)) return [];
-  return Array.from(getIncludedCollectionNames(data));
-};
-
 /** Keep site files out of the module cache: a new project after a rename
  * must have a different config identity, even for unchanged referring pages.
  * @param {string} src */
 export const siteTargets = async (src) => {
-  const files = globSync("**/*", { cwd: src, onlyFiles: true }).sort();
-  const templates = files.filter(isTemplate);
-  const sources = templates.filter(
-    (name) => !/^(?:_|assets\/|files\/|images\/)/.test(name),
-  );
-  const [layouts, pages] = await Promise.all([
-    layoutHeaders(src, templates),
-    Promise.all(sources.map((name) => collectionHeader(join(src, name)))),
-  ]);
-  const collections = existsSync(src) ? buildRegisteredNames(src) : [];
+  const index = await collectionSources(src);
+  const { files, sources, templates } = index;
+  const collections = existsSync(src) ? buildRegisteredNames(src, index) : [];
   const targets = {
     ...pathTargets(files, sources, templates),
-    Collection: alternatives([
-      ...collections,
-      ...pages.flatMap((page) => pageCollections(page, layouts)),
-    ]),
+    Collection: alternatives(collections),
   };
   return {
     targets,

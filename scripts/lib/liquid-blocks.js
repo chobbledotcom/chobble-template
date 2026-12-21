@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { isMap, isNode, isPair, isScalar, Scalar, visit } from "yaml";
 import { isPlainObject } from "#engine/Data/Merge.js";
 import { member } from "#scripts/lib/liquid-expressions.js";
@@ -182,8 +183,9 @@ const pageReference = (node, target) => {
   if (Array.isArray(node))
     return node.map((child) => pageReference(child, target));
   if (!staticText(node)) return "";
-  const value = target === "Category" ? normaliseSlug(node.value) : node.value;
-  return [atNode(JSON.stringify(value), node, target), ";\n"];
+  const value = target === "Layout" ? posix.normalize(node.value) : node.value;
+  const name = target === "Category" ? normaliseSlug(value) : value;
+  return [atNode(JSON.stringify(name), node, target), ";\n"];
 };
 
 /** @param {Record<string, unknown>} data @param {string} file @param {Locations} locations */
