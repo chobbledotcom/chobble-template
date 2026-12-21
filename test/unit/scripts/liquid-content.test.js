@@ -3,7 +3,15 @@ import { checkMappedFiles } from "#test/test-utils/check-mapped-files.js";
 
 // Group files by compiler phase. Each project starts the real compiler and
 // mapper processes, which can exceed the normal 1.5s test timeout.
-const checkContent = (files) => checkMappedFiles(files, { checkJs: false });
+const checkContent = (files) =>
+  checkMappedFiles(
+    files,
+    { checkJs: false },
+    {
+      "src/_includes/form/field.html": "<label>{{ label }}</label>",
+      "src/_includes/hashtag-text.html": "<span>{{ text }}</span>",
+    },
+  );
 
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({

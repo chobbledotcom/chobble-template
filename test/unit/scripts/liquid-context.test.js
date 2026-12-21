@@ -3,7 +3,18 @@ import { checkMappedFiles } from "#test/test-utils/check-mapped-files.js";
 
 // Compile fixtures together to exercise the actual project mapper without
 // starting a TypeScript process per assertion.
-const checkContext = (files) => checkMappedFiles(files, { checkJs: false });
+const checkContext = (files) =>
+  checkMappedFiles(
+    files,
+    { checkJs: false },
+    {
+      "src/_includes/hashtag-text.html": "<span>{{ text }}</span>",
+      "src/_includes/form/scoped-field.html": "<label>{{ label }}</label>",
+      "src/_includes/list-item-link.html": "<a href='{{ item.url }}'>Link</a>",
+      "src/_includes/redirect-page.html":
+        "<a href='{{ redirect_url }}'>Next</a>",
+    },
+  );
 
 test("passes assigned and loop variables into includes, allowing explicit overrides", () => {
   const result = checkContext({

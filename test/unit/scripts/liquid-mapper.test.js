@@ -12,6 +12,11 @@ const checkBlocks = (templates) =>
       ]),
     ),
     { checkJs: false },
+    {
+      "src/_includes/design-system/hero-content.html": "{{ block.content }}",
+      "src/_includes/design-system/button.html":
+        "<a href='{{ href }}'>{{ text }}</a>",
+    },
   );
 
 test("checks the narrowed split variant through a filter and nested loop", () => {

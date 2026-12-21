@@ -12,14 +12,22 @@ connection.onRequest("initialize", () => ({
   positionEncoding: "utf-16",
   diagnosticSource: "chobble",
 }));
-connection.onRequest("openProject", (/** @type {Project} */ request) => {
-  const { snapshot, watchedFiles } = liquidProject();
-  scopes.set(request.projectHandle, JSON.parse(snapshot));
-  return {
-    configIdentity: createHash("sha256").update(snapshot).digest("hex"),
-    watchedFiles,
-  };
-});
+connection.onRequest(
+  "openProject",
+  (/** @type {Project & { configFileName: string }} */ request) => {
+    const { snapshot, watchedFiles, targets } = liquidProject(
+      request.configFileName,
+    );
+    scopes.set(request.projectHandle, { ...JSON.parse(snapshot), targets });
+    return {
+      configIdentity: createHash("sha256")
+        .update(snapshot)
+        .update(JSON.stringify(targets))
+        .digest("hex"),
+      watchedFiles,
+    };
+  },
+);
 connection.onRequest(
   "transform",
   (/** @type {Project & { fileName: string, content: string }} */ request) => {

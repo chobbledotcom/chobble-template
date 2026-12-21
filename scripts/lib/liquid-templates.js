@@ -68,8 +68,11 @@ const shortcode = (token, { locals }) => {
     length: name.length,
   };
   const args = [];
+  let first = true;
   while (!tokenizer.end()) {
-    args.push(operand(tokenizer.readValueOrThrow(), locals), ",");
+    const target = first && name === "image" ? "Image" : undefined;
+    args.push(operand(tokenizer.readValueOrThrow(), locals, target), ",");
+    first = false;
     tokenizer.skipBlank();
     if (tokenizer.peek() === ",") tokenizer.advance();
   }

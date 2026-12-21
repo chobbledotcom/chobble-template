@@ -5,6 +5,7 @@ import { member } from "#scripts/lib/liquid-expressions.js";
 /**
  * @typedef {import("yaml").Node} Node
  * @typedef {import("#scripts/lib/liquid-parts.js").Part} Part
+ * @typedef {import("#scripts/lib/liquid-parts.js").Target} Target
  * @typedef {Map<unknown, { node: Node, key?: Node }>} Locations
  */
 
@@ -40,11 +41,11 @@ export const locateValues = (doc, locations) => {
   });
 };
 
-/** @param {string} text @param {Node | undefined} node @returns {Part} */
-const atNode = (text, node) => {
+/** @param {string} text @param {Node | undefined} node @param {Target} [target] @returns {Part} */
+const atNode = (text, node, target) => {
   if (!node?.range) return text;
   const [start, end] = node.range;
-  return { text, start, length: end - start, kind: 1 };
+  return { text, start, length: end - start, kind: 1, target };
 };
 
 /** @param {Locations} locations @param {object} owner @param {string} name @param {unknown} value */
@@ -59,21 +60,56 @@ const fieldNode = (locations, owner, name, value) => {
   return locations.get(value)?.key;
 };
 
-/** @param {Locations} locations @param {unknown} value @returns {Part} */
-const blockLiteral = (locations, value) => {
+const imageFields = new Set([
+  "image",
+  "figure_src",
+  "thumbnail_url",
+  "figure_thumbnail_url",
+]);
+
+/** @param {string} slug @param {string} field @returns {Target | undefined} */
+const blockTarget = (slug, field) => {
+  if (imageFields.has(field)) return "Image";
+  if (field === "collection") return "Collection";
+  switch (`${slug}.${field}`) {
+    case "snippet.reference":
+      return "Snippet";
+    case "include.file":
+      return "Include";
+    case "downloads.file":
+      return "Download";
+    case "items-array.items":
+      return "Item";
+  }
+};
+
+/** @param {unknown} value */
+const staticText = (value) =>
+  isScalar(value) &&
+  typeof value.value === "string" &&
+  !value.value.includes("{{") &&
+  !value.value.includes("{%");
+
+/** @param {Locations} locations @param {unknown} value @param {string} slug @param {Target} [target] @returns {Part} */
+const blockLiteral = (locations, value, slug, target) => {
   const node = locations.get(value)?.node;
   if (Array.isArray(value)) {
     return [
       atNode("[", node),
-      value.map((item) => [blockLiteral(locations, item), ","]),
+      value.map((item) => [blockLiteral(locations, item, slug, target), ","]),
       "]",
     ];
   }
-  if (!isPlainObject(value)) return atNode(JSON.stringify(value), node);
+  if (!isPlainObject(value))
+    return atNode(
+      JSON.stringify(value),
+      node,
+      staticText(value) ? target : undefined,
+    );
   const fields = Object.entries(value).map(([name, child]) => [
     atNode(member(name), fieldNode(locations, value, name, child)),
     ":",
-    blockLiteral(locations, child),
+    blockLiteral(locations, child, slug, blockTarget(slug, name)),
     ",",
   ]);
   return [atNode("{", node), fields, "}"];
@@ -81,11 +117,9 @@ const blockLiteral = (locations, value) => {
 
 /** A known discriminator needs only its own schema. Keep unknown block names
  * checked against the registry without copying the entire union per page.
- * @param {unknown} block @param {Record<string, string>} schemas */
-const expectedBlock = (block, schemas) => {
-  const type = isPlainObject(block) && isScalar(block.type) && block.type.value;
-  if (typeof type === "string" && Object.hasOwn(schemas, type))
-    return schemas[type];
+ * @param {string} type @param {Record<string, string>} schemas */
+const expectedBlock = (type, schemas) => {
+  if (Object.hasOwn(schemas, type)) return schemas[type];
   return `{ type: ${Object.keys(schemas)
     .map((name) => JSON.stringify(name))
     .join(" | ")}; [field: string]: unknown }`;
@@ -109,19 +143,39 @@ export const checkBlocks = (blocks, locations, schemas, authored) => {
       "const ",
       atNode("$blocks", locations.get(blocks)?.node),
       ": unknown[] = ",
-      blockLiteral(locations, blocks),
+      blockLiteral(locations, blocks, ""),
       ";\n",
     ];
   }
   return blocks.map((block, i) => {
     const original = Array.isArray(authored) ? authored[i]?.type : undefined;
     if (renderedType(block?.type, original)) return "";
+    const type = isScalar(block?.type) ? String(block.type.value) : "";
     return [
       "const ",
       atNode(`$block${i}`, locations.get(block)?.node),
-      `: ${expectedBlock(block, schemas)} = `,
-      blockLiteral(locations, block),
+      `: ${expectedBlock(type, schemas)} = `,
+      blockLiteral(locations, block, type),
       ";\n",
     ];
   });
 };
+
+/** @param {unknown} node @param {Target} target @returns {Part} */
+const pageReference = (node, target) => {
+  if (Array.isArray(node))
+    return node.map((child) => pageReference(child, target));
+  if (!isScalar(node) || !staticText(node) || !node.value) return "";
+  return [atNode(JSON.stringify(node), node, target), ";\n"];
+};
+
+/** @param {Record<string, unknown>} data @param {string} file */
+export const checkPageReferences = (data, file) => [
+  pageReference(data.layout, "Layout"),
+  pageReference(data.thumbnail, "Thumbnail"),
+  pageReference(data.gallery, "Thumbnail"),
+  file.startsWith("reviews/") ? pageReference(data.avatar, "Image") : "",
+  file.startsWith("guide-pages/")
+    ? pageReference(data["guide-category"], "Category")
+    : "",
+];

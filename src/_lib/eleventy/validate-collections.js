@@ -66,7 +66,7 @@ const extractNamesFromFiles = (srcDir, filePredicate, pattern) =>
  * Build the set of all registered collection names from source files.
  * @param {string} srcDir
  */
-const buildRegisteredNames = (srcDir) =>
+export const buildRegisteredNames = (srcDir) =>
   frozenSet([
     "all",
     ...extractNamesFromFiles(

@@ -1,0 +1,101 @@
+import { beforeAll, expect, test } from "vitest";
+import { checkMappedFiles } from "#test/test-utils/check-mapped-files.js";
+
+const checkReferences = (pages) =>
+  checkMappedFiles(
+    pages,
+    { checkJs: false },
+    {
+      "src/_layouts/article.html": "{{ content }}",
+      "src/_includes/aside.html": "<aside>Info</aside>",
+      "src/snippets/promo.md":
+        "---\nblocks: [{ type: markdown, content: Offer }]\n---",
+      "src/files/spec.txt": "Product specification",
+      "src/images/card.svg": "<svg/>\n",
+      "src/guide-categories/help.md": "# Help",
+      "src/news/news.json": '{"tags":["news"]}',
+      "src/news/spring.md": "# Spring",
+    },
+  );
+
+test("resolves local files, CMS paths and collection tags without treating generated values as filenames", () => {
+  const result = checkReferences({
+    "src/guide-pages/intro.md": `---
+layout: article
+thumbnail: /images/card.svg
+gallery: [images/card.svg, https://example.org/photo.jpg]
+guide-category: src/guide-categories/help.md
+blocks:
+  - { type: snippet, reference: promo }
+  - { type: snippet, reference: src/snippets/promo.md }
+  - { type: include, file: aside.html }
+  - { type: items, collection: news }
+  - { type: items-array, items: [news/, src/news/spring.md] }
+  - type: downloads
+    items: [{ file: /files/spec.txt, label: Specification }]
+  - { type: hero, content: News, image: card.svg }
+  - { type: hero, content: Welcome, image: 'https://cdn.example.org/logo.png' }
+  - { type: hero, content: Heading, image: '{{ page.url }}' }
+---
+{% image 'card.svg', 'Card' %}
+{% include 'aside.html' %}
+{{ 'promo' | snippet_blocks | size }}
+{{ '/files/spec.txt' | fileInfo | json }}`,
+  });
+  expect(result.output).toBe("");
+  expect(result.status).toBe(0);
+}, 15000);
+
+let errors = null;
+beforeAll(() => {
+  const result = checkReferences({
+    "src/list.yml": `blocks:
+  - { type: snippet, reference: spring }
+  - { type: include, file: article.html }
+  - { type: items, collection: newz }
+  - { type: items-array, items: [news, news/winter.md, old/] }
+  - type: downloads
+    items: [{ file: /files/card.svg, label: Missing }]
+  - type: hero
+    image: spec.txt
+    content: '{{ site.badfield }}'`,
+    "src/guide-pages/start.md": `---
+layout: aside
+thumbnail: /images/missing.svg
+gallery: [images/card.svg, images/other.jpg]
+guide-category: promo
+---
+{% image 'missing.png', 'Photo' %}
+{{ 'no-snippet' | snippet_blocks | size }}
+{{ '/files/lost.txt' | fileInfo }}`,
+    "src/reviews/new.md": "---\navatar: portrait.png\n---",
+    "src/_includes/post.html": "{% image 'post.png', 'Cover' %}",
+  });
+  expect(result.status).not.toBe(0);
+  errors = result.output;
+}, 15000);
+
+test.each([
+  ["list.yml", 2, "spring"],
+  ["list.yml", 3, "article.html"],
+  ["list.yml", 4, "newz"],
+  ["list.yml", 5, "news/winter.md"],
+  ["list.yml", 5, "old/"],
+  ["list.yml", 7, "/files/card.svg"],
+  ["list.yml", 9, "spec.txt"],
+  ["list.yml", 10, "badfield"],
+  ["start.md", 2, "aside"],
+  ["start.md", 3, "/images/missing.svg"],
+  ["start.md", 4, "images/other.jpg"],
+  ["start.md", 5, "promo"],
+  ["start.md", 7, "missing.png"],
+  ["start.md", 8, "no-snippet"],
+  ["start.md", 9, "/files/lost.txt"],
+  ["new.md", 2, "portrait.png"],
+  ["post.html", 1, "post.png"],
+])("reports %s line %i at the broken reference %s", (file, line, value) => {
+  const messages = errors
+    .split("\n")
+    .filter((message) => message.includes(`${file}(${line},`));
+  expect(messages.some((message) => message.includes(value))).toBe(true);
+});

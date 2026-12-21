@@ -12,7 +12,7 @@ export const runTypeScript = (...args) =>
     ...args,
   ]);
 
-export const checkMappedFiles = (files, compilerOptions) =>
+export const checkMappedFiles = (files, compilerOptions, assets = {}) =>
   withTempDir("content-mapper", (dir) => {
     const project = createTempFile(
       dir,
@@ -23,7 +23,7 @@ export const checkMappedFiles = (files, compilerOptions) =>
         include: Object.keys(files),
       }),
     );
-    for (const [file, content] of Object.entries(files)) {
+    for (const [file, content] of Object.entries({ ...assets, ...files })) {
       mkdirSync(join(dir, dirname(file)), { recursive: true });
       createTempFile(dir, file, content);
     }

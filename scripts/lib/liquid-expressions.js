@@ -11,6 +11,8 @@ import {
  * @typedef {import("liquidjs").Token} Token
  * @typedef {import("liquidjs").Value | import("liquidjs").FilteredValueToken} Value
  * @typedef {import("#scripts/lib/liquid-parts.js").Span} Span
+ * @typedef {import("#scripts/lib/liquid-parts.js").Target} Target
+ * @typedef {import("#scripts/lib/liquid-parts.js").Targets} Targets
  * @typedef {import("#scripts/lib/liquid-parts.js").Part} Part
  * @typedef {(name: string) => string | undefined} Locals
  */
@@ -33,7 +35,20 @@ const sourceMapping = (part, offset, position) => {
   return [position, part.text.length, start, length, kind];
 };
 
-/** @param {{ text: string, mappings: number[][] }} output
+/** @typedef {{ text: string, mappings: number[][], used: Set<Target> }} Projection */
+
+/** @param {Projection} output @param {Span} part @param {import("#scripts/lib/liquid-parts.js").Offset} offset */
+const appendSpan = (output, part, offset) => {
+  if (part.target) {
+    output.used.add(part.target);
+    output.text += `$check${part.target}(`;
+  }
+  output.mappings.push(sourceMapping(part, offset, output.text.length));
+  output.text += part.text;
+  if (part.target) output.text += ")";
+};
+
+/** @param {Projection} output
  * @param {Part} part @param {import("#scripts/lib/liquid-parts.js").Offset} offset @returns {void} */
 const appendPart = (output, part, offset) => {
   if (Array.isArray(part)) {
@@ -45,15 +60,21 @@ const appendPart = (output, part, offset) => {
     return;
   }
   if ("parts" in part) return appendPart(output, part.parts, part.offset);
-  output.mappings.push(sourceMapping(part, offset, output.text.length));
-  output.text += part.text;
+  appendSpan(output, part, offset);
 };
 
-/** @param {Part} parts */
-export const flatten = (parts) => {
-  const output = { text: "", mappings: [], extension: ".ts" };
+/** @returns {Projection} */
+const startProjection = () => ({ text: "", mappings: [], used: new Set() });
+
+// Declare a union just once, and only in files using this kind of reference.
+/** @param {Part} parts @param {Targets} targets */
+export const flatten = (parts, targets) => {
+  const output = startProjection();
   appendPart(output, parts, (index) => index);
-  return output;
+  for (const kind of output.used) {
+    output.text += `\ntype $${kind} = ${targets[kind]};\ndeclare function $check${kind}<T extends $${kind}>(value: T): T;\n`;
+  }
+  return { text: output.text, mappings: output.mappings, extension: ".ts" };
 };
 
 /** @param {Token} prop */
@@ -98,11 +119,11 @@ const reference = (token, locals) => {
     : span(token, `$scope?.${member(token.content)}`);
 };
 
-/** @param {Token} token @param {Locals} locals @returns {Part} */
-export const operand = (token, locals) => {
+/** @param {Token} token @param {Locals} locals @param {Target} [target] @returns {Part} */
+export const operand = (token, locals, target) => {
   if (is.isPropertyAccessToken(token)) return property(token, locals);
   if (is.isQuotedToken(token))
-    return span(token, JSON.stringify(evalQuotedToken(token)));
+    return { ...span(token, JSON.stringify(evalQuotedToken(token))), target };
   if (is.isNumberToken(token))
     return span(token, String(Number(token.getText())));
   if (is.isLiteralToken(token)) return span(token, literal(token.literal));
@@ -169,9 +190,23 @@ const initial = (tokens, locals) => {
   return read();
 };
 
+/** @type {Map<string, Target>} */
+const filterTargets = new Map([
+  ["fileInfo", "Download"],
+  ["normalizeImageUrl", "Image"],
+  ["snippet_blocks", "Snippet"],
+  ["renderFile", "Include"],
+]);
+
 /** @param {Value} value @param {Locals} locals @returns {Part} */
 export const expression = (value, locals) => {
-  let result = initial(value.initial.postfix, locals);
+  const tokens = value.initial.postfix;
+  const target =
+    value.filters.length && filterTargets.get(value.filters[0].name);
+  let result =
+    target && tokens.length === 1 && is.isQuotedToken(tokens[0])
+      ? operand(tokens[0], locals, target)
+      : initial(tokens, locals);
   for (const filter of value.filters) {
     // LiquidJS keeps the source token private on compiled Filter instances.
     const token =

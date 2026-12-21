@@ -1,21 +1,27 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { LiquidError } from "liquidjs";
 import { YAMLError } from "yaml";
 import { ROOT_DIR } from "#lib/paths.js";
 import { liquidContent } from "#scripts/lib/liquid-content.js";
 import { flatten } from "#scripts/lib/liquid-expressions.js";
+import { siteTargets } from "#scripts/lib/liquid-targets.js";
 import { prelude, projectTemplate } from "#scripts/lib/liquid-templates.js";
 
 // openProject can run repeatedly in one editor session. Read the schema graph
 // in a fresh module cache so edits to imported field factories take effect.
-export const liquidProject = () => {
+/** @param {string} configFileName */
+export const liquidProject = (configFileName) => {
+  const src = join(configFileName ? dirname(configFileName) : ROOT_DIR, "src");
+  const { targets, watchedFiles } = siteTargets(src);
   const script = join(ROOT_DIR, "scripts/lib/liquid-scope.js");
   const schemas = join(ROOT_DIR, "src/_lib/utils/block-schema");
   return {
     snapshot: execFileSync(process.execPath, [script], { encoding: "utf8" }),
+    targets,
     watchedFiles: [
+      ...watchedFiles,
       script,
       `${schemas}.js`,
       ...readdirSync(schemas).map((file) => join(schemas, file)),
@@ -23,7 +29,7 @@ export const liquidProject = () => {
   };
 };
 
-/** @typedef {{ inputs: string, blocks: Record<string, string>, authored: Record<string, string> }} Scopes */
+/** @typedef {{ shared: string, targets: import("#scripts/lib/liquid-parts.js").Targets, blocks: Record<string, string>, authored: Record<string, string> }} Scopes */
 
 /**
  * @typedef {Awaited<ReturnType<typeof liquidContent>>} Page
@@ -47,7 +53,7 @@ const checkPagination = (pagination) => {
 const pageScope = (file, scopes, { data, pagination, computed }, block) => {
   return `
     import type { Scope, Includes, PaginationSource, PipeDelimited } from "#lib/types/liquid-scope.js";
-    type Inputs = ${scopes.inputs};
+    type Inputs = Includes<${scopes.shared}, ${scopes.targets.Include}>;
     const $front = ${JSON.stringify(data)} as const;
     type SourcePath = ${JSON.stringify(pagination ? pagination.source : [])};
     type AliasPath = ${JSON.stringify(pagination ? pagination.alias : [])};
@@ -62,7 +68,7 @@ const pageScope = (file, scopes, { data, pagination, computed }, block) => {
 const projectFile = async (file, scopes, page, block) => {
   const { fragments, pagination, checks } = page;
   if (!fragments.length && !pagination)
-    return flatten(["export {};\n", checks]);
+    return flatten(["export {};\n", checks], scopes.targets);
   const scope = pageScope(file, scopes, page, block);
   const parts = [];
   for (const fragment of fragments) {
@@ -78,14 +84,18 @@ const projectFile = async (file, scopes, page, block) => {
     if (typeof body === "object" && "diagnostics" in body) return body;
     parts.push(body);
   }
-  return flatten([checks, scope, prelude, checkPagination(pagination), parts]);
+  return flatten(
+    [checks, scope, prelude, checkPagination(pagination), parts],
+    scopes.targets,
+  );
 };
 
 /** @param {string} fileName @param {string} content @param {Scopes} scopes */
 export const transformLiquid = async (fileName, content, scopes) => {
   const path = relative(ROOT_DIR, fileName).replaceAll("\\", "/");
   const file = path.slice(path.indexOf("src/") + "src/".length);
-  if (/^(assets|files|images)\//.test(file)) return flatten("export {};");
+  if (/^(assets|files|images)\//.test(file))
+    return flatten("export {};", scopes.targets);
   if (file.startsWith("_includes/")) {
     const name = file.slice("_includes/".length);
     const block = scopes.blocks[name];
@@ -96,7 +106,7 @@ export const transformLiquid = async (fileName, content, scopes) => {
     return projectFile(
       file,
       scopes,
-      { data: {}, computed: [], fragments, pagination: undefined, checks: "" },
+      { data: {}, computed: [], fragments, pagination: undefined, checks: [] },
       block,
     );
   }

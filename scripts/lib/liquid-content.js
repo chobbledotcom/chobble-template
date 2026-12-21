@@ -2,7 +2,11 @@ import { splitFrontMatter } from "@chobble/engine/front-matter";
 import { isScalar, parseDocument } from "yaml";
 import { getData, pathParts, setPageData } from "#engine/Data/DataPath.js";
 import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
-import { checkBlocks, locateValues } from "#scripts/lib/liquid-blocks.js";
+import {
+  checkBlocks,
+  checkPageReferences,
+  locateValues,
+} from "#scripts/lib/liquid-blocks.js";
 import { scalarOffset } from "#scripts/lib/liquid-scalar.js";
 
 /**
@@ -138,7 +142,10 @@ export const liquidContent = async (file, source, schemas) => {
     data,
     renderPage,
   );
-  const checks = checkBlocks(blocks, locations, schemas, data.blocks);
+  const checks = [
+    checkPageReferences(data, file),
+    checkBlocks(blocks, locations, schemas, data.blocks),
+  ];
   // Only the blocks reach the caller. Snippet metadata is not in its scope.
   if (renderPage && hasLiquid(content)) {
     const start = source.length - content.length;

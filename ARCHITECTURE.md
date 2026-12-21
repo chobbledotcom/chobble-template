@@ -263,6 +263,13 @@ fields, field types and nested keys. You can omit fields with defaults.
 The build still validates rendered content and constraints such as nonblank
 text that TypeScript's string type does not express.
 
+The mapper checks literal snippet, include, image, download, collection and
+`items-array` references against the project's `src/` tree. It also checks
+layouts, thumbnails, galleries, review avatars and guide category references.
+Use a bare snippet name or the path saved by PagesCMS. Liquid-generated
+paths still need a build, as do translated snippet selection and remote
+image availability.
+
 The checker reads Liquid in page bodies, permalinks, `eleventyComputed`
 values and strings nested in `blocks`. Standalone YAML content uses the
 same field names. Other metadata stays literal. Each block string gets
