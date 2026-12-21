@@ -1,5 +1,6 @@
 import { DepGraph } from "dependency-graph";
 import TemplateData from "../Data/TemplateData.js";
+import { pathParts } from "../Data/DataPath.js";
 
 // Template keys are the same ./paths used by discovery and watch events.
 const PREFIX = "collection:";
@@ -9,8 +10,8 @@ const CONFIGURED = "configured";
 
 function paginationSource(key) {
 	if (typeof key !== "string") return;
-	if (key.startsWith("collections.")) return key.slice("collections.".length);
-	return /^collections\[(['"])(.+)\1\]$/.exec(key)?.[2];
+	const [root, name] = pathParts(key);
+	if (root === "collections") return name;
 }
 
 // Rebuild from the current data cascade. Keeping old publication edges would

@@ -31,7 +31,7 @@ export default class UserConfig {
 	javascriptFunctions = {};
 	libraryAmendments = { liquid: [], md: [] };
 	transforms = {};
-	globalData = {};
+	globalData = Object.create(null);
 	layoutAliases = {};
 	layoutResolution = true;
 	passthroughCopies = {};

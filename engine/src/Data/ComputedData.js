@@ -1,6 +1,6 @@
-import lodash from "@11ty/lodash-custom";
 import { DepGraph } from "dependency-graph";
-import ComputedDataProxy from "./ComputedDataProxy.js";
+import { dependencyProbe } from "./ComputedDataProxy.js";
+import { setData } from "./DataPath.js";
 
 export default class ComputedData {
 	#fields = new Map();
@@ -21,18 +21,19 @@ export default class ComputedData {
 	async #apply(data, key) {
 		const { value } = this.#fields.get(key);
 		if (value !== undefined) {
-			lodash.set(data, key, typeof value === "function" ? await value(data) : value);
+			setData(data, key, typeof value === "function" ? await value(data) : value);
 		}
 	}
 
 	async setupData(data) {
 		const graph = new DepGraph();
 		const deferred = new Set();
-		let proxy;
+		let probe;
 		for (const [key, { value, dependencies }] of this.#fields) {
 			graph.addNode(key);
 			if (typeof value !== "function") continue;
-			const refs = dependencies ?? await (proxy ??= new ComputedDataProxy(this.#fields)).findVarsUsed(value, data);
+			if (dependencies === undefined) probe ??= dependencyProbe(data, this.#fields);
+			const refs = dependencies ?? await probe(value);
 			for (const ref of refs) {
 				if (ref.startsWith("collections.")) {
 					deferred.add(key);

@@ -1,21 +1,23 @@
-import { IsoDate } from "@11ty/parse-date-strings";
+// Adapted from @11ty/parse-date-strings 2.0.6, Zach Leatherman (MIT, engine/LICENSE).
+// Separators are optional within dates, times and offsets. An omitted zone is UTC.
+const iso = /^([+-]\d{6}|\d{4})-?(\d{2})-?(\d{2})(?:[Tt ](\d{2})(?::?([0-5]\d)(?::?([0-5]\d)(?:[.,](\d{1,9}))?)?)?(?:Z|([+-])(\d{2})(?::?([0-5]\d))?)?)?$/;
 
-import { createDebug } from "./DebugLogUtil.js";
+export function fromISOtoDateUTC(value, inputPath) {
+	const invalid = () => new Error(`Data cascade value for \`date\` (${value}) is invalid for ${inputPath}`);
+	const match = iso.exec(value);
+	if (!match) throw invalid();
+	const [, year, month, day, hour, minute = 0, second = 0, fraction = "", sign, zoneHour = 0, zoneMinute = 0] = match;
 
-const debug = createDebug("DateTime");
-
-export function fromISOtoDateUTC(dateValue, inputPath) {
-	// This has had a UTC default since the beginnning:
-	// https://github.com/11ty/eleventy/commit/4272311dab203d2b217ebd4f6b597eb0e816006b
-	try {
-		let date = IsoDate.parse(dateValue);
-		debug("@11ty/parse-date-strings parsed %o as %o", dateValue, date);
-
-		return date;
-	} catch (e) {
-		throw new Error(
-			`Data cascade value for \`date\` (${dateValue}) is invalid${inputPath ? ` for ${inputPath}` : ""}`,
-			{ cause: e },
-		);
-	}
+	// Validate the calendar day before the offset can move it across midnight.
+	// Parsing the date alone also avoids Date.UTC's 1900 adjustment for years 0–99.
+	const date = new Date(`${year}-${month}-${day}`);
+	if (year === "-000000" || date.getUTCDate() !== Number(day)) throw invalid();
+	if (hour === undefined) return date;
+	if (zoneHour > 23 || hour > 24) throw invalid();
+	if (hour === "24" && (Number(minute) || Number(second) || /[1-9]/.test(fraction))) throw invalid();
+	const offset = (Number(zoneHour) * 60 + Number(zoneMinute)) * (sign === "-" ? -1 : 1);
+	const milliseconds = fraction.slice(0, 3).padEnd(3, "0");
+	date.setUTCHours(hour, minute - offset, second, milliseconds);
+	if (Number.isNaN(date.getTime())) throw invalid();
+	return date;
 }

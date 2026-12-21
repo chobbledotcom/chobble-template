@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
-import lodash from "@11ty/lodash-custom";
-import { Merge, isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
-
 import { inspect } from "node:util";
+import { Merge, isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
+import { getData, setData } from "./DataPath.js";
 import { BuildError } from "../Errors.js";
 import pkg from "../../package.json" with { type: "json" };
 import { CONFIG_FILE } from "../TemplateConfig.js";
@@ -34,7 +33,7 @@ class TemplateData {
 	async #configurationData() {
 		const data = {};
 		for (const [key, value] of Object.entries(this.config.globalData)) {
-			lodash.set(data, key, typeof value === "function" ? await value() : value);
+			setData(data, key, typeof value === "function" ? await value() : value);
 		}
 		ReservedData.check(data, CONFIG_FILE);
 
@@ -80,11 +79,11 @@ class TemplateData {
 			const stem = path.relative(this.dirs.data, file).slice(0, -ext.length);
 			const keys = stem.split("/");
 			if (ext === ".json") {
-				lodash.set(data, keys, this.#loadJson(file));
+				setData(data, keys, this.#loadJson(file));
 				defaults.add(stem);
 			} else {
 				const value = await this.#loadModule(file);
-				lodash.set(data, keys, defaults.has(stem) ? Merge(lodash.get(data, keys), value) : value);
+				setData(data, keys, defaults.has(stem) ? Merge(getData(data, keys), value) : value);
 			}
 			ReservedData.check(data, file);
 		}

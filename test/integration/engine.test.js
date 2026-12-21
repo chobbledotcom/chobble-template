@@ -5,6 +5,7 @@ import {
   defaultPermalink,
   outputLocations,
 } from "#engine/TemplatePermalink.js";
+import { fromISOtoDateUTC } from "#engine/Util/DateParse.js";
 import { useSharedSite } from "#test/test-site-factory.js";
 import {
   createTempFile,
@@ -398,6 +399,52 @@ test("live reload targets the published stylesheet under the site prefix", () =>
   });
 });
 
+test("paginates a dotted collection name into nested aliases including a short last page", () => {
+  withTempDir("batch-pages", (dir) => {
+    createTempFile(
+      dir,
+      "books.liquid",
+      `---
+pagination:
+  data: "collections['books.uk']"
+  alias: batch.books
+  size: 2
+permalink: "/batch/{{ pagination.pageNumber }}/"
+---
+{{ batch.books | join: "," }}:{{ pagination.items.size }}/{{ pagination.pages.size }}`,
+    );
+    buildWithConfig(
+      dir,
+      `export default config => {
+         config.addCollection("books.uk", () => ["A", "B", "C"]);
+       };`,
+    );
+    const batch = (id) =>
+      fs.readFileSync(path.join(dir, "_site/batch", id, "index.html"), "utf8");
+    expect(batch("0")).toBe("A,B:2/2");
+    expect(batch("1")).toBe("C:1/2");
+  });
+});
+
+describe("page dates", () => {
+  test.each([
+    ["2024-02-29 12:30", "2024-02-29T12:30:00.000Z"],
+    ["20240229T003015.1+01", "2024-02-28T23:30:15.100Z"],
+    ["2024-12-31T23:45:00,123456-00:30", "2025-01-01T00:15:00.123Z"],
+    ["0099-01-02", "0099-01-02T00:00:00.000Z"],
+  ])("maps %s to UTC", (value, expected) => {
+    expect(fromISOtoDateUTC(value, "post.md").toISOString()).toBe(expected);
+  });
+
+  test.each([
+    "2023-02-29",
+    "2024-04-31T23:30-02",
+    "2024-03-01T25:00",
+  ])("rejects %s rather than rolling it forward", (value) => {
+    expect(() => fromISOtoDateUTC(value, "post.md")).toThrow(/post\.md/);
+  });
+});
+
 describe("template rendering", () => {
   const getSite = useSharedSite({
     dataFiles: [
@@ -514,6 +561,16 @@ describe("template rendering", () => {
 
 // Adapted from Eleventy's ComputedDataTest and TemplatePermalinkTest (engine/LICENSE).
 describe("Chobble engine", () => {
+  test("computed values can depend on a later indexed field", async () => {
+    const computed = new ComputedData();
+    computed.add("heading", (data) => `Welcome to ${data.places[0].name}`);
+    computed.add("places[0].name", (data) => data.city.toUpperCase());
+    const page = { city: "Berlin" };
+    await computed.setupData(page);
+    expect(page.heading).toBe("Welcome to BERLIN");
+    expect(page.places).toEqual([{ name: "BERLIN" }]);
+  });
+
   test("resolves async computed fields declared after their consumers", async () => {
     const computed = new ComputedData();
     computed.add("heading", async (data) => `Welcome to ${data.title}`);

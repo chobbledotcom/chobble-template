@@ -232,84 +232,31 @@ class Template extends TemplateContent {
 		return results;
 	}
 
-	_getDateInstance(key = "birthtimeMs") {
+	#fileDate(key) {
 		const stat = statSync(this.inputPath);
-
-		// Issue 1823: https://github.com/11ty/eleventy/issues/1823
-		// return current Date in a Lambda
-		// otherwise ctime would be "1980-01-01T00:00:00.000Z"
-		// otherwise birthtime would be "1970-01-01T00:00:00.000Z"
-		if (stat.birthtimeMs === 0) {
-			return new Date();
-		}
-
-		let newDate = new Date(stat[key]);
-
-		debug(
-			"Template date: using file’s %o for %o of %o (from %o)",
-			key,
-			this.inputPath,
-			newDate,
-			stat.birthtimeMs,
-		);
-
-		return newDate;
+		// Filesystems without birth time report the Unix epoch.
+		return stat[key] ? new Date(stat[key]) : new Date();
 	}
 
-	async getMappedDate(dateValue) {
-		if (dateValue) {
-			debug("getMappedDate: using a date in the data for %o of %o", this.inputPath, dateValue);
-			if (dateValue?.constructor?.name === "DateTime") {
-				// a luxon instance
-				debug("getMappedDate: found DateTime instance: %o", dateValue);
-				return dateValue.toJSDate();
-			}
-
-			if (dateValue instanceof Date) {
-				// YAML does its own date parsing
-				debug("getMappedDate: found Date instance (maybe from YAML): %o", dateValue);
-				return dateValue;
-			}
-
-			if (typeof dateValue !== "string") {
-				throw new Error(
-					`Data cascade value for \`date\` (${dateValue}) is invalid for ${this.inputPath}. Expected a JavaScript Date instance, luxon DateTime instance, or String value.`,
-				);
-			}
-
-			const mode = dateValue.toLowerCase();
-			if (mode === "git last modified" || mode === "git created") {
-				const getTimestamp = mode === "git created" ? getCreatedTimestamp : getUpdatedTimestamp;
-				const timestamp = await getTimestamp(this.inputPath);
-				// Files not yet in git use the build time.
-				return timestamp ? new Date(timestamp) : new Date();
-			}
-			if (mode === "last modified") {
-				return this._getDateInstance("ctimeMs");
-			}
-			if (mode === "created") {
-				return this._getDateInstance("birthtimeMs");
-			}
-
-			// try to parse with Luxon
-			return fromISOtoDateUTC(dateValue, this.inputPath);
+	async getMappedDate(value) {
+		if (!value) {
+			const date = this.inputPath.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+			return date ? fromISOtoDateUTC(date, this.inputPath) : this.#fileDate("birthtimeMs");
 		}
-
-		// No Date supplied in the Data Cascade, try to find the date in the file name
-		let filepathRegex = this.inputPath.match(/(\d{4}-\d{2}-\d{2})/);
-		if (filepathRegex !== null) {
-			// if multiple are found in the path, use the first one for the date
-			let dateObj = fromISOtoDateUTC(filepathRegex[1], this.inputPath);
-			debug(
-				"getMappedDate: using filename regex time for %o of %o: %o",
-				this.inputPath,
-				filepathRegex[1],
-				dateObj,
-			);
-			return dateObj;
+		if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+		if (typeof value !== "string") {
+			throw new Error(`Expected a Date or ISO date string for \`date\` in ${this.inputPath}, got ${value}`);
 		}
-
-		return this._getDateInstance("birthtimeMs");
+		const mode = value.toLowerCase();
+		if (mode === "created") return this.#fileDate("birthtimeMs");
+		if (mode === "last modified") return this.#fileDate("ctimeMs");
+		if (mode === "git last modified" || mode === "git created") {
+			const getTimestamp = mode === "git created" ? getCreatedTimestamp : getUpdatedTimestamp;
+			const timestamp = await getTimestamp(this.inputPath);
+			// Files not yet in git use the build time.
+			return timestamp ? new Date(timestamp) : new Date();
+		}
+		return fromISOtoDateUTC(value, this.inputPath);
 	}
 }
 
