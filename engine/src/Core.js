@@ -129,7 +129,7 @@ export default class Core {
 					await this.#rebuild(batch);
 					await this.config.emit("eleventy.afterwatch");
 				} catch (error) {
-					if (this.options.source === "cli" || !(error instanceof BuildError)) throw error;
+					if (!(error instanceof BuildError)) throw error;
 					const message = formatError(error);
 					this.#logger.error(`Watch build failed:\n${message}`);
 					this.#server?.sendError(message);
