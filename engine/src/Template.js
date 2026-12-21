@@ -63,7 +63,7 @@ class Template extends TemplateContent {
 		const layout = layoutKey(frontMatterData, localData, globalData);
 		const layoutData = layout && this.getLayout(layout).getData();
 		const mergedData = mergeData({}, globalData, layoutData, localData, frontMatterData);
-		checkReservedData(mergedData, this.inputPath, globalData.eleventy);
+		checkReservedData(mergedData, this.inputPath);
 		return mergeData(mergedData, { page: {
 			inputPath: this.inputPath,
 			fileSlug: this.file.fileSlug,

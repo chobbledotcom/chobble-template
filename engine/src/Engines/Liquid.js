@@ -69,7 +69,6 @@ export default class Liquid {
 			root,
 			globals: {
 				page: data.page,
-				eleventy: data.eleventy,
 				// Merely constructing a Liquid context isn't a collection dependency.
 				get collections() { return data.collections; },
 			},

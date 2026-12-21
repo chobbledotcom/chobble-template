@@ -4,13 +4,11 @@ const pageFields = [
 	"date", "inputPath", "fileSlug", "filePathStem", "url", "outputPath",
 ];
 
-// Only the merged page can contain the engine's own frozen metadata.
-export function checkReservedData(data, source, metadata) {
+export function checkReservedData(data, source) {
 	if ("templateEngineOverride" in data) {
 		throw new TypeError(`Unsupported templateEngineOverride in ${source}; syntax is determined by the file extension.`);
 	}
 	const reserved = [];
-	if ("eleventy" in data && (!metadata || data.eleventy !== metadata)) reserved.push("eleventy");
 	if ("content" in data) reserved.push("content");
 	if ("collections" in data) reserved.push("collections");
 	if ("page" in data) {

@@ -75,10 +75,6 @@ describe("front matter", () => {
     ["page: null", /reserved template data: page .*post\.md/],
     ["page: { url: /other/ }", /reserved template data: page\.url .*post\.md/],
     [
-      "eleventy: { version: fake }",
-      /reserved template data: eleventy .*post\.md/,
-    ],
-    [
       "templateEngineOverride: false",
       /Unsupported templateEngineOverride .*post\.md/,
     ],
