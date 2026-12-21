@@ -757,11 +757,11 @@ eleventyComputed:
 {{ page.url }}`,
       );
       buildWithConfig(dir, "export default () => ({});");
-      const page = (slug) =>
+      const readRouteOutput = (slug) =>
         fs.readFileSync(path.join(dir, "_site", slug, "index.html"), "utf8");
       expect(readIndex(dir)).toBe("Home");
-      expect(page("hello")).toBe("/hello/:./_site/hello/index.html");
-      expect(page("post-second")).toBe("/post-second/");
+      expect(readRouteOutput("hello")).toBe("/hello/:./_site/hello/index.html");
+      expect(readRouteOutput("post-second")).toBe("/post-second/");
     });
   });
 
