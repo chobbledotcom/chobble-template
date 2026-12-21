@@ -1,8 +1,7 @@
 import { isPlainObject } from "../Data/Merge.js";
 
 const pageFields = [
-	"date", "inputPath", "fileSlug", "filePathStem", "outputFileExtension",
-	"templateSyntax", "url", "outputPath", "rawInput",
+	"date", "inputPath", "fileSlug", "filePathStem", "url", "outputPath",
 ];
 
 // Only the merged page can contain the engine's own frozen metadata.

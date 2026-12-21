@@ -1,6 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import Liquid from "./Engines/Liquid.js";
 import Template from "./Template.js";
 import TemplateMap from "./TemplateMap.js";
 import { BuildError } from "./Errors.js";
@@ -48,7 +47,7 @@ export default class TemplateWriter {
 			return { graph: config.usesGraph, skipCount: paths.length, writeCount: await this.#stylesheet() };
 		}
 
-		const renderers = { config, liquid: new Liquid(config), layouts: new Map() };
+		const renderers = { config, layouts: new Map() };
 		const entries = await Promise.all(paths.map((path) => this.#entry(path, renderers)));
 		const graph = new TemplateDepGraph(entries, config.collections);
 		const map = new TemplateMap(entries, config, this.build.trackCollections ? graph : null);

@@ -87,7 +87,8 @@ class TemplateMap {
 		const waiting = new Map();
 		for (const page of ready) {
 			try {
-				page.templateContent = await page.template.render(page.rawInput, page.data);
+				const body = page.template.renderBody(page.data);
+				page.templateContent = typeof body === "string" ? body : await body;
 			} catch (error) {
 				const dependency = pendingContentPage(error);
 				if (!dependency) throw error;

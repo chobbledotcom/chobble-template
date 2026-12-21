@@ -48,8 +48,10 @@ class Template extends TemplateContent {
 		let permalink = data.permalink;
 		if (permalink == null || permalink === "") {
 			permalink = defaultPermalink(this.file.dir, this.file.name, data.pagination?.pageNumber);
-		} else {
-			permalink = await this.renderPermalink(permalink, data);
+		} else if (typeof permalink === "function") {
+			permalink = await permalink(data);
+		} else if (typeof permalink === "string") {
+			permalink = await this.renderExpression(permalink, data);
 		}
 		return outputLocations(permalink, this.config.directories.output);
 	}
@@ -57,7 +59,7 @@ class Template extends TemplateContent {
 	async getData(templateData) {
 		const localData = await templateData.getTemplateDirectoryData(this.inputPath);
 		const globalData = await templateData.getGlobalData();
-		const { data: frontMatterData, content } = this.read();
+		const frontMatterData = this.frontMatter;
 		const layout = layoutKey(frontMatterData, localData, globalData);
 		const layoutData = layout && this.getLayout(layout).getData();
 		const mergedData = mergeData({}, globalData, layoutData, localData, frontMatterData);
@@ -66,17 +68,14 @@ class Template extends TemplateContent {
 			inputPath: this.inputPath,
 			fileSlug: this.file.fileSlug,
 			filePathStem: this.file.filePathStem,
-			outputFileExtension: "html",
-			templateSyntax: this.syntax,
 			date: this.getMappedDate(mergedData.date),
-			rawInput: content,
 		} });
 	}
 
 	// Resolve nested strings into fresh values: pagination variants share the
 	// original computed definitions, including arrays and their object elements.
 	async #renderValue(value, data) {
-		if (typeof value === "string") return this.render(value, data, true);
+		if (typeof value === "string") return this.renderExpression(value, data);
 		if (Array.isArray(value)) {
 			return Promise.all(value.map((item) => this.#renderValue(item, data)));
 		}
@@ -122,7 +121,6 @@ class Template extends TemplateContent {
 	}
 
 	async getTemplates(data, deferred) {
-		const rawInput = data.page.rawInput;
 		const variants = "pagination" in data ? paginate(data, this.inputPath) : [data];
 		const pages = [];
 		for (const variant of variants) {
@@ -130,7 +128,6 @@ class Template extends TemplateContent {
 			const { page } = variant;
 			pages.push({
 				template: this,
-				rawInput,
 				pageNumber: variant.pagination?.pageNumber,
 				data: variant,
 				page,

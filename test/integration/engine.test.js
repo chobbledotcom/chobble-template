@@ -196,6 +196,23 @@ test("a Markdown layout leaves the rendered page body intact", () => {
   });
 });
 
+test("a literal Markdown body keeps its formatting in each paginated layout", () => {
+  withTempDir("literal-markdown", (dir) => {
+    fs.mkdirSync(path.join(dir, "_includes"));
+    createTempFile(dir, "_includes/frame.html", "{{ city }}:{{ content }}");
+    createTempFile(
+      dir,
+      "index.md",
+      "---\nlayout: frame\ncities: [York, Leeds]\npagination: { data: cities, size: 1, alias: city }\n---\n**Visit**",
+    );
+    buildWithConfig(dir, "export default () => {};");
+    expect(readIndex(dir).trim()).toBe("York:<p><strong>Visit</strong></p>");
+    expect(
+      fs.readFileSync(path.join(dir, "_site/1/index.html"), "utf8").trim(),
+    ).toBe("Leeds:<p><strong>Visit</strong></p>");
+  });
+});
+
 test("identical computed text and Markdown body render with their own syntax", () => {
   withTempDir("computed-markdown", (dir) => {
     fs.mkdirSync(path.join(dir, "_includes"));

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { debuglog } from "node:util";
+import Liquid from "./Engines/Liquid.js";
 import { renderMarkdown } from "./Engines/Markdown.js";
 import { parseFrontMatter } from "./FrontMatter.js";
 import TemplateData from "./Data/TemplateData.js";
@@ -12,29 +13,30 @@ class TemplateContentFrontMatterError extends BuildError {}
 class TemplateContentCompileError extends BuildError {}
 class TemplateContentRenderError extends BuildError {}
 
+const hasLiquid = (text) => text.includes("{%") || text.includes("{{");
+
 class TemplateContent {
-	// Renderers capture Liquid's include cache. Share them between pages of a
-	// paginated template, never across builds.
-	#body;
-	#expressions;
+	#source;
+	#staticBody;
+	#compiled;
 
 	constructor(inputPath, renderers) {
 		this.inputPath = inputPath;
 		this.renderers = renderers;
 		this.config = renderers.config;
 		this.extension = extname(inputPath).slice(1).toLowerCase();
-		this.syntax = this.extension === "md" ? "liquid,md" : "liquid";
 	}
 
-	read() {
+	get frontMatter() {
+		if (this.#source) return this.#source.data;
 		const { templateCache } = this.config;
 		if (!templateCache.has(this.inputPath)) {
 			templateCache.set(this.inputPath, readFileSync(this.inputPath, "utf8"));
 		}
 		const source = templateCache.get(this.inputPath);
 		try {
-			const { content, data } = parseFrontMatter(source);
-			return { content, data: TemplateData.cleanupData(data, this.inputPath) };
+			this.#source = parseFrontMatter(source);
+			return TemplateData.cleanupData(this.#source.data, this.inputPath);
 		} catch (error) {
 			throw new TemplateContentFrontMatterError(
 				`Having trouble reading front matter from template ${this.inputPath}`,
@@ -43,49 +45,41 @@ class TemplateContent {
 		}
 	}
 
-	compile(str, bypassMarkdown = false) {
-		try {
-			const { liquid } = this.renderers;
-			if (!bypassMarkdown) {
-				if (!this.#body) {
-					const render = liquid.compile(str, this.inputPath);
-					this.#body = this.extension === "md" ? async (data) => renderMarkdown(await render(data)) : render;
-				}
-				return this.#body;
+	// Cache only Liquid parsing, not its result. A body and a computed field
+	// can share the same source, but only the body gets Markdown formatting.
+	async #renderLiquid(source, data) {
+		const compiled = this.#compiled ??= new Map();
+		let render = compiled.get(source);
+		if (!render) {
+			try {
+				const liquid = this.renderers.liquid ??= new Liquid(this.config);
+				render = liquid.compile(source, this.inputPath);
+				compiled.set(source, render);
+			} catch (error) {
+				throw new TemplateContentCompileError(`Having trouble compiling template ${this.inputPath}`, error);
 			}
-			// Permalinks and computed strings skip Markdown, even when they
-			// happen to contain the exact same text as the page body.
-			const expressions = this.#expressions ??= new Map();
-			if (!expressions.has(str)) expressions.set(str, liquid.compile(str, this.inputPath));
-			return expressions.get(str);
-		} catch (error) {
-			throw new TemplateContentCompileError(
-				`Having trouble compiling template ${this.inputPath}`,
-				error,
-			);
 		}
-	}
-
-	async renderPermalink(permalink, data) {
-		if (typeof permalink === "function") {
-			const result = await permalink(data);
-			return Buffer.isBuffer(result) ? result.toString() : result;
-		}
-		return typeof permalink === "string" ? this.render(permalink, data, true) : permalink;
-	}
-
-	async render(str, data, bypassMarkdown = false) {
 		try {
-			if (bypassMarkdown && !this.renderers.liquid.needsCompilation(str)) return str;
-			return await this.compile(str, bypassMarkdown)(data);
+			return await render(data);
 		} catch (error) {
-			const engine = this.syntax;
-			debug(`Having trouble rendering ${engine} template ${this.inputPath}: %O`, str);
-			throw new TemplateContentRenderError(
-				`Having trouble rendering ${engine} template ${this.inputPath}`,
-				error,
-			);
+			debug("Having trouble rendering %s: %O", this.inputPath, source);
+			throw new TemplateContentRenderError(`Having trouble rendering template ${this.inputPath}`, error);
 		}
+	}
+
+	renderExpression(source, data) {
+		return hasLiquid(source) ? this.#renderLiquid(source, data) : source;
+	}
+
+	renderBody(data) {
+		if (this.#staticBody !== undefined) return this.#staticBody;
+		const { content } = this.#source;
+		const markdown = this.extension === "md";
+		if (!hasLiquid(content)) {
+			return this.#staticBody = markdown && content ? renderMarkdown(content) : content;
+		}
+		const result = this.#renderLiquid(content, data);
+		return markdown ? result.then(renderMarkdown) : result;
 	}
 }
 

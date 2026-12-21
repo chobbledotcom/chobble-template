@@ -21,7 +21,6 @@ const rawEnd = "ENDRAW]]>";
 
 class TemplateLayout extends TemplateContent {
 	#chain;
-	#source;
 
 	constructor(key, renderers) {
 		super(resolveLayout(key, renderers.config), renderers);
@@ -49,7 +48,7 @@ class TemplateLayout extends TemplateContent {
 			}
 			seen.add(layout.inputPath);
 			layouts.push(layout);
-			const { data } = layout.#source ??= layout.read();
+			const data = layout.frontMatter;
 			frontMatter.push(data);
 			layout = data.layout ? TemplateLayout.getTemplate(data.layout, this.renderers) : null;
 		}
@@ -66,11 +65,9 @@ class TemplateLayout extends TemplateContent {
 		const { layouts } = this.#chain ??= this.#resolve();
 		let content = pageEntry.templateContent;
 		for (const layout of layouts) {
-			const { content: source } = layout.#source;
-			const render = layout.compile(source);
-			const wrap = layout.extension === "md" && pageEntry.page.templateSyntax.endsWith("md");
+			const wrap = layout.extension === "md" && pageEntry.template.extension === "md";
 			if (wrap) content = rawStart + content + rawEnd;
-			content = await render({ ...pageEntry.data, content });
+			content = await layout.renderBody({ ...pageEntry.data, content });
 			if (wrap) content = content.replaceAll(rawStart, "").replaceAll(rawEnd, "");
 		}
 		// Collection items keep the unwrapped body.

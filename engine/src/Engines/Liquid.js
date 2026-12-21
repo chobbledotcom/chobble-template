@@ -59,10 +59,6 @@ export default class Liquid {
 		};
 	}
 
-	needsCompilation(str) {
-		return str.includes("{%") || str.includes("{{");
-	}
-
 	compile(str, inputPath) {
 		const engine = this.liquidLib;
 		const parsed = engine.parse(str, inputPath);
