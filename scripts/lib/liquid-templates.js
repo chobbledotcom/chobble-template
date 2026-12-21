@@ -34,7 +34,11 @@ declare function $contains(value: unknown, needle: unknown): boolean;
 declare function $range(from: number, to: number): number[];
 declare function $lookup<T, K extends keyof NonNullable<T> | null | undefined>(object: T, key: K):
   K extends keyof NonNullable<T> ? NonNullable<T>[K] : undefined;
-type Entry<T> = T extends readonly (infer V)[] ? V : T extends string ? T :
+type RowKeys<V> = V extends object ? keyof V : never;
+type Row<V, Keys extends PropertyKey = RowKeys<V>> =
+  V extends object ? V & { [K in Exclude<Keys, keyof V>]?: never } : V;
+type Entry<T> = T extends readonly (infer V)[] ? number extends T["length"] ? V : Row<V> :
+  T extends string ? T :
   T extends object ? { [K in keyof T]-?: [K, T[K]] }[keyof T] : never;
 declare function $each<T extends object | string | null | undefined>(value: T): Entry<T>[];
 type Args<K extends keyof Inputs> = Inputs[K] & Pick<typeof $scope, "site">;

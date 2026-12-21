@@ -45,6 +45,11 @@ eleventyComputed:
 ---
 {{ groups.first.title | join: ", " }} {{ groups[1].title | strip }}
 {{ groups[4].note | upcase }}`,
+    "src/pages/links.md": `---
+links: [{ title: Plain }, { title: Linked, href: /target/ }]
+---
+{% for link in links %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
+{{ links[1].href }}`,
     "src/pages/variants.md": `---
 blocks:
   - { type: hero, content: Welcome, buttons: [{ text: Go, href: / }] }
@@ -258,6 +263,11 @@ blocks:
   - content: "{{ site.\\u0074ypo }}"`,
     "src/content.yaml": `example: &value "{{ site.typo }}"
 blocks: [{ content: *value }]`,
+    "src/pages/typos.md": `---
+links: [{ title: Plain }, { title: Linked, href: /target/ }]
+---
+{% for link in links %}{{ link.hreff }}{% endfor %}
+{{ links[0].href }}`,
     "src/snippets/metadata.md": `---
 extra: { label: Example }
 eleventyComputed: { heading: Banner }
@@ -311,6 +321,8 @@ test.each([
   ["escape in property name", /content\.yml\(5,23\).*'typo'/],
   ["aliased scalar", /content\.yaml\(1,26\).*'typo'/],
   ["snippet block", /form\.md\(2,\d+\).*'labl'/],
+  ["absent on every row", /typos\.md\(4,\d+\).*'hreff'/],
+  ["absent at an exact index", /typos\.md\(5,\d+\).*'href'/],
   ["snippet-only metadata", /metadata\.md\(6,\d+\).*'extra'/],
   ["snippet-only computed key", /metadata\.md\(6,\d+\).*'heading'/],
   ["removed slug filter", /filters\.md\(1,\d+\).*'slugify'/],
