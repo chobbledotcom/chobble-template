@@ -16,7 +16,8 @@ test("passes assigned and loop variables into includes, allowing explicit overri
     "src/_includes/form/scoped-colors.html": `{% capture input %}form/scoped-field.html{% endcapture %}
       {% include input, id: 'bg', label: 'Background' %}`,
     "src/utils/extra.liquid": `---\nformat: '%Y'\n---\n{{ page.date | date: format }}
-      {% if production %}{{ page.url | url }}{% endif %}`,
+      {% if production %}{{ page.url | url }}{% endif %}
+      {% assign dates = page.inputPath | gitDates: collections.all %}`,
     "src/utils/redirects.html": `{% assign redirect_url = redirect.to %}{% include 'redirect-page.html' %}`,
     "src/_layouts/base.html":
       "{% for social in site.socials %}{{ social[0] | socialIcon }}{% endfor %}",
@@ -44,7 +45,8 @@ beforeAll(() => {
     "src/utils/redirects.html": "{{ redirect.destinaton }}",
     "src/more/new.liquid": "{{ site.nmae | escape }}",
     "src/more/new.html": `{{ page.url | htmlBaseUrl: 42 }}
-      {{ page.url | url: "/extra/" }}`,
+      {{ page.url | url: "/extra/" }}
+      {{ eleventy.generator }}`,
   });
 }, 15000);
 
@@ -66,6 +68,7 @@ test.each([
   ["new Liquid page", /new\.liquid.*'nmae'/],
   ["new HTML page", /new\.html\(1,\d+\).*not assignable/],
   ["extra URL prefix", /new\.html\(2,\d+\).*Expected 1 argument/],
+  ["removed engine metadata", /new\.html\(3,\d+\).*'eleventy'/],
 ])("reports %s in the original template", (_, message) => {
   expect(errors.status).not.toBe(0);
   expect(errors.output).toMatch(message);

@@ -93,7 +93,6 @@ type ComputedFields = Required<Pick<
 export type Globals = Omit<BaseItemData, keyof ComputedFields> & PageFields & ComputedFields & {
   config: SiteConfig;
   strings: typeof strings;
-  eleventy: { generator: string; version: string };
   pathPrefix: string;
   production: boolean;
   encryptKey: string;

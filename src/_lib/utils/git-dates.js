@@ -22,7 +22,9 @@ const runGit = (repo, args) => {
   return trimmed === "" ? undefined : trimmed;
 };
 
-/** @param {string | null | undefined} inputPath */
+/** @typedef {{ updated: string, readonly published: string }} GitDates */
+
+/** @param {string | null | undefined} inputPath @returns {GitDates | null} */
 export const datesFor = (inputPath) => {
   if (!inputPath) return null;
 
@@ -47,7 +49,9 @@ export const datesFor = (inputPath) => {
           "--",
           file,
         ]);
-        return additions ? additions.split("\n").at(-1) : updated;
+        return additions
+          ? additions.slice(additions.lastIndexOf("\n") + 1)
+          : updated;
       },
     };
   };

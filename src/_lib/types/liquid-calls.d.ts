@@ -12,7 +12,7 @@ import type { imageShortcode } from "#media/image.js";
 import type { getBlockContainerWidth, getBlockTemplate } from "#utils/block-schema.js";
 import type { filterItems } from "#utils/collection-filter.js";
 import type { formatPrice } from "#utils/format-price.js";
-import type { datesFor, formatIso } from "#utils/git-dates.js";
+import type { formatIso, GitDates } from "#utils/git-dates.js";
 import type {
   isBunnyVideo,
   isYouTubeId,
@@ -99,12 +99,12 @@ export type Filters = {
     featured?: boolean,
     pageUrl?: string,
   ): string;
-  gitDates: typeof datesFor;
+  gitDates(path: string, pages?: readonly unknown[]): GitDates | null;
   htmlBaseUrl(url: string, base: string): string;
   isoDate: typeof formatIso;
   markdown(text: string | Nil): string;
   removePattern(text: string, pattern: string | Nil): string;
-  renderContent(content: string | Nil, syntax: "md"): string;
+  renderContent(content: string, syntax: "md"): string;
   renderFile(path: string, data: object): string;
   splitHashtags(text: string | Nil): { text: string; isTag: boolean }[];
   transformWithHtmlBase(html: string, base: string, pageUrl: string): string;
