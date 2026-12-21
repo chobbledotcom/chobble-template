@@ -49,10 +49,16 @@ export const flatten = (parts, mappings = []) => {
   return { text, mappings, extension: ".ts" };
 };
 
+/** @param {Token} prop */
+const staticProperty = (prop) => {
+  if (is.isWordToken(prop)) return prop.content;
+  if (is.isQuotedToken(prop)) return evalQuotedToken(prop);
+};
+
 /** @param {Part} base @param {Token} prop @param {Locals} locals @returns {Part} */
 const access = (base, prop, locals) => {
-  if (!is.isWordToken(prop)) return [base, "?.[", operand(prop, locals), "]"];
-  const key = prop.content;
+  const key = staticProperty(prop);
+  if (key === undefined) return [base, "?.[", operand(prop, locals), "]"];
   if (key === "size") return [span(prop, "$size"), "(", base, ")"];
   if (key === "first" || key === "last") {
     return [span(prop, "$edge"), "(", base, ",", JSON.stringify(key), ")"];

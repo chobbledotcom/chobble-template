@@ -19,6 +19,7 @@ const prelude = `
 import type { Filters, Shortcodes } from "#lib/types/liquid-calls.js";
 declare const $filters: Filters, $shortcodes: Shortcodes;
 declare const $empty: unknown;
+declare const $continue: number;
 declare const $forloop: { first: boolean; last: boolean; length: number; index: number; index0: number; rindex: number; rindex0: number };
 declare function $size(value: string | readonly unknown[] | undefined): number;
 declare function $size<T>(value: {size?: T}): T | undefined;
@@ -122,8 +123,12 @@ const loop = (node, context) => {
     if (name === "forloop") return "$forloop";
     return context.locals(name);
   };
+  // LiquidJS exposes the previous loop's offset only while evaluating modifiers.
+  /** @type {Locals} */
+  const modifierLocal = (name) =>
+    name === "continue" ? "$continue" : context.locals(name);
   const modifiers = Object.values(node.hash.hash).flatMap((val) =>
-    val ? [operand(val, context.locals), ";\n"] : [],
+    val ? [operand(val, modifierLocal), ";\n"] : [],
   );
   return [
     modifiers,

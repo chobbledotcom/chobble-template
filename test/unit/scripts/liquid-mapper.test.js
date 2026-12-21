@@ -27,7 +27,10 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
     "blocks/include": "{% include block.file %}",
     "blocks/features": `{% for item in block.items %}
       {% assign last_item = item %}{% capture label %}{{ item.name }}{% endcapture %}
-      {% endfor %}{{ last_item.name }} {{ label | upcase }}`,
+      {% endfor %}{{ last_item.name }} {{ label | upcase }}
+      {% for item in block.items offset: continue %}{{ item.name }}{% endfor %}
+      {{ block.items["first"].name }} {{ block.items['last'].name }}
+      {{ block.items["size"] }} {{ "Story" | renderContent: "md" }}`,
   });
   expect(result.status, result.output).toBe(0);
 }, 15000);
@@ -58,7 +61,13 @@ beforeAll(() => {
 {{ last_pic.captino }}
 {{ pic.caption }} {{ forloop.index }}`,
     "blocks/markdown": `{{ block.content | renderContnet: "md" }}
-{{ block.content | renderContent: 42 }}`,
+{{ block.content | renderContent: 42 }}
+{{ block.content | renderContent }}
+{{ block.content | renderContent: "html" }}
+{{ block.content | renderContent: "liquid" }}
+{{ block.content | renderContent: "liquid,md" }}`,
+    "blocks/stats": `{{ block.items['first'].tyop }}
+{% for item in block.items offset: contnue %}{{ item }}{% endfor %}`,
     "blocks/cta": `{% include "design-system/button.html", text: "a", href: "/", variant: "primary", typo: true %}`,
     "blocks/image-background": `{% image 123, "alt" %}`,
     "blocks/include": "{% include block.flie %}",
@@ -79,6 +88,12 @@ test.each([
   ["out-of-scope loop metadata", /gallery\.html\(4,22\).*'forloop'/],
   ["unknown filter", /markdown\.html\(1,20\).*renderContnet/],
   ["filter argument", /markdown\.html\(2,35\).*not assignable/],
+  ["missing render language", /markdown\.html\(3,\d+\).*Expected 2 arguments/],
+  ["HTML render language", /markdown\.html\(4,\d+\).*not assignable/],
+  ["Liquid render language", /markdown\.html\(5,\d+\).*not assignable/],
+  ["compound render language", /markdown\.html\(6,\d+\).*not assignable/],
+  ["quoted first property", /stats\.html\(1,\d+\).*'tyop'/],
+  ["unknown offset", /stats\.html\(2,\d+\).*'contnue'/],
   ["include argument", /cta\.html\(1,\d+\).*'typo'/],
   ["shortcode argument", /image-background\.html\(1,10\).*not assignable/],
   ["dynamic include path", /include\.html\(1,\d+\).*'flie'/],
