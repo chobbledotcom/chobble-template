@@ -2,15 +2,12 @@ import { statSync } from "node:fs";
 import { mergeData } from "./Data/Merge.js";
 
 import TemplateContent from "./TemplateContent.js";
-import { isTemplate, TEMPLATE_EXTENSIONS } from "./TemplateFileSlug.js";
+import { findLayout } from "./TemplateFileSlug.js";
 
 function resolveLayout(key, config) {
 	const path = config.directories.getLayoutPath(key);
-	if (isTemplate(path) && statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
-	for (const extension of TEMPLATE_EXTENSIONS) {
-		const file = `${path}.${extension}`;
-		if (statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
-	}
+	const file = findLayout(path, (name) => statSync(name, { throwIfNoEntry: false })?.isFile());
+	if (file) return file;
 	throw new Error(`Layout "${key}" does not exist at ${path}.`);
 }
 
