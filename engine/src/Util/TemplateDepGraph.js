@@ -1,4 +1,4 @@
-import { DepGraph } from "dependency-graph";
+import { DependencyMap } from "./DependencyMap.js";
 import TemplateData from "../Data/TemplateData.js";
 import { pathParts } from "../Data/DataPath.js";
 
@@ -16,25 +16,26 @@ function paginationSource(key) {
 
 // Rebuild from the current data cascade. Keeping old publication edges would
 // cause a page that left a tag to keep invalidating its former consumers.
-export class TemplateDepGraph extends DepGraph {
+export class TemplateDepGraph {
+	#links = new DependencyMap();
 	#readers = new Set();
 
 	constructor(entries, collections) {
-		super({ circular: true });
-		this.link(ALL, CONFIGURED);
-		this.link(CONFIGURED, BASIC);
+		const links = this.#links;
+		links.link(ALL, CONFIGURED);
+		links.link(CONFIGURED, BASIC);
 		for (const { inputPath, data } of entries) {
 			const source = paginationSource(data.pagination?.data);
 			const custom = source && source !== "all" && Object.hasOwn(collections, source);
 			if (!source) {
-				this.link(BASIC, inputPath);
+				links.link(BASIC, inputPath);
 			} else {
 				// A callback can query any tag, not just the one sharing its name.
 				if (custom) {
-					this.link(inputPath, BASIC);
-					this.link(CONFIGURED, inputPath);
+					links.link(inputPath, BASIC);
+					links.link(CONFIGURED, inputPath);
 				}
-				this.link(inputPath, PREFIX + source);
+				links.link(inputPath, PREFIX + source);
 			}
 
 			for (const name of TemplateData.getIncludedCollectionNames(data)) {
@@ -45,26 +46,43 @@ export class TemplateDepGraph extends DepGraph {
 				}
 				const tag = PREFIX + name;
 				if (source !== "all" && tag !== ALL && !Object.hasOwn(collections, name)) {
-					this.link(custom ? CONFIGURED : BASIC, tag);
+					links.link(custom ? CONFIGURED : BASIC, tag);
 				}
-				this.link(tag, inputPath);
+				links.link(tag, inputPath);
 			}
 		}
 		for (const name of Object.keys(collections)) {
-			if (name !== "all") this.link(CONFIGURED, PREFIX + name);
+			if (name !== "all") links.link(CONFIGURED, PREFIX + name);
 		}
 	}
 
-	link(from, to) {
-		this.addNode(from);
-		this.addNode(to);
-		this.addDependency(from, to);
-	}
-
 	*order(entries) {
-		for (const key of this.overallOrder()) {
-			if (key === BASIC || key === CONFIGURED) continue;
-			yield key.startsWith(PREFIX) ? key.slice(PREFIX.length) : entries.get(key);
+		const seen = new Set();
+		const stack = [];
+		const visit = (key) => {
+			if (seen.has(key)) return;
+			seen.add(key);
+			stack.push({ key, inputs: this.#links.get(key).inputs.values() });
+		};
+
+		// Start at final consumers, then cover any rootless cycles. Finish each
+		// input before its consumer, preserving registration order among siblings.
+		for (const rootsOnly of [true, false]) {
+			for (const [start, node] of this.#links) {
+				if (rootsOnly && node.consumers.size) continue;
+				visit(start);
+				while (stack.length) {
+					const { key, inputs } = stack.at(-1);
+					const input = inputs.next();
+					if (!input.done) {
+						visit(input.value);
+						continue;
+					}
+					stack.pop();
+					if (key === BASIC || key === CONFIGURED) continue;
+					yield key.startsWith(PREFIX) ? key.slice(PREFIX.length) : entries.get(key);
+				}
+			}
 		}
 	}
 
@@ -100,14 +118,9 @@ export class TemplateDepGraph extends DepGraph {
 	select(changed, previous) {
 		const write = new Set(changed);
 		for (const path of previous.#readers) write.add(path);
-		// Set iteration visits new additions once, even when every layout
-		// reads the same navigation collection.
-		const graphs = [previous, this];
 		for (const key of write) {
-			for (const graph of graphs) {
-				if (!graph.hasNode(key)) continue;
-				for (const consumer of graph.directDependantsOf(key)) write.add(consumer);
-			}
+			previous.#links.addConsumers(key, write);
+			this.#links.addConsumers(key, write);
 		}
 		return write;
 	}
