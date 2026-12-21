@@ -59,10 +59,6 @@ export default class Liquid {
 		};
 	}
 
-	needsCompilation(str) {
-		return str.includes("{%") || str.includes("{{");
-	}
-
 	compile(str, inputPath) {
 		const engine = this.liquidLib;
 		const parsed = engine.parse(str, inputPath);
@@ -73,7 +69,6 @@ export default class Liquid {
 			root,
 			globals: {
 				page: data.page,
-				eleventy: data.eleventy,
 				// Merely constructing a Liquid context isn't a collection dependency.
 				get collections() { return data.collections; },
 			},

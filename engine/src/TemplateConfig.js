@@ -1,4 +1,5 @@
 import { BuildError } from "./Errors.js";
+import { outputLocations } from "./TemplatePermalink.js";
 import { configureUrls } from "./Filters/Url.js";
 import UserConfig from "./UserConfig.js";
 import ProjectDirectories from "./Util/ProjectDirectories.js";
@@ -23,6 +24,14 @@ export async function loadConfig(options, logger) {
 	}
 
 	Object.freeze(config.directories);
+	if (config.stylesheet) {
+		const { name, compile } = config.stylesheet;
+		const { input, output } = config.directories;
+		config.stylesheet = {
+			name, compile, inputPath: `${input}${name}.scss`,
+			...outputLocations(`${name}.css`, output),
+		};
+	}
 	// Use the final prefix and rewrite URLs after site transforms generate images and links.
 	configureUrls(config);
 	return config;

@@ -147,14 +147,26 @@ const assignedValue = (node) => {
   return value;
 };
 
-/** A capture containing only text preserves a static include path.
- * @param {L.CaptureTag} node */
-const capturedValue = (node) => {
-  const [part] = node.templates;
-  if (node.templates.length === 1 && L.TypeGuards.isHTMLToken(part.token)) {
-    return `${JSON.stringify(part.token.getContent())} as const`;
+/** Keep static include paths narrow when assigned to a mutable local.
+ * @param {Part} value @returns {Part} */
+const asConst = (value) => [value, " as const"];
+
+/** @param {L.AssignTag | L.CaptureTag} node @param {Locals} locals @returns {Part} */
+const assignmentValue = (node, locals) => {
+  if (node instanceof L.CaptureTag) {
+    const [part] = node.templates;
+    return node.templates.length === 1 && L.TypeGuards.isHTMLToken(part.token)
+      ? asConst(JSON.stringify(part.token.getContent()))
+      : '"" as string';
   }
-  return '"" as string';
+  const value = assignedValue(node);
+  const { postfix } = value.initial;
+  const result = expression(value, locals);
+  return !value.filters.length &&
+    postfix.length === 1 &&
+    L.TypeGuards.isQuotedToken(postfix[0])
+    ? asConst(result)
+    : result;
 };
 
 /** Liquid assignments survive branches. Hoist the declaration, leaving the
@@ -165,9 +177,7 @@ const assign = (node, context) => {
   const [id] = captured ? [node.identifier] : node.localScope();
   const name = id.content;
   const body = captured ? project(node.templates, context) : "";
-  const value = captured
-    ? capturedValue(node)
-    : expression(assignedValue(node), context.locals);
+  const value = assignmentValue(node, context.locals);
   const local = context.assigned.get(name) || `$local${context.assigned.size}`;
   context.assigned.set(name, local);
   return [body, span(id, local), " = ", value, ";\n"];

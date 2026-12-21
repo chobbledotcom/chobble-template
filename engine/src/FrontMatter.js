@@ -18,11 +18,11 @@ export function splitFrontMatter(source) {
 	};
 }
 
-function parseData(language, header) {
+export function parseFrontMatterData(language, header, readYaml = load) {
 	if (header === undefined) return {};
 	let data;
 	if (!language || language === "yaml" || language === "yml") {
-		data = load(header);
+		data = readYaml(header);
 		// js-yaml returns undefined for blank input but null for comments.
 		if (data === undefined || (data === null && !/^[ \t]*[^#\s]/m.test(header))) return {};
 	} else if (language === "json") {
@@ -36,7 +36,7 @@ function parseData(language, header) {
 
 export function parseFrontMatter(source) {
 	const { content, language, header } = splitFrontMatter(source);
-	return { content, data: parseData(language, header) };
+	return { content, data: parseFrontMatterData(language, header) };
 }
 
 export function stringifyFrontMatter(content, data) {

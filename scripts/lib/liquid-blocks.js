@@ -1,6 +1,7 @@
 import { isMap, isNode, isPair, isScalar, Scalar, visit } from "yaml";
 import { isPlainObject } from "#engine/Data/Merge.js";
 import { member } from "#scripts/lib/liquid-expressions.js";
+import { isPipeItem } from "#utils/block-schema/shared.js";
 
 /**
  * @typedef {import("yaml").Node} Node
@@ -134,6 +135,18 @@ const renderedType = (node, original) =>
   typeof node.value === "string" &&
   (node.value.includes("{{") || node.value.includes("{%"));
 
+// A template-literal type can't enforce exactly two non-blank parts.
+// Use the runtime predicate to admit only valid literals from this file.
+/** @param {Locations} locations */
+const pipeItemType = (locations) => {
+  let type = "never";
+  for (const node of locations.keys()) {
+    if (isScalar(node) && isPipeItem(node.value))
+      type += ` | ${JSON.stringify(node.value)}`;
+  }
+  return `type $PipeItem = ${type};\n`;
+};
+
 /** @param {unknown} blocks @param {Locations} locations @param {Record<string, string>} schemas @param {unknown} authored @returns {Part} */
 export const checkBlocks = (blocks, locations, schemas, authored) => {
   // The renderer treats a falsy list (including a blank YAML value) as empty.
@@ -148,7 +161,7 @@ export const checkBlocks = (blocks, locations, schemas, authored) => {
       ";\n",
     ];
   }
-  return blocks.map((block, i) => {
+  const checks = blocks.map((block, i) => {
     const original = Array.isArray(authored) ? authored[i]?.type : undefined;
     if (renderedType(block?.type, original)) return "";
     const type = isScalar(block?.type) ? String(block.type.value) : "";
@@ -160,6 +173,7 @@ export const checkBlocks = (blocks, locations, schemas, authored) => {
       ";\n",
     ];
   });
+  return [pipeItemType(locations), checks];
 };
 
 /** @param {unknown} node @param {Target} target @returns {Part} */

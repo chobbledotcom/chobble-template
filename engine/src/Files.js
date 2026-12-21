@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import { LOCAL_DATA_SUFFIX } from "./Data/TemplateData.js";
+import { TEMPLATE_EXTENSIONS } from "./TemplateFileSlug.js";
 import TemplatePassthrough from "./TemplatePassthrough.js";
 import { dirContains } from "./Util/PathNormalizer.js";
 import { findFiles } from "./Util/GlobMatcher.js";
@@ -27,10 +28,10 @@ export class Files {
 	#templates;
 	#globalData;
 
-	constructor(config, extensionMap) {
-		const { input, output, inputFile, inputGlob, data, includes, layouts } = config.directories;
+	constructor(config) {
+		const { input, output, data, includes, layouts } = config.directories;
 		this.passthrough = new TemplatePassthrough(config);
-		this.templateGlob = inputFile || inputGlob || `${input}**/*.{${extensionMap.extensions.join(",")}}`;
+		this.templateGlob = `${input}**/*.{${TEMPLATE_EXTENSIONS.join(",")}}`;
 		this.dataGlob = `${data}**/*.{json,js}`;
 		this.ignoreFiles = new Set(["./.eleventyignore", `${input}.eleventyignore`, "./.gitignore"]);
 

@@ -4,15 +4,12 @@ import { pageTags } from "./CollectionNames.js";
 import { isPlainObject, mergeData } from "./Merge.js";
 import { getData, setData } from "./DataPath.js";
 import { BuildError } from "../Errors.js";
-import pkg from "../../package.json" with { type: "json" };
 import { CONFIG_FILE } from "../TemplateConfig.js";
 import { importProjectModule } from "../Util/ProjectModules.js";
 import { fileKey } from "../Util/PathNormalizer.js";
 import { checkReservedData } from "../Util/ReservedData.js";
 
 export const LOCAL_DATA_SUFFIX = ".11tydata.js";
-const [version] = pkg.version.split("-", 1);
-const eleventy = Object.freeze({ version, generator: `Eleventy (Build Awesome) v${version}` });
 
 class TemplateDataParseError extends BuildError {}
 
@@ -36,8 +33,6 @@ class TemplateData {
 			setData(data, key, typeof value === "function" ? await value() : value);
 		}
 		checkReservedData(data, CONFIG_FILE);
-
-		data.eleventy = eleventy;
 		return data;
 	}
 

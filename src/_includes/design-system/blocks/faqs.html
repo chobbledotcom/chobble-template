@@ -5,7 +5,7 @@ collapsed <details> accordions when block.collapsible is true.
 Parameters (via block object):
   - block.items: Array of FAQ objects with:
     - question: The question text
-    - answer: Answer text (rendered as markdown)
+    - answer: Optional answer text (rendered as markdown)
   - block.collapsible: Collapse each answer under its question (no JS)
   - block.intro_content: Optional markdown intro above the FAQ list
 
@@ -20,7 +20,7 @@ If block.items is not provided, falls back to the page-level `faqs` array.
   {%- for faq in _faqs -%}
   <details class="faqs__item">
     <summary class="faqs__question">{{ faq.question }}</summary>
-    <div class="faqs__answer prose">{{ faq.answer | renderContent: "md" }}</div>
+    <div class="faqs__answer prose">{% if faq.answer %}{{ faq.answer | renderContent: "md" }}{% endif %}</div>
   </details>
   {%- endfor -%}
 </div>
@@ -28,7 +28,7 @@ If block.items is not provided, falls back to the page-level `faqs` array.
 <dl class="faqs">
   {%- for faq in _faqs -%}
   <dt>{{ faq.question }}</dt>
-  <dd class="prose">{{ faq.answer | renderContent: "md" }}</dd>
+  <dd class="prose">{% if faq.answer %}{{ faq.answer | renderContent: "md" }}{% endif %}</dd>
   {%- endfor -%}
 </dl>
 {%- endif -%}
