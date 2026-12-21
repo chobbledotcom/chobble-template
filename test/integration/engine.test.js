@@ -58,19 +58,16 @@ describe("front matter", () => {
     );
   });
 
-  test("JavaScript templates can await data and read their own input path", () => {
+  test("rejects executable front matter with the template path", () => {
     withTempDir("js-header", (dir) => {
       createTempFile(
         dir,
         "index.liquid",
-        `---javascript
-import { basename } from "node:path";
-const title = await Promise.resolve(basename(page.inputPath));
----
-{{ title }}`,
+        "---javascript\n{ title: 'Example' }\n---\n{{ title }}",
       );
-      buildWithConfig(dir, "export default () => {};");
-      expect(readIndex(dir)).toBe("index.liquid");
+      expect(() => buildWithConfig(dir, "export default () => {};")).toThrow(
+        /index\.liquid[\s\S]*Unsupported front matter language: javascript/,
+      );
     });
   });
 

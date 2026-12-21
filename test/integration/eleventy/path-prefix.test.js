@@ -14,7 +14,7 @@ const getSite = useSharedSite({
       frontmatter: {
         name: "About",
         permalink: "/about/",
-        redirect_from: ["/old-about/"],
+        redirect_from: ["/old-about/", "/more-about"],
         image: "party.jpg",
         blocks: [
           {
@@ -126,9 +126,12 @@ describe("project-site path prefix", () => {
     expect(html).not.toContain("chobble-template.example.com");
   });
 
-  test("prefixes every redirect target exactly once", async () => {
-    const html = getSite().getOutput("old-about/index.html");
-    const doc = await getSite().getDoc("old-about/index.html");
+  test.each([
+    "old-about",
+    "more-about",
+  ])("prefixes every redirect target from %s exactly once", async (from) => {
+    const html = getSite().getOutput(`${from}/index.html`);
+    const doc = await getSite().getDoc(`${from}/index.html`);
     expect(
       doc.querySelector('link[rel="canonical"]').getAttribute("href"),
     ).toBe(`${SITE_URL}/about/`);

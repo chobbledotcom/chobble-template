@@ -76,7 +76,7 @@ class TemplateLayout extends TemplateContent {
 
 	// Resolve once, merge parent-first, render child-first. Detect cycles by
 	// resolved path because different aliases can point at the same file.
-	async #resolve() {
+	#resolve() {
 		const seen = new Set();
 		const layouts = [];
 		const frontMatter = [];
@@ -90,7 +90,7 @@ class TemplateLayout extends TemplateContent {
 			}
 			seen.add(layout.inputPath);
 			layouts.push(layout);
-			const { data } = await (layout.#source ??= layout.read());
+			const { data } = layout.#source ??= layout.read();
 			frontMatter.push(data);
 			layout = data[key] ? TemplateLayout.getTemplate(data[key], this.extensionMap) : null;
 		}
@@ -99,15 +99,15 @@ class TemplateLayout extends TemplateContent {
 		return { layouts, data };
 	}
 
-	async getData() {
-		return (await (this.#chain ??= this.#resolve())).data;
+	getData() {
+		return (this.#chain ??= this.#resolve()).data;
 	}
 
 	async renderLayoutPageEntry(pageEntry) {
-		const { layouts } = await (this.#chain ??= this.#resolve());
+		const { layouts } = this.#chain ??= this.#resolve();
 		let content = pageEntry.templateContent;
 		for (const layout of layouts) {
-			const { content: source } = await layout.#source;
+			const { content: source } = layout.#source;
 			const render = await (layout.#compiled ??= layout.compile(source));
 			const cdata = new CdataWrapper(pageEntry.page.templateSyntax, layout.templateRender.getEnginesList());
 			content = cdata.unwrap(await render({ ...pageEntry.data, content: cdata.wrap(content) }));

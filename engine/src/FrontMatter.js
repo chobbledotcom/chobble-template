@@ -34,7 +34,6 @@ function parseData(language, header) {
 	return data;
 }
 
-// Snippets, reviews and documentation are data, never executable templates.
 export function parseFrontMatter(source) {
 	const { content, language, header } = split(source);
 	return { content, data: parseData(language, header) };
@@ -44,15 +43,4 @@ export function stringifyFrontMatter(content, data) {
 	// The body is literal text, even when it starts with a Markdown rule.
 	const body = content.endsWith("\n") ? content : `${content}\n`;
 	return Object.keys(data).length ? `---\n${dump(data)}---\n${body}` : body;
-}
-
-export async function parseTemplate(source, inputPath) {
-	const { content, language, header } = split(source);
-	if (language !== "js" && language !== "javascript") {
-		return { content, data: parseData(language, header) };
-	}
-	const { scriptData } = await import("./Engines/FrontMatter/JavaScript.js");
-	const data = await scriptData(header, inputPath);
-	// ESM namespace objects are read-only; tag normalization needs a writable copy.
-	return { content, data: { ...data } };
 }

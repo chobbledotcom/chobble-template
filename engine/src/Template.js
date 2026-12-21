@@ -59,10 +59,10 @@ class Template extends TemplateContent {
 	async getData(templateData) {
 		const localData = await templateData.getTemplateDirectoryData(this.inputPath);
 		const globalData = await templateData.getGlobalData();
-		const { data: frontMatterData, content } = await this.read();
+		const { data: frontMatterData, content } = this.read();
 		const key = this.config.keys.layout;
 		const layout = this.templateRender.useLayouts && (frontMatterData[key] || localData[key] || globalData[key]);
-		const mergedLayoutData = layout ? await this.getLayout(layout).getData() : {};
+		const mergedLayoutData = layout ? this.getLayout(layout).getData() : {};
 
 		try {
 			const mergedData = mergeData({}, globalData, mergedLayoutData, localData, frontMatterData);

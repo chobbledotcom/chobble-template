@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { parseTemplate } from "./FrontMatter.js";
+import { parseFrontMatter } from "./FrontMatter.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import TemplateData from "./Data/TemplateData.js";
 import TemplateRender from "./TemplateRender.js";
@@ -26,11 +26,11 @@ class TemplateContent {
 		}
 	}
 
-	async read() {
+	read() {
 		const source = this.#file?.source ?? readFileSync(this.inputPath, "utf8");
 		if (this.#file) this.#file.source = source;
 		try {
-			const { content, data } = await parseTemplate(source, this.inputPath);
+			const { content, data } = parseFrontMatter(source);
 			return { content, data: TemplateData.cleanupData(data, { file: this.inputPath }) };
 		} catch (error) {
 			throw new TemplateContentFrontMatterError(
