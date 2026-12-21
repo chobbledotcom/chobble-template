@@ -16,7 +16,7 @@ import { configureReviews } from "#collections/reviews.js";
 import { configureBlocks } from "#eleventy/blocks.js";
 import { configureBreadcrumbs } from "#eleventy/breadcrumbs.js";
 import { configureCollectionLookup } from "#eleventy/collection-lookup.js";
-import { amendMarkdown, configureFileUtils } from "#eleventy/file-utils.js";
+import { configureFileUtils } from "#eleventy/file-utils.js";
 import { configureFilters } from "#eleventy/filters.js";
 import { configureHtmlTransform } from "#eleventy/html-transform.js";
 import { configureLayoutAliases } from "#eleventy/layout-aliases.js";
@@ -58,9 +58,7 @@ const CONFIGURATORS = [
 /** @param {import("#lib/types").UserConfig} eleventyConfig */
 export default async function (eleventyConfig) {
   eleventyConfig.addWatchTarget("./src/**/*");
-  if (!getConfig().disable_liquid_cache) {
-    eleventyConfig.setLiquidOptions({ cache: true });
-  }
+  eleventyConfig.liquidCache = !getConfig().disable_liquid_cache;
   eleventyConfig
     .addPassthroughCopy("src/assets")
     .addPassthroughCopy("src/files")
@@ -71,8 +69,6 @@ export default async function (eleventyConfig) {
   configureCollectionValidation(eleventyConfig);
 
   eleventyConfig.addGlobalData("pathPrefix", PATH_PREFIX);
-
-  eleventyConfig.amendLibrary("md", amendMarkdown);
 
   for (const configure of CONFIGURATORS) {
     await configure(eleventyConfig);

@@ -1,4 +1,3 @@
-import markdownIt from "markdown-it";
 import Liquid from "./Engines/Liquid.js";
 
 export const BUILTIN_EXTENSIONS = Object.freeze(["liquid", "md", "html"]);
@@ -6,7 +5,6 @@ export const BUILTIN_EXTENSIONS = Object.freeze(["liquid", "md", "html"]);
 // One instance per build. Layout lookup and file discovery share the same order.
 export default class ExtensionMap {
 	#liquid;
-	#markdown;
 	layouts = new Map();
 
 	constructor(config) {
@@ -17,17 +15,6 @@ export default class ExtensionMap {
 
 	get liquid() {
 		return (this.#liquid ??= new Liquid(this.config));
-	}
-
-	get markdown() {
-		if (!this.#markdown) {
-			const md = markdownIt({ html: true }).disable("code");
-			for (const amend of this.config.libraryAmendments.md) {
-				amend(md);
-			}
-			this.#markdown = md;
-		}
-		return this.#markdown;
 	}
 
 	getFileList(path) {

@@ -25,8 +25,7 @@ export default class UserConfig {
     addFilter(name: string, callback: Callback): void;
     addShortcode(name: string, callback: Callback): void;
     addPassthroughCopy(source: string | Record<string, string>): this;
-    amendLibrary(engineName: "liquid" | "md", callback: Callback): void;
-    setLiquidOptions(options: object): void;
+    liquidCache: boolean;
     addWatchTarget(target: string, options?: { resetConfig?: boolean }): void;
     addExtension(extension: string, compiler: FileCompiler): void;
     addGlobalData(name: string, data: unknown): this;

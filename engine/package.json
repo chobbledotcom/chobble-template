@@ -24,6 +24,10 @@
 			"types": "./types/front-matter.d.ts",
 			"default": "./src/FrontMatter.js"
 		},
+		"./markdown": {
+			"types": "./types/markdown.d.ts",
+			"default": "./src/Engines/Markdown.js"
+		},
 		"./UserConfig": { "types": "./types/UserConfig.d.ts" }
 	},
 	"engines": { "node": ">=22.15" },

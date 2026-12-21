@@ -20,10 +20,9 @@ export default class UserConfig {
 	usesGraph;
 	pathPrefix = "/";
 	collections = {};
-	liquidOptions = {};
+	liquidCache = false;
 	liquidFilters = {};
 	liquidShortcodes = {};
-	libraryAmendments = { liquid: [], md: [] };
 	transforms = {};
 	globalData = Object.create(null);
 	layoutAliases = {};
@@ -109,12 +108,6 @@ export default class UserConfig {
 		this.fileCompilers.set(extension, compiler);
 	}
 
-	amendLibrary(engineName, callback) {
-		const amendments = this.libraryAmendments[engineName.toLowerCase()];
-		if (!amendments) throw new UserConfigError(`Unsupported library: ${engineName}`);
-		amendments.push(callback);
-	}
-
 	addLayoutAlias(from, to) {
 		this.layoutAliases[from] = to;
 	}
@@ -123,9 +116,5 @@ export default class UserConfig {
 		if (resetConfig || !this.additionalWatchTargets.has(target)) {
 			this.additionalWatchTargets.set(target, Boolean(resetConfig));
 		}
-	}
-
-	setLiquidOptions(options) {
-		this.liquidOptions = options;
 	}
 }

@@ -1,4 +1,5 @@
 import { BuildError } from "./Errors.js";
+import { renderMarkdown } from "./Engines/Markdown.js";
 
 class TemplateRenderUnknownEngineError extends BuildError {}
 
@@ -49,9 +50,8 @@ export default class TemplateRender {
 		const render = liquid ? this.extensionMap.liquid.compile(source, this.inputPath) : null;
 		if (!markdown) return render ?? (() => source);
 
-		const md = this.extensionMap.markdown;
 		return render
-			? async (data) => md.render(await render(data), data)
-			: (data) => md.render(source, data);
+			? async (data) => renderMarkdown(await render(data))
+			: () => renderMarkdown(source);
 	}
 }

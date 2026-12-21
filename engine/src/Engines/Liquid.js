@@ -1,46 +1,22 @@
 import { Tokenizer, evalToken, Liquid as LiquidJs } from "liquidjs";
 import { dirname } from "node:path";
 
-// Strict Liquid contexts throw when reading missing variables. Keep those
-// lookups lazy so callbacks that don't need a page can run without one.
-function bindScope(target, context) {
-	for (const key of ["page", "eleventy"]) {
-		if (context.strictVariables) {
-			target[key] = () => context.get([key]);
-		} else {
-			const value = context.get([key]);
-			if (value) target[key] = value;
-		}
-	}
-	return target;
-}
-
 export default class Liquid {
 	constructor(config) {
 		const { includes, input } = config.directories;
-		this.liquidOptions = config.liquidOptions;
 		this.liquidLib = new LiquidJs({
 			root: [includes, input],
 			extname: ".liquid",
 			strictFilters: true,
 			jsTruthy: true,
-			...this.liquidOptions,
+			cache: config.liquidCache,
 		});
-		for (const amend of config.libraryAmendments.liquid) {
-			amend(this.liquidLib);
-		}
 		for (const [name, filter] of Object.entries(config.liquidFilters)) {
-			this.liquidLib.registerFilter(name, Liquid.wrapFilter(filter));
+			this.liquidLib.registerFilter(name, filter);
 		}
 		for (const [name, shortcode] of Object.entries(config.liquidShortcodes)) {
 			this.liquidLib.registerTag(name, Liquid.shortcode(shortcode));
 		}
-	}
-
-	static wrapFilter(fn) {
-		return function (...args) {
-			return fn.apply(bindScope(this, this.context), args);
-		};
 	}
 
 	static parseArguments(args) {
@@ -71,7 +47,7 @@ export default class Liquid {
 				for (const token of this.orderedArgs) {
 					args.push(yield evalToken(token, ctx));
 				}
-				return yield fn.apply(bindScope({ ctx }, ctx), args);
+				return yield fn(...args);
 			},
 		};
 	}
@@ -82,24 +58,18 @@ export default class Liquid {
 	}
 
 	needsCompilation(str) {
-		let options = this.liquidLib.options;
-
-		return (
-			str.indexOf(options.tagDelimiterLeft) !== -1 ||
-			str.indexOf(options.outputDelimiterLeft) !== -1
-		);
+		return str.includes("{%") || str.includes("{{");
 	}
 
 	compile(str, inputPath) {
 		const engine = this.liquidLib;
 		const parsed = engine.parse(str, inputPath);
-		const defaults = this.liquidOptions?.globals;
 		const root = [dirname(inputPath)];
 
 		// Pagination variants share the parsed template, not the page globals.
 		return (data) => engine.render(parsed, data, {
 			root,
-			globals: { page: data?.page, eleventy: data?.eleventy, collections: data?.collections, ...defaults },
+			globals: { page: data.page, eleventy: data.eleventy, collections: data.collections },
 		});
 	}
 }

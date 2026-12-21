@@ -263,7 +263,7 @@ test("editing a cached Liquid include updates both the page and its layout", () 
       dir,
       ".eleventy.js",
       `export default config => {
-         config.setLiquidOptions({ cache: true });
+         config.liquidCache = true;
          config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
        };`,
     );
