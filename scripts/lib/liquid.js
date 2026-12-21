@@ -23,7 +23,7 @@ export const liquidProject = () => {
   };
 };
 
-/** @typedef {{ inputs: string, blocks: Record<string, string> }} Scopes */
+/** @typedef {{ inputs: string, blocks: Record<string, string>, authored: Record<string, string> }} Scopes */
 
 /**
  * @typedef {Awaited<ReturnType<typeof liquidContent>>} Page
@@ -60,8 +60,9 @@ const pageScope = (file, scopes, { data, pagination, computed }, block) => {
 
 /** @param {string} file @param {Scopes} scopes @param {Page} page @param {string} [block] */
 const projectFile = async (file, scopes, page, block) => {
-  const { fragments, pagination } = page;
-  if (!fragments.length && !pagination) return flatten("export {};");
+  const { fragments, pagination, checks } = page;
+  if (!fragments.length && !pagination)
+    return flatten(["export {};\n", checks]);
   const scope = pageScope(file, scopes, page, block);
   const parts = [];
   for (const fragment of fragments) {
@@ -77,7 +78,7 @@ const projectFile = async (file, scopes, page, block) => {
     if (typeof body === "object" && "diagnostics" in body) return body;
     parts.push(body);
   }
-  return flatten([scope, prelude, checkPagination(pagination), parts]);
+  return flatten([checks, scope, prelude, checkPagination(pagination), parts]);
 };
 
 /** @param {string} fileName @param {string} content @param {Scopes} scopes */
@@ -95,18 +96,20 @@ export const transformLiquid = async (fileName, content, scopes) => {
     return projectFile(
       file,
       scopes,
-      { data: {}, computed: [], fragments, pagination: undefined },
+      { data: {}, computed: [], fragments, pagination: undefined, checks: "" },
       block,
     );
   }
-  const page = await liquidContent(file, content).catch((error) => {
-    const [start, end] = error instanceof YAMLError ? error.pos : [0, 0];
-    return diagnostic(
-      error.message,
-      start,
-      Math.min(content.length, end) - start,
-    );
-  });
+  const page = await liquidContent(file, content, scopes.authored).catch(
+    (error) => {
+      const [start, end] = error instanceof YAMLError ? error.pos : [0, 0];
+      return diagnostic(
+        error.message,
+        start,
+        Math.min(content.length, end) - start,
+      );
+    },
+  );
   if ("diagnostics" in page) return page;
   return projectFile(file, scopes, page);
 };

@@ -257,6 +257,12 @@ There is no CMS declaration file to regenerate. `npm run typecheck:strict`
 checks `.html`, `.liquid`, `.md`, `.yaml` and `.yml` under `src/`. The
 coverage gate compares that inventory with TypeScript's file list.
 
+The checker validates `blocks` in front matter and standalone YAML against
+the block schemas, even without Liquid. It checks block names, required
+fields, field types and nested keys. You can omit fields with defaults.
+The build still validates rendered content and constraints such as nonblank
+text that TypeScript's string type does not express.
+
 The checker reads Liquid in page bodies, permalinks, `eleventyComputed`
 values and strings nested in `blocks`. Standalone YAML content uses the
 same field names. Other metadata stays literal. Each block string gets

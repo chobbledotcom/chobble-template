@@ -22,9 +22,9 @@ const sharedFields = /** @type {Record<string, Record<string, Field>>} */ ({
   items: ITEMS_FILTERABLE_FIELDS,
 });
 
-/** @param {Field} field @returns {string} */
-const valueType = ({ type, fields }) => {
-  if (fields) return `{ ${properties(fields)} }`;
+/** @param {Field} field @param {boolean} [authored] @returns {string} */
+const valueType = ({ type, fields }, authored = false) => {
+  if (fields) return `{ ${properties(fields, authored)} }`;
   if (type === "number" || type === "boolean") return type;
   if (["string", "markdown", "image", "reference"].includes(type)) {
     return "string";
@@ -32,29 +32,34 @@ const valueType = ({ type, fields }) => {
   throw new Error(`No Liquid type for block field of type "${type}"`);
 };
 
-/** @param {Field} field */
-const fieldType = (field) => {
-  const value = valueType(field);
+/** @param {Field} field @param {boolean} [authored] */
+const fieldType = (field, authored = false) => {
+  const value = valueType(field, authored);
   const item = field.allowPipeDelimitedItems
-    ? `PipeDelimited<${value}>`
+    ? pipeItem(value, authored)
     : value;
   return field.list ? `Array<${item}>` : item;
 };
 
-/** @param {Record<string, Field>} fields @returns {string} */
-const properties = (fields) =>
+/** @param {string} value @param {boolean} authored */
+const pipeItem = (value, authored) =>
+  authored ? `${value} | \`\${string}|\${string}\`` : `PipeDelimited<${value}>`;
+
+/** @param {Record<string, Field>} fields @param {boolean} [authored] @returns {string} */
+const properties = (fields, authored = false) =>
   Object.entries(fields)
     .map(([name, field]) => {
       // Defaults are applied before rendering, including false and empty strings.
-      const optional = field.required || "default" in field ? "" : "?";
-      return `${JSON.stringify(name)}${optional}: ${fieldType(field)};`;
+      const optional = !field.required && (authored || !("default" in field));
+      const nullable = authored && optional ? " | null" : "";
+      return `${JSON.stringify(name)}${optional ? "?" : ""}: ${fieldType(field, authored)}${nullable};`;
     })
     .join(" ");
 
-/** @param {string} type */
-const blockType = (type) => {
+/** @param {string} type @param {boolean} authored */
+const blockType = (type, authored) => {
   const fields = { ...CONTAINER_FIELDS, ...schemas[type] };
-  return `{ type: ${JSON.stringify(type)}; ${properties(fields)} }`;
+  return `{ type: ${JSON.stringify(type)}; ${properties(fields, authored)} }`;
 };
 
 const scopes = () => {
@@ -71,10 +76,13 @@ const scopes = () => {
   }`;
   return {
     inputs: `Includes<${shared}, ${paths.map((path) => JSON.stringify(path)).join(" | ")}>`,
+    authored: Object.fromEntries(
+      Object.keys(schemas).map((type) => [type, blockType(type, true)]),
+    ),
     blocks: Object.fromEntries(
       Array.from(templates, ([template, types]) => [
         template,
-        types.map(blockType).join(" | "),
+        types.map((type) => blockType(type, false)).join(" | "),
       ]),
     ),
   };

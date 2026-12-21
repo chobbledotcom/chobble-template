@@ -7,6 +7,24 @@ const checkContent = (files) => checkMappedFiles(files, { checkJs: false });
 
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({
+    "src/pages/blocks.md": `---
+blocks:
+  - type: hero
+    content: Welcome
+    dark: true
+    buttons: [{ text: Go, href: / }]
+  - type: contact-form
+    fields: [{ label: Message, rows: 3 }]
+  - type: stats
+    items: ['2|Pages', { value: '3', label: Posts }]
+---`,
+    "src/data.yml": `blocks:
+  - type: contact-form
+  - type: markdown
+    content: Hello`,
+    "src/cards.yaml": `- type: cta
+  content: Next
+  button: { text: Go, href: /next/ }`,
     "src/pages/indexed.md": `---
 groups:
   - { title: [Before], label: Label, inner: [{ part: A }] }
@@ -20,7 +38,7 @@ eleventyComputed:
 {{ groups.first.inner.first.part }} {{ groups.first.inner.first.caption }}`,
     "src/pages/cascade.md": `---
 blocks: [{ content: '{{ shadowed }}' }]
-override:blocks: [{ content: '{{ extra.label }}' }]
+override:blocks: [{ type: markdown, content: '{{ extra.label }}' }]
 override:extra:
   override:label: Label
 override:pagination: { data: collections.docsReferences, size: 1, alias: doc }
@@ -133,6 +151,7 @@ defaults: &defaults
   permalink: /{{ notRendered }}/
   blocks: [{ content: '{{ notRendered }}' }]
 entry: &entry
+  type: markdown
   content: '{{ overridden }}'
 <<: [{ permalink: '/{{ site.name }}/' }, *defaults]
 blocks:
@@ -206,6 +225,50 @@ blocks:
 let diagnostics = null;
 beforeAll(() => {
   diagnostics = checkContent({
+    "src/pages/button.md": `---
+blocks:
+  - type: hero
+    content: Welcome
+    buttons:
+      - text: Contact us
+        hreff: /contact/
+---`,
+    "src/snippets/panel.md":
+      "---\r\nblocks:\r\n  - type: hero\r\n    content: Welcome\r\n    daark: false\r\n---",
+    "src/pages/mixed.md": `---
+blocks:
+  - type: markdown
+    content: '{{ site.badfield }}'
+    compact: 'true'
+---`,
+    "src/names.yml": `blocks:
+  - type: heerro
+  - type: markdown
+  - content: Oops`,
+    "src/form.yaml": `- type: contact-form
+  fields:
+    - label: Notes
+      rows: '6'
+    - label: Choose
+      options: [A, 2]`,
+    "src/nested.yaml": `blocks:
+  - type: cta
+    content: Here
+    button: { text: Next }`,
+    "src/list.yml": `blocks:
+  - type: hero
+    content: Hello
+    buttons: { text: Go, href: / }`,
+    "src/shape.yml": "blocks: { type: hero, content: Welcome }",
+    "src/alias.yml": `details: &details
+  contnet: Example
+override:blocks:
+  - type: markdown
+    content: Real
+    <<: *details`,
+    "src/stats.yml": `blocks:
+  - type: stats
+    items: [invalid]`,
     "src/pages/cascade.md": `---
 override:blocks:
   - content: '{{ site.badd }}'
@@ -330,6 +393,20 @@ blocks:
 }, 15000);
 
 test.each([
+  ["misspelled nested key", /button\.md\(7,9\).*'hreff'/],
+  ["unknown block field", /panel\.md\(5,5\).*'daark'/],
+  ["quoted boolean", /mixed\.md\(5,5\).*not assignable/],
+  ["Liquid alongside a bad block", /mixed\.md\(4,\d+\).*'badfield'/],
+  ["unknown block type", /names\.yml\(2,\d+\).*heerro/],
+  ["missing required field", /names\.yml\(3,5\).*content.*missing/],
+  ["missing discriminator", /names\.yml\(4,5\).*'type'.*missing/],
+  ["nested number", /form\.yaml\(4,7\).*not assignable/],
+  ["primitive list element", /form\.yaml\(6,20\).*not assignable/],
+  ["missing nested field", /nested\.yaml\(4,5\).*href.*missing/],
+  ["object instead of list", /list\.yml\(4,\d+\).*'text'/],
+  ["non-array blocks", /shape\.yml\(1,\d+\).*'type'/],
+  ["merged field at its anchor", /alias\.yml\(2,3\).*'contnet'/],
+  ["stat without a delimiter", /stats\.yml\(3,13\).*not assignable/],
   ["override block", /cascade\.md\(3,\d+\).*'badd'/],
   ["override permalink", /cascade\.md\(4,\d+\).*'nmae'/],
   ["override computed value", /cascade\.md\(6,\d+\).*'labl'/],

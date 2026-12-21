@@ -1,7 +1,8 @@
 import { splitFrontMatter } from "@chobble/engine/front-matter";
-import { isScalar, parseDocument, Scalar, visit } from "yaml";
+import { isScalar, parseDocument } from "yaml";
 import { getData, pathParts, setPageData } from "#engine/Data/DataPath.js";
 import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
+import { checkBlocks, locateValues } from "#scripts/lib/liquid-blocks.js";
 import { scalarOffset } from "#scripts/lib/liquid-scalar.js";
 
 /**
@@ -12,26 +13,19 @@ import { scalarOffset } from "#scripts/lib/liquid-scalar.js";
 /** @param {string} content */
 const hasLiquid = (content) => content.includes("{{") || content.includes("{%");
 
-/** @param {unknown} node @returns {node is Scalar<string>} */
+/** @param {unknown} node @returns {node is import("yaml").Scalar<string>} */
 const isText = (node) => isScalar(node) && typeof node.value === "string";
 
 /** Keep the original text nodes as the values returned by toJS. This lets
  * YAML handle aliases and merge precedence, then the engine handle override:
  * keys, without losing source ranges. JSON.stringify unwraps the scalars
  * again when emitting the page's TypeScript data literal.
- * @param {string} yaml @returns {Fields} */
-const contentData = (yaml) => {
+ * @param {string} yaml @param {import("#scripts/lib/liquid-blocks.js").Locations} locations @returns {Fields} */
+const contentData = (yaml, locations) => {
   if (!yaml) return {};
   const doc = parseDocument(yaml, { keepSourceTokens: true, merge: true });
   if (doc.errors.length) throw doc.errors[0];
-  visit(doc, {
-    Scalar: (key, node) => {
-      if (key === "key" || !isText(node)) return;
-      const wrapper = new Scalar(node);
-      wrapper.anchor = node.anchor;
-      return wrapper;
-    },
-  });
+  locateValues(doc, locations);
   const data = doc.toJS();
   if (Array.isArray(data)) return { blocks: data };
   return isPlainObject(data) ? mergeData({}, data) : {};
@@ -129,10 +123,12 @@ const splitContent = (file, source) => {
   return { yaml, content };
 };
 
-/** @param {string} file @param {string} source */
-export const liquidContent = async (file, source) => {
+/** @param {string} file @param {string} source @param {Record<string, string>} schemas */
+export const liquidContent = async (file, source, schemas) => {
   const { yaml, content } = splitContent(file, source);
-  const data = contentData(yaml);
+  const locations = new Map();
+  const data = contentData(yaml, locations);
+  const checks = checkBlocks(data.blocks, locations, schemas);
   // Snippet bodies go directly to Markdown, but their blocks still pass
   // through render_block_liquid when included on another page.
   const renderPage = !file.startsWith("snippets/");
@@ -147,5 +143,6 @@ export const liquidContent = async (file, source) => {
     computed,
     pagination: renderPage ? paginationPaths(data) : undefined,
     fragments,
+    checks,
   };
 };
