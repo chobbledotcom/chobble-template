@@ -1,6 +1,6 @@
-import { createDebug } from "./Util/DebugLogUtil.js";
+import { debuglog } from "node:util";
 
-const debug = createDebug("ErrorHandler");
+const debug = debuglog("chobble:errors");
 
 export class BuildError extends Error {
 	constructor(message, cause) {

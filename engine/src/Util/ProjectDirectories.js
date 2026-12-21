@@ -1,7 +1,6 @@
 import { statSync } from "node:fs";
 import path from "node:path";
 import { fileKey } from "./PathNormalizer.js";
-import { isDynamicPattern } from "tinyglobby";
 
 const relative = (file) => path.isAbsolute(file) ? path.relative(".", file) : file;
 const directory = (dir) => {
@@ -11,49 +10,26 @@ const directory = (dir) => {
 
 export default class ProjectDirectories {
 	input = "./";
-	inputFile;
-	inputGlob;
 	output = "./_site/";
 
-	constructor({ input, inputDir, output }) {
-		if (input) this.#setInput(input, inputDir);
+	constructor({ input, output }) {
+		this.apply({ input, output });
+	}
+
+	apply({ input, output, data = "_data", includes = "_includes", layouts }) {
+		if (input) {
+			if (!statSync(input, { throwIfNoEntry: false })?.isDirectory()) {
+				throw new Error(`Expected an existing input directory, got "${input}".`);
+			}
+			this.input = directory(relative(input));
+		}
 		if (output !== undefined) this.output = directory(relative(output));
-		this.#setSubdirectories({});
-	}
-
-	#setInput(input, inputDir) {
-		const file = relative(input) || ".";
-		const stat = statSync(file, { throwIfNoEntry: false });
-		if (stat?.isDirectory()) {
-			this.input = directory(file);
-			return;
-		}
-		if (stat) {
-			this.inputFile = fileKey(path.normalize(file));
-		} else if (isDynamicPattern(file)) {
-			this.inputGlob = file;
-		} else {
-			throw new Error(`The input path "${input}" must exist or be a glob.`);
-		}
-		if (inputDir && !statSync(inputDir, { throwIfNoEntry: false })?.isDirectory()) {
-			throw new Error(`Input directory "${inputDir}" must exist.`);
-		}
-		this.input = directory(inputDir ? relative(inputDir) : path.dirname(file));
-	}
-
-	#setSubdirectories({ data = "_data", includes = "_includes", layouts }) {
 		// These paths are input-relative. An empty string means the input itself;
 		// omitting layouts makes layout lookup use the includes directory.
 		const child = (dir) => directory(path.join(this.input, dir || ""));
 		this.data = child(data);
 		this.includes = child(includes);
 		this.layouts = layouts === undefined ? undefined : child(layouts);
-	}
-
-	apply(dir) {
-		if (dir.input && directory(relative(dir.input)) !== this.input) this.#setInput(dir.input);
-		if (dir.output !== undefined) this.output = directory(relative(dir.output));
-		this.#setSubdirectories(dir);
 	}
 
 	isTemplateFile(filePath) {

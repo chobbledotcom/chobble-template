@@ -15,7 +15,9 @@ test("passes assigned and loop variables into includes, allowing explicit overri
     "src/_includes/list-item.html": `{{ item.data.name }} {% include 'list-item-link.html' %}`,
     "src/_includes/form/scoped-colors.html": `{% capture input %}form/scoped-field.html{% endcapture %}
       {% include input, id: 'bg', label: 'Background' %}`,
-    "src/utils/extra.liquid": `---\nformat: '%Y'\n---\n{{ page.date | date: format }}`,
+    "src/utils/extra.liquid": `---\nformat: '%Y'\n---\n{{ page.date | date: format }}
+      {% if production %}{{ page.url | url }}{% endif %}
+      {% assign dates = page.inputPath | gitDates: collections.all %}`,
     "src/utils/redirects.html": `{% assign redirect_url = redirect.to %}{% include 'redirect-page.html' %}`,
     "src/_layouts/base.html":
       "{% for social in site.socials %}{{ social[0] | socialIcon }}{% endfor %}",
@@ -34,13 +36,17 @@ beforeAll(() => {
       "{% for choice in options %}{{ choice.lable }}{% endfor %}",
     "src/_includes/design-system/hero-content.html":
       "{{ block.buttons.first.lnik }}",
-    "src/_includes/search-box.html": `{% include 'hashtag-text.html', text: 3 %}`,
+    "src/_includes/search-box.html": `{% include 'hashtag-text.html', text: 3 %}
+      {% assign partial = 'hashtag-text.html' %}
+      {% include partial, txet: 'Search' %}`,
     "src/_includes/form/scoped-colors.html": `{% capture input %}form/scoped-field.html{% endcapture %}
       {% include input, id: 'bg', lable: 'Background' %}`,
     "src/utils/feed.liquid": `---\natomDate: '%Y'\n---\n{% for post in collections.news %}\n{{ post.data.titel }}\n{% endfor %}`,
     "src/utils/redirects.html": "{{ redirect.destinaton }}",
     "src/more/new.liquid": "{{ site.nmae | escape }}",
-    "src/more/new.html": "{{ page.url | htmlBaseUrl: 42 }}",
+    "src/more/new.html": `{{ page.url | htmlBaseUrl: 42 }}
+      {{ page.url | url: "/extra/" }}
+      {{ eleventy.generator }}`,
   });
 }, 15000);
 
@@ -54,12 +60,15 @@ test.each([
   ["recursive menu entry", /navigation-items\.html.*'titel'/],
   ["theme editor option", /field\.html.*'lable'/],
   ["shared block field", /hero-content\.html.*'lnik'/],
-  ["wrong explicit argument type", /search-box\.html.*not assignable/],
+  ["wrong explicit argument type", /search-box\.html\(1,\d+\).*not assignable/],
+  ["assigned include parameter", /search-box\.html\(3,\d+\).*'txet'/],
   ["captured include parameter", /scoped-colors\.html\(2,\d+\).*'lable'/],
   ["feed field after front matter", /feed\.liquid\(5,14\).*'titel'/],
   ["redirect alias", /redirects\.html.*'destinaton'/],
   ["new Liquid page", /new\.liquid.*'nmae'/],
-  ["new HTML page", /new\.html.*not assignable/],
+  ["new HTML page", /new\.html\(1,\d+\).*not assignable/],
+  ["extra URL prefix", /new\.html\(2,\d+\).*Expected 1 argument/],
+  ["removed engine metadata", /new\.html\(3,\d+\).*'eleventy'/],
 ])("reports %s in the original template", (_, message) => {
   expect(errors.status).not.toBe(0);
   expect(errors.output).toMatch(message);

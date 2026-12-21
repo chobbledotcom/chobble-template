@@ -112,17 +112,30 @@ const paginationPaths = (data) => {
   };
 };
 
+/** @param {string} yaml @returns {Fields} */
+const standaloneData = (yaml) => {
+  const data = contentData(yaml);
+  if (Array.isArray(data)) return { blocks: data };
+  return isPlainObject(data) ? mergeData({}, data) : {};
+};
+
 /** Use the engine's fence boundaries. Pad the opening fence so YAML token
  * ranges, including CRLFs and a possible BOM, are already file-relative.
  * @param {string} file @param {string} source */
 const splitContent = (file, source) => {
-  if (/\.ya?ml$/.test(file)) return { yaml: source, content: "" };
+  if (/\.ya?ml$/.test(file))
+    return { yaml: source, content: "", data: standaloneData(source) };
   const { header, content, language } = splitFrontMatter(source);
-  if (language && !["yaml", "yml", "json"].includes(language)) {
-    throw new Error(`Unsupported front matter language: ${language}`);
+  if (header === undefined) return { yaml: "", content, data: {} };
+  const yaml = " ".repeat(source.indexOf("\n")) + header;
+  const fields = parseFrontMatterData(language, yaml, contentData);
+  // Only after strict JSON parsing, recover its scalar source ranges.
+  const data = language === "json" ? contentData(yaml, true) : fields;
+  if ("tags" in data) {
+    const tags = isText(data.tags) ? data.tags.value : data.tags;
+    data.tags = normalizePageTags(tags, file);
   }
-  const yaml = header ? " ".repeat(source.indexOf("\n")) + header : "";
-  return { yaml, content };
+  return { yaml, content, data: mergeData({}, data) };
 };
 
 /** @param {string} file @param {string} source @param {Record<string, string>} schemas */
