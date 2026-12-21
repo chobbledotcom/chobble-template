@@ -31,6 +31,13 @@ const checkReferences = (pages) =>
 
 test("resolves local files, CMS paths and collection tags without treating generated values as filenames", () => {
   const result = checkReferences({
+    "src/pages/computed.md": `---
+thumbnail: /images/old.svg
+gallery: [missing.svg]
+eleventyComputed:
+  thumbnail: /images/card.svg
+  gallery[0]: card.svg
+---`,
     "src/guide-pages/intro.md": `---
 layout: article
 thumbnail: /images/card.svg
@@ -94,6 +101,11 @@ guide-category: promo
 {% image 'missing.png', 'Photo' %}
 {{ 'no-snippet' | snippet_blocks | size }}
 {{ '/files/lost.txt' | fileInfo }}`,
+    "src/pages/computed-missing.md": `---
+eleventyComputed:
+  thumbnail: /images/lost.svg
+  gallery: [bad-gallery.jpg]
+---`,
     "src/pages/bad-tags.md": "---\ntags: 1\n---\n{{ site.badTagField }}",
     "src/excluded.yml": "blocks: [{ type: items, collection: hidden }]",
     "src/relative.yml": "blocks: [{ type: include, file: ./unknown.html }]",
@@ -126,6 +138,8 @@ test.each([
   ["start.md", 7, "missing.png"],
   ["start.md", 8, "no-snippet"],
   ["start.md", 9, "/files/lost.txt"],
+  ["computed-missing.md", 3, "/images/lost.svg"],
+  ["computed-missing.md", 4, "bad-gallery.jpg"],
   ["bad-tags.md", 2, "not assignable"],
   ["bad-tags.md", 4, "badTagField"],
   ["excluded.yml", 1, "hidden"],

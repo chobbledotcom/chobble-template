@@ -81,7 +81,7 @@ const pagePath = (data, key) =>
  * @param {Fragment[]} [fragments] */
 const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   const remaining = { blocks: data.blocks, permalink: data.permalink };
-  const effective = { blocks: data.blocks };
+  const effective = { ...data };
   const definitions =
     renderPage && isPlainObject(data.eleventyComputed)
       ? computedLeaves(data.eleventyComputed)
@@ -89,7 +89,7 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   const computed = definitions.map(({ key, source, node }) => {
     collectStrings(yaml, false, node, fragments, key);
     const target = pagePath(data, key);
-    if (target[0] === "blocks") setPageData(effective, target, node);
+    setPageData(effective, target, node);
     // Mask only the overwritten input, leaving sibling fields and any
     // other uses of the same YAML anchor in the original page intact.
     if (getData(remaining, target) !== undefined)
@@ -99,7 +99,7 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   if (remaining.blocks) collectStrings(yaml, true, remaining.blocks, fragments);
   if (renderPage && remaining.permalink)
     collectStrings(yaml, false, remaining.permalink, fragments);
-  return { fragments, computed, blocks: effective.blocks };
+  return { fragments, computed, effective };
 };
 
 /** @param {Fields} data */
@@ -137,14 +137,14 @@ export const liquidContent = async (file, source, schemas) => {
   // Snippet bodies go directly to Markdown, but their blocks still pass
   // through render_block_liquid when included on another page.
   const renderPage = !file.startsWith("snippets/");
-  const { fragments, computed, blocks } = fieldFragments(
+  const { fragments, computed, effective } = fieldFragments(
     yaml,
     data,
     renderPage,
   );
   const checks = [
-    checkPageReferences(data, file, locations),
-    checkBlocks(blocks, locations, schemas, data.blocks),
+    checkPageReferences(effective, file, locations),
+    checkBlocks(effective.blocks, locations, schemas, data.blocks),
   ];
   // Only the blocks reach the caller. Snippet metadata is not in its scope.
   if (renderPage && hasLiquid(content)) {
