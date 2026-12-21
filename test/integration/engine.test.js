@@ -379,6 +379,46 @@ test("a re-exported config dependency reloads through a package alias", () => {
   });
 });
 
+test("a post edit refreshes collection bodies and navigation in a layout include", () => {
+  withTempDir("watch-collections", (dir) => {
+    fs.mkdirSync(path.join(dir, "_includes"));
+    const write = (file, text) => createTempFile(dir, file, text);
+    write(
+      ".eleventy.js",
+      `export default config => {
+         config.addCollection("menu", api => api.getFilteredByTag("news"));
+         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
+       };`,
+    );
+    write("index.liquid", "---\nlayout: shell\n---\nHome");
+    write("_includes/shell.html", "{% include 'nav.html' %}:{{ content }}");
+    write("_includes/nav.html", "{{ collections.menu[0].data.title }}");
+    write(
+      "feed.liquid",
+      "---\neleventyExcludeFromCollections: true\n---\n{% for item in collections.news %}{{ item.data.title }}:{{ item.content }};{% endfor %}",
+    );
+    write(
+      "fixed.liquid",
+      "---\ntags: news\ntitle: Fixed\ndate: 2026-01-02\n---\nOther",
+    );
+    write(
+      "post.liquid",
+      "---\ntags: news\ntitle: Old\ndate: 2026-01-01\n---\nFirst",
+    );
+    runWatchingEngine(
+      dir,
+      "watch",
+      `const rebuilt = once(process, "rebuilt");
+       writeFileSync("post.liquid", ${JSON.stringify("---\ntags: news\ntitle: New\ndate: 2026-01-01\n---\nSecond")});
+       await rebuilt;`,
+    );
+    expect(readIndex(dir)).toBe("New:Home");
+    expect(
+      fs.readFileSync(path.join(dir, "_site/feed/index.html"), "utf8"),
+    ).toBe("New:Second;Fixed:Other;");
+  });
+});
+
 test("moving a page between tags rebuilds the former listing only once", () => {
   withTempDir("tag-change", (dir) => {
     fs.mkdirSync(path.join(dir, "src"));

@@ -23,11 +23,13 @@ class TemplateMap {
 	inputPathMap = new Map();
 	#deferred = [];
 
-	constructor(entries, config) {
+	constructor(entries, config, tracking) {
 		this.map = entries;
 		this.config = config;
 		for (const entry of entries) {
-			entry.data.collections = this.collectionsData;
+			entry.data.collections = tracking
+				? tracking.observeCollections(entry, this.collectionsData)
+				: this.collectionsData;
 			this.inputPathMap.set(entry.inputPath, entry);
 		}
 	}

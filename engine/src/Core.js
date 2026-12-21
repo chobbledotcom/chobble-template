@@ -63,6 +63,7 @@ export default class Core {
 			templateData,
 			extensionMap,
 			dryRun: this.options.dryRun ?? false,
+			trackCollections: this.incremental,
 			incrementalFiles: incremental ? changes : [],
 		};
 		return new TemplateWriter(build, this.files);

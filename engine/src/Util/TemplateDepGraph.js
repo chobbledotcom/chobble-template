@@ -17,6 +17,8 @@ function paginationSource(key) {
 // Rebuild from the current data cascade. Keeping old publication edges would
 // cause a page that left a tag to keep invalidating its former consumers.
 export class TemplateDepGraph extends DepGraph {
+	#readers = new Set();
+
 	constructor(entries, collections) {
 		super({ circular: true });
 		this.link(ALL, CONFIGURED);
@@ -66,20 +68,47 @@ export class TemplateDepGraph extends DepGraph {
 		}
 	}
 
-	// The old graph finds consumers losing items; the new graph finds those gaining them.
+	// Includes, computed fields and layouts can choose a collection dynamically.
+	// Keep those reads out of pagination ordering: a page can list its own tag.
+	observeCollections({ inputPath, data }, collections) {
+		const source = paginationSource(data.pagination?.data);
+		const record = (key) => {
+			if (typeof key === "string" && key !== source) this.#readers.add(inputPath);
+		};
+		return new Proxy(collections, {
+			get(target, key) {
+				record(key);
+				return target[key];
+			},
+			has(target, key) {
+				record(key);
+				return Reflect.has(target, key);
+			},
+			getOwnPropertyDescriptor(target, key) {
+				record(key);
+				return Reflect.getOwnPropertyDescriptor(target, key);
+			},
+			ownKeys: (target) => {
+				this.#readers.add(inputPath);
+				return Reflect.ownKeys(target);
+			},
+		});
+	}
+
+	// Custom collections can depend on any member. Refresh their readers and
+	// downstream paginators, including consumers of tags a changed page left.
 	select(changed, previous) {
 		const write = new Set(changed);
-		for (const path of changed) {
-			if (previous.hasNode(path)) {
-				for (const key of previous.dependantsOf(path)) write.add(key);
-			}
-			for (const key of this.dependantsOf(path)) write.add(key);
-		}
-		const content = new Set();
+		for (const path of previous.#readers) write.add(path);
+		// Set iteration visits new additions once, even when every layout
+		// reads the same navigation collection.
+		const graphs = [previous, this];
 		for (const key of write) {
-			if (key === BASIC || key === CONFIGURED || key.startsWith(PREFIX) || !this.hasNode(key)) continue;
-			for (const dependency of this.dependenciesOf(key)) content.add(dependency);
+			for (const graph of graphs) {
+				if (!graph.hasNode(key)) continue;
+				for (const consumer of graph.directDependantsOf(key)) write.add(consumer);
+			}
 		}
-		return { write, content };
+		return write;
 	}
 }

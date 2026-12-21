@@ -58,15 +58,18 @@ export default class TemplateWriter {
 		const entries = await Promise.all(inputs.map((path) => this.#entry(path)));
 		const graph = new TemplateDepGraph(entries, config.collections);
 		if (changed) {
-			const { write, content } = graph.select(changed, config.usesGraph);
-			for (const { template, inputPath } of entries) {
+			const write = graph.select(changed, config.usesGraph);
+			for (const { template, inputPath, data } of entries) {
 				if (write.has(inputPath)) continue;
-				template.renderMode = content.has(inputPath) ? "content" : "skip";
+				// A newly edited consumer can request any member's body, even if it
+				// didn't use that collection last time. Skip layouts and disk writes.
+				const member = data.eleventyExcludeFromCollections !== true && !template.templateRender.compiler;
+				template.renderMode = member ? "content" : "skip";
 				this.skippedCount++;
 			}
 		}
 
-		const map = new TemplateMap(entries, config);
+		const map = new TemplateMap(entries, config, this.build.trackCollections ? graph : null);
 		await map.cache(graph);
 		const pages = await Promise.all(entries.map((entry) => this.#generate(entry)));
 		return { graph, pages: pages.flat() };
