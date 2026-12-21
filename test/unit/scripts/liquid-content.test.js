@@ -81,7 +81,7 @@ eleventyComputed:
 ---
 {{ count | plus: '1' }} {{ count | strip | plus: 0 | minus: '1' }}`,
     "src/pages/replaced-blocks.md": `---
-blocks: [{ type: markdown, content: '{% not_a_tag %}' }]
+blocks: [{ content: '{% not_a_tag %}' }]
 eleventyComputed:
   blocks: [{ type: markdown, content: '{{ site.name }}' }]
 ---`,
@@ -367,6 +367,11 @@ links: [{ title: Plain }, { title: Linked, href: /target/ }]
 {{ links[0].href }}
 {{ links | map: 'hreff' }}
 {{ links | plus: 1 }}`,
+    "src/pages/computed-schema.md": `---
+blocks: [{ type: markdown, content: Original }]
+eleventyComputed:
+  blocks: [{ type: markdown, content: true }]
+---`,
     "src/pages/replacement-blocks.md": `---
 blocks: [{ type: markdown, content: Old }]
 eleventyComputed:
@@ -456,6 +461,7 @@ test.each([
   ["unknown map key", /typos\.md\(6,\d+\).*hreff/],
   ["list in arithmetic", /typos\.md\(7,\d+\).*not assignable/],
   ["replacement permalink", /replacement\.md\(4,\d+\).*wrongUrl/],
+  ["computed block shape", /computed-schema\.md\(4,\d+\).*not assignable/],
   ["replacement block", /replacement-blocks\.md\(4,\d+\).*newBadField/],
   ["untouched block sibling", /other-field\.md\(2,\d+\).*badSibling/],
   ["snippet-only metadata", /metadata\.md\(6,\d+\).*'extra'/],

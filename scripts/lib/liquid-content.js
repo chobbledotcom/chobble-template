@@ -77,6 +77,7 @@ const pagePath = (data, key) =>
  * @param {Fragment[]} [fragments] */
 const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   const remaining = { blocks: data.blocks, permalink: data.permalink };
+  const effective = { blocks: data.blocks };
   const definitions =
     renderPage && isPlainObject(data.eleventyComputed)
       ? computedLeaves(data.eleventyComputed)
@@ -84,6 +85,7 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   const computed = definitions.map(({ key, source, node }) => {
     collectStrings(yaml, false, node, fragments, key);
     const target = pagePath(data, key);
+    if (target[0] === "blocks") setPageData(effective, target, node);
     // Mask only the overwritten input, leaving sibling fields and any
     // other uses of the same YAML anchor in the original page intact.
     if (getData(remaining, target) !== undefined)
@@ -93,7 +95,7 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   if (remaining.blocks) collectStrings(yaml, true, remaining.blocks, fragments);
   if (renderPage && remaining.permalink)
     collectStrings(yaml, false, remaining.permalink, fragments);
-  return { fragments, computed };
+  return { fragments, computed, blocks: effective.blocks };
 };
 
 /** @param {Fields} data */
@@ -128,11 +130,15 @@ export const liquidContent = async (file, source, schemas) => {
   const { yaml, content } = splitContent(file, source);
   const locations = new Map();
   const data = contentData(yaml, locations);
-  const checks = checkBlocks(data.blocks, locations, schemas);
   // Snippet bodies go directly to Markdown, but their blocks still pass
   // through render_block_liquid when included on another page.
   const renderPage = !file.startsWith("snippets/");
-  const { fragments, computed } = fieldFragments(yaml, data, renderPage);
+  const { fragments, computed, blocks } = fieldFragments(
+    yaml,
+    data,
+    renderPage,
+  );
+  const checks = checkBlocks(blocks, locations, schemas);
   // Only the blocks reach the caller. Snippet metadata is not in its scope.
   if (renderPage && hasLiquid(content)) {
     const start = source.length - content.length;
