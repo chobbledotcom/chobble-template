@@ -130,9 +130,15 @@ export const liquidContent = async (file, source) => {
   // through render_block_liquid when included on another page.
   const renderPage = !file.startsWith("snippets/");
   const { fragments, computed } = fieldFragments(yaml, data, renderPage);
+  // Only the blocks reach the caller. Snippet metadata is not in its scope.
   if (renderPage && hasLiquid(content)) {
     const start = source.length - content.length;
     fragments.push({ content, block: false, offset: (i) => start + i });
   }
-  return { data, computed, pagination: paginationPaths(data), fragments };
+  return {
+    data: renderPage ? data : {},
+    computed: renderPage ? computed : [],
+    pagination: renderPage ? paginationPaths(data) : undefined,
+    fragments,
+  };
 };

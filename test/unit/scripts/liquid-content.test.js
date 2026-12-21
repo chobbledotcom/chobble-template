@@ -28,6 +28,15 @@ override:eleventyComputed:
   override:heading: '{{ doc.slug }}'
 ---
 {{ heading | strip }}`,
+    "src/pages/rendered.md": `---
+kind: hero
+eleventyComputed:
+  kind: '{{ kind | upcase }}'
+  details:
+    type: '{{ site.name | downcase }}'
+---
+{% if kind == 'HERO' %}Hero{% endif %}
+{% if details.type == 'page' %}Page{% endif %}`,
     "src/pages/extend.md": `---
 groups: [{ title: [Before] }]
 eleventyComputed:
@@ -249,6 +258,13 @@ blocks:
   - content: "{{ site.\\u0074ypo }}"`,
     "src/content.yaml": `example: &value "{{ site.typo }}"
 blocks: [{ content: *value }]`,
+    "src/snippets/metadata.md": `---
+extra: { label: Example }
+eleventyComputed: { heading: Banner }
+blocks:
+  - type: markdown
+    content: '{{ extra.label }} {{ heading }} {{ site.name }}'
+---`,
     "src/snippets/form.md":
       "---\nblocks: [{ content: '{{ pageLanguage.labl }}' }]\n---",
     "src/pages/filters.md":
@@ -295,6 +311,8 @@ test.each([
   ["escape in property name", /content\.yml\(5,23\).*'typo'/],
   ["aliased scalar", /content\.yaml\(1,26\).*'typo'/],
   ["snippet block", /form\.md\(2,\d+\).*'labl'/],
+  ["snippet-only metadata", /metadata\.md\(6,\d+\).*'extra'/],
+  ["snippet-only computed key", /metadata\.md\(6,\d+\).*'heading'/],
   ["removed slug filter", /filters\.md\(1,\d+\).*'slugify'/],
   ["unsupported render language", /filters\.md\(2,\d+\).*not assignable/],
 ])("locates %s at its authored position", (_, diagnostic) => {

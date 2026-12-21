@@ -141,10 +141,10 @@ type ReadPath<Data, Parts extends Path> =
 
 // Preserve authored array positions without treating text and numeric
 // fields as constants. Pagination still needs its literal size and source.
-type Authored<T> =
+type Authored<T, Discriminator extends string = "type" | "kind"> =
   T extends string ? string : T extends number ? number : T extends boolean ? boolean :
   T extends object ? {
-    -readonly [K in keyof T]: K extends "type" | "kind" ? T[K] : Authored<T[K]>
+    -readonly [K in keyof T]: K extends Discriminator ? T[K] : Authored<T[K], Discriminator>
   } : T;
 
 type PageData<F> = Overlay<Globals, {
@@ -219,5 +219,5 @@ export type Scope<
   P extends string, I, B, FrontMatter,
   SourcePath extends Path, AliasPath extends Path, Fields extends Definition[], Self extends string,
 > = WithComputed<Paginated<PageData<FrontMatter>, SourcePath, AliasPath>,
-      Fields, Self, Authored<Lookup<FrontMatter, "eleventyComputed">>> &
+      Fields, Self, Authored<Lookup<FrontMatter, "eleventyComputed">, never>> &
   ([B] extends [never] ? TemplateInputs<P, I> : BlockScope<B>);
