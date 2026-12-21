@@ -13,7 +13,9 @@ const checkReferences = (pages) =>
       "src/files/spec.txt": "Product specification",
       "src/images/card.svg": "<svg/>\n",
       "src/guide-categories/help.md": "# Help",
-      "src/news/news.json": '{"tags":["news"]}',
+      "src/news/news.11tydata.js": `export default { tags: ["news", 'notices'] };`,
+      "src/_includes/legal.txt": "Hello {{ name }}",
+      "src/utils/map.xml": "<map/>",
       "src/news/spring.md":
         "---\ntags: [special, hidden]\neleventyExcludeFromCollections: hidden\n---\n# Spring",
       "src/utils/fragment.html": "<span>News</span>",
@@ -34,6 +36,7 @@ blocks:
   - { type: include, file: aside.html }
   - { type: items, collection: news }
   - { type: items, collection: special }
+  - { type: items, collection: notices }
   - type: video-cards
     videos: [{ id: dQw4w9WgXcQ, name: Video, thumbnail_url: "" }]
   - { type: items-array, items: [news/, src/news/spring.md] }
@@ -49,6 +52,8 @@ blocks:
 {{ 'utils/fragment.html' | renderFile: site }}
 {{ 'utils/footer' | renderFile: site }}
 {{ 'aside.html' | renderFile: site }}
+{{ 'legal.txt' | renderFile: site }}
+{{ 'utils/map.xml' | renderFile: site }}
 {{ '/files/spec.txt' | fileInfo | json }}`,
   });
   expect(result.output).toBe("");

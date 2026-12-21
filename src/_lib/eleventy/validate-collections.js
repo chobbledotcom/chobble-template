@@ -19,14 +19,11 @@ import { frozenSet } from "#utils/fp/set.js";
 /** Liquid properties that look like collection names but are not */
 const IGNORED_PROPERTIES = frozenSet(["size", "length"]);
 
-/** Match .addCollection("name" in JS source files */
-const ADD_COLLECTION_PATTERN = /\.addCollection\(\s*"([^"]+)"/g;
-
-/** Match tags: ["name"] in directory data (JSON, or JS like directory-data.js) */
-const TAG_ARRAY_PATTERN = /"?tags"?\s*:\s*\[\s*"([^"]+)"\s*\]/g;
-
-/** Match tags: "name" in directory data (JSON, or JS) */
-const TAG_STRING_PATTERN = /"?tags"?\s*:\s*"([^"]+)"/g;
+/** Match literal names without executing directory modules. */
+const ADD_COLLECTION_PATTERN = /\.addCollection\(\s*["']([^"']+)["']/g;
+const TAG_ARRAY_PATTERN = /\btags\b["']?\s*:\s*\[([^\]]*)\]/g;
+const TAG_STRING_PATTERN = /\btags\b["']?\s*:\s*["']([^"']+)["']/g;
+const TAG_ELEMENT_PATTERN = /["']([^"']+)["']/g;
 
 /** Match collections.NAME (dot notation) in templates */
 const DOT_ACCESS_PATTERN = /collections\.([a-zA-Z_][\w-]*)/g;
@@ -49,39 +46,27 @@ const collectFiles = (dir, predicate) =>
     return predicate(entry.name) ? [fullPath] : [];
   });
 
-/**
- * Extract collection names from files matching a predicate, using the
- * regex's group-1 matches.
- * @param {string} srcDir
- * @param {(name: string) => boolean} filePredicate
- * @param {RegExp} pattern
- * @returns {string[]}
- */
-const extractNamesFromFiles = (srcDir, filePredicate, pattern) =>
-  collectFiles(srcDir, filePredicate).flatMap((file) =>
-    [...fs.readFileSync(file, "utf-8").matchAll(pattern)].map((m) => m[1]),
-  );
+/** @param {string} source @param {RegExp} pattern */
+const captures = (source, pattern) =>
+  Array.from(source.matchAll(pattern), (match) => match[1]);
 
-/**
- * Build the set of all registered collection names from source files.
- * @param {string} srcDir
- */
-export const buildRegisteredNames = (srcDir) =>
-  frozenSet([
-    "all",
-    ...extractNamesFromFiles(
-      srcDir,
-      (n) => n.endsWith(".js"),
-      ADD_COLLECTION_PATTERN,
-    ),
-    ...[TAG_ARRAY_PATTERN, TAG_STRING_PATTERN].flatMap((pattern) =>
-      extractNamesFromFiles(
-        srcDir,
-        (n) => n.endsWith(".js") || n.endsWith(".json"),
-        pattern,
+/** @param {string} srcDir */
+export const buildRegisteredNames = (srcDir) => {
+  const files = collectFiles(srcDir, (name) => /\.js(?:on)?$/.test(name));
+  const names = files.flatMap((file) => {
+    const source = fs.readFileSync(file, "utf-8");
+    return [
+      ...(file.endsWith(".js") ? captures(source, ADD_COLLECTION_PATTERN) : []),
+      ...captures(source, TAG_STRING_PATTERN).flatMap((tags) =>
+        tags.split(","),
       ),
-    ),
-  ]);
+      ...captures(source, TAG_ARRAY_PATTERN).flatMap((list) =>
+        captures(list, TAG_ELEMENT_PATTERN),
+      ),
+    ];
+  });
+  return frozenSet(["all", ...names]);
+};
 
 /**
  * Find all template collection references that are not registered.

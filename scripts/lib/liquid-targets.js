@@ -84,12 +84,12 @@ const liquidNames = (file) =>
 
 /** @param {string[]} files @param {string[]} pages @param {string[]} templates @returns {Omit<Targets, "Collection">} */
 const pathTargets = (files, pages, templates) => {
-  const includes = beneath(templates, "_includes/").flatMap(liquidNames);
+  const includes = beneath(files, "_includes/").flatMap(liquidNames);
   return {
     ...imageTargets(files),
     Download: alternatives(files.flatMap((name) => [name, `/${name}`])),
     Include: alternatives(includes),
-    RenderFile: alternatives([...includes, ...templates.flatMap(liquidNames)]),
+    RenderFile: alternatives([...includes, ...files.flatMap(liquidNames)]),
     Snippet: alternatives(contentNames(pages, "snippets/")),
     Category: alternatives(contentNames(pages, "guide-categories/")),
     Item: alternatives(itemPaths(pages)),
