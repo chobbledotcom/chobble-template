@@ -108,7 +108,7 @@ export type Filters = {
   renderFile(path: string, data: object): string;
   splitHashtags(text: string | Nil): { text: string; isTag: boolean }[];
   transformWithHtmlBase(html: string, base: string, pageUrl: string): string;
-  url(path: string, pathPrefix?: string): string;
+  url(path: string): string;
   validatePageBodyContent(
     content: string,
     layout: string | undefined,
