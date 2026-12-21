@@ -1,6 +1,6 @@
 import { DepGraph } from "dependency-graph";
 import { dependencyProbe } from "./ComputedDataProxy.js";
-import { setData } from "./DataPath.js";
+import { setPageData } from "./DataPath.js";
 
 export default class ComputedData {
 	#fields = new Map();
@@ -14,7 +14,7 @@ export default class ComputedData {
 	async #apply(data, key) {
 		const { value } = this.#fields.get(key);
 		if (value !== undefined) {
-			setData(data, key, typeof value === "function" ? await value(data) : value);
+			setPageData(data, key, typeof value === "function" ? await value(data) : value);
 		}
 	}
 

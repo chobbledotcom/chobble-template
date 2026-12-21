@@ -1,9 +1,8 @@
-import { getData, setData } from "./Data/DataPath.js";
-import { ProxyWrap } from "./Util/Objects/ProxyWrap.js";
+import { getData, setPageData } from "./Data/DataPath.js";
 
 // Paginate an array, keeping shared data (especially collections) out of the
 // per-page copies. Each page resolves its own permalink with the alias in scope.
-export function paginate(data, inputPath) {
+export function* paginate(data, inputPath) {
 	const options = data.pagination;
 	if (!options || typeof options.data !== "string" || !Number.isInteger(options.size) || options.size < 1) {
 		throw new Error(`Expected pagination.data and a positive integer pagination.size in ${inputPath}`);
@@ -29,10 +28,13 @@ export function paginate(data, inputPath) {
 		{ length: Math.ceil(items.length / size) },
 		(_, index) => items.slice(index * size, (index + 1) * size),
 	);
-	return pages.map((page, pageNumber) => {
-		const group = size === 1 ? [page] : page;
-		const overrides = { page: {}, pagination: { items: group, pages, pageNumber } };
-		if (alias) setData(overrides, alias, page);
-		return ProxyWrap(overrides, data);
-	});
+	for (const [pageNumber, page] of pages.entries()) {
+		const variant = {
+			...data,
+			page: { ...data.page },
+			pagination: { ...options, items: size === 1 ? [page] : page, pages, pageNumber },
+		};
+		if (alias) setPageData(variant, alias, page);
+		yield variant;
+	}
 }

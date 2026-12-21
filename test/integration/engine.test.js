@@ -632,9 +632,14 @@ pagination:
   data: "collections['books.uk']"
   alias: batch.books
   size: 2
+batch:
+  label: UK
+  details: [{ currency: GBP }]
+eleventyComputed:
+  "batch.details[0].first": "{{ batch.books | first }}"
 permalink: "/batch/{{ pagination.pageNumber }}/"
 ---
-{{ batch.books | join: "," }}:{{ pagination.items.size }}/{{ pagination.pages.size }}`,
+{{ batch.label }} {{ batch.books | join: "," }}:{{ pagination.items.size }}/{{ pagination.pages.size }} {{ batch.details[0].first }} {{ batch.details[0].currency }}`,
     );
     buildWithConfig(
       dir,
@@ -644,8 +649,8 @@ permalink: "/batch/{{ pagination.pageNumber }}/"
     );
     const batch = (id) =>
       fs.readFileSync(path.join(dir, "_site/batch", id, "index.html"), "utf8");
-    expect(batch("0")).toBe("A,B:2/2");
-    expect(batch("1")).toBe("C:1/2");
+    expect(batch("0")).toBe("UK A,B:2/2 A GBP");
+    expect(batch("1")).toBe("UK C:1/2 C GBP");
   });
 });
 

@@ -1,5 +1,5 @@
 import { isPlainObject } from "./Merge.js";
-import { getData, setData } from "./DataPath.js";
+import { getData, setPageData } from "./DataPath.js";
 
 // Probe authored functions before the graph is sorted. Collections aren't
 // populated yet, but the functions must still be able to call array methods.
@@ -35,7 +35,7 @@ function track(data, refs, prefix = "") {
 export function dependencyProbe(data, fields) {
 	// Seed unresolved values once per page, not once per computed field.
 	for (const key of fields.keys()) {
-		if (getData(data, key) === undefined) setData(data, key, "");
+		if (getData(data, key) === undefined) setPageData(data, key, "");
 	}
 	return async (fn) => {
 		const refs = new Set();

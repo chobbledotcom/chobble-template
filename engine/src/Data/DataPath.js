@@ -31,7 +31,14 @@ function checkKey(key) {
 	}
 }
 
-export function setData(data, key, value) {
+// Paginated variants share inherited branches. Copy only the ancestors of
+// a write, never whole collections. The page object is already private and
+// must stay live for URL getters when computation finishes after indexing.
+export function setPageData(data, key, value) {
+	setData(data, key, value, Boolean(data.pagination));
+}
+
+export function setData(data, key, value, isolate = false) {
 	if (isDirect(data, key)) {
 		checkKey(key);
 		data[key] = value;
@@ -44,6 +51,9 @@ export function setData(data, key, value) {
 		let child = Object.hasOwn(data, part) ? data[part] : undefined;
 		if (child === null || typeof child !== "object") {
 			child = /^(0|[1-9]\d*)$/.test(parts[i + 1]) ? [] : {};
+			data[part] = child;
+		} else if (isolate && (i !== 0 || part !== "page")) {
+			child = Array.isArray(child) ? child.slice() : { ...child };
 			data[part] = child;
 		}
 		data = child;
