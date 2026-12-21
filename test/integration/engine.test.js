@@ -697,7 +697,7 @@ test("watch reports the page and underlying failure, then rebuilds", () => {
     expect(result).toMatch(/src\/index\.liquid[\s\S]*Unknown block: carousel/);
     expect(readIndex(dir)).toBe("Fixed");
   });
-});
+}, 5000);
 
 test("a permalink cannot overwrite another input, even an unpublished one", () => {
   withTempDir("input-conflict", (dir) => {
