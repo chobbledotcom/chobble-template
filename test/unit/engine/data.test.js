@@ -1,6 +1,35 @@
 import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
+import { normalizePageTags } from "#engine/Data/CollectionNames.js";
 import { mergeData, mergeDefinitions } from "#engine/Data/Merge.js";
+import { templateFileInfo } from "#engine/TemplateFileSlug.js";
+import { dirContains, fileKey } from "#engine/Util/PathNormalizer.js";
+
+test("dated and nested index slugs retain their parent route", () => {
+  expect(
+    templateFileInfo("./guides/2026-01-01-help/index.md", "src/"),
+  ).toMatchObject({
+    fileSlug: "help",
+    filePathStem: "/guides/2026-01-01-help/index",
+  });
+  expect(
+    templateFileInfo("src/guides/2026-01-01-help.md", "src/").fileSlug,
+  ).toBe("help");
+});
+
+test("project watch keys preserve outside paths and distinguish sibling directories", () => {
+  expect(fileKey(".")).toBe("./");
+  expect(fileKey("src/page.md")).toBe("./src/page.md");
+  expect(fileKey("../shared.md")).toBe("../shared.md");
+  expect(dirContains("./src", "./src/news/index.md")).toBe(true);
+  expect(dirContains("./src", "./src-copy/page.md")).toBe(false);
+});
+
+test("invalid collection declarations report the originating template", () => {
+  expect(() => normalizePageTags(42, "news/story.md")).toThrow(
+    /tags.*news\/story\.md.*42/,
+  );
+});
 
 describe("front matter", () => {
   test("JSON headers stop at the fence and leave Markdown rules alone", () => {

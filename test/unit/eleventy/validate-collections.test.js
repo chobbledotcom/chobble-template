@@ -60,6 +60,40 @@ describe("configureCollectionValidation", () => {
     );
   });
 
+  test("inherits directory layouts unless a sidecar or page disables them", async () => {
+    const result = checkFiles({
+      "_layouts/post.html": "---\ntags: news\n---\n{{ content }}",
+      "_layouts/custom.html": "---\ntags: custom\n---\n{{ content }}",
+      "_layouts/hidden.html": "---\ntags: drafts\n---\n{{ content }}",
+      "news/news.11tydata.js": 'export default { layout: "post" };',
+      "news/local/first.md": "No header",
+      "news/highlight.11tydata.js": 'export default { layout: "custom" };',
+      "news/highlight.md": "Highlight",
+      "drafts/drafts.11tydata.js": 'export default { layout: "hidden" };',
+      "drafts/private.md": "---\nlayout: false\n---",
+      "drafts/other.md": "Other",
+      "drafts/other.11tydata.js": "export default { layout: false };",
+      "index.html":
+        "{{ collections.news }} {{ collections.custom }} {{ collections.drafts }}",
+    });
+    await expect(result).rejects.toThrow(
+      "found:\n  - index.html:1 → collections.drafts\n\nRegister",
+    );
+  });
+
+  test("invalid metadata cannot suppress an independent collection error", async () => {
+    const result = checkFiles({
+      "invalid.md": "---\ntags: [broken\n---",
+      "wrong.md": "---\ntags: 1\n---",
+      "post.md":
+        "---\ntags: [public, hidden]\neleventyExcludeFromCollections: [hidden]\n---",
+      "index.html": "{{ collections.public }} {{ collections.hidden }}",
+    });
+    await expect(result).rejects.toThrow(
+      "found:\n  - index.html:1 → collections.hidden\n\nRegister",
+    );
+  });
+
   test("stays valid after a child site deletes the demo collection directories", async () => {
     await withTempDirAsync("child-site-removal", async (dir) => {
       const removable = ["news", "guide-pages", "guide-categories"];
