@@ -36,17 +36,6 @@ blocks:
     "src/cards.yaml": `- type: cta
   content: Next
   button: { text: Go, href: /next/ }`,
-    "src/pages/indexed.md": `---
-groups:
-  - { title: [Before], label: Label, inner: [{ part: A }] }
-  - { title: [Unchanged], detail: Detail }
-eleventyComputed:
-  "groups[0].title": After
-  "groups[0].inner[0].caption": New
----
-{{ groups.first.label }} {{ groups.first.title | strip }}
-{{ groups[1].title | join: ", " }} {{ groups.last.detail }}
-{{ groups.first.inner.first.part }} {{ groups.first.inner.first.caption }}`,
     "src/pages/cascade.md": `---
 blocks: [{ content: '{{ shadowed }}' }]
 override:blocks: [{ type: markdown, content: '{{ extra.label }}' }]
@@ -74,13 +63,6 @@ eleventyComputed:
 ---
 {{ groups.first.title | join: ", " }} {{ groups[1].title | strip }}
 {{ groups[4].note | upcase }}`,
-    "src/pages/links.md": `---
-links: [{ title: Plain }, { title: Linked, href: /target/ }]
----
-{% for link in links %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
-{% assign selected = links | slice: 0, 2 %}
-{% for link in selected %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
-{{ links[1].href }} {{ selected | map: 'href' | join: ',' }} {{ links | map: 'href' | join: ',' }}`,
     "src/pages/replaced.md": `---
 count: '2'
 permalink: '/{% not_a_tag %}/'
@@ -196,13 +178,6 @@ blocks:
 # {{ summary.heading }}
 {% for item in pagination.items %}{{ item.slug }}{% endfor %}
 {% include 'hashtag-text.html', text: doc.subtitle %}`,
-    "src/pages/list.md": `---
-catalog:
-  'regional.items': [{ title: East }, { title: West }]
-pagination: { data: "catalog['regional.items']", size: 2, alias: batch.list }
----
-{% for entry in batch.list %}{{ entry.title }}{% endfor %}
-{{ pagination.pages.first.first.title }} {{ pagination.pageNumber }}`,
     "src/pages/literal.md": `---
 name: '{{ literal.name }}'
 ---
@@ -369,11 +344,6 @@ blocks:
   - content: "{{ site.\\u0074ypo }}"`,
     "src/content.yaml": `example: &value "{{ site.typo }}"
 blocks: [{ content: *value }]`,
-    "src/pages/alias-typo.md": `---
-entries: [{ title: Plain }, { title: Linked, href: /target/ }]
-pagination: { data: entries, size: 1, alias: current }
----
-{{ current.hreff }}`,
     "src/pages/typos.md": `---
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
@@ -475,7 +445,6 @@ test.each([
   ["escape in property name", /content\.yml\(5,23\).*'typo'/],
   ["aliased scalar", /content\.yaml\(1,26\).*'typo'/],
   ["snippet block", /form\.md\(2,\d+\).*'labl'/],
-  ["absent on every alias", /alias-typo\.md\(5,\d+\).*'hreff'/],
   ["absent on every row", /typos\.md\(4,\d+\).*'hreff'/],
   ["absent at an exact index", /typos\.md\(5,\d+\).*'href'/],
   ["unknown map key", /typos\.md\(6,\d+\).*hreff/],

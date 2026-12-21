@@ -12,20 +12,24 @@ export const runTypeScript = (...args) =>
     ...args,
   ]);
 
+export const compileMappedProject = (dir, files, compilerOptions, assets) => {
+  const project = createTempFile(
+    dir,
+    "tsconfig.json",
+    JSON.stringify({
+      extends: "../../tsconfig.strict.json",
+      compilerOptions,
+      include: Object.keys(files),
+    }),
+  );
+  for (const [file, content] of Object.entries({ ...assets, ...files })) {
+    mkdirSync(join(dir, dirname(file)), { recursive: true });
+    createTempFile(dir, file, content);
+  }
+  return runTypeScript("-p", project);
+};
+
 export const checkMappedFiles = (files, compilerOptions, assets = {}) =>
-  withTempDir("content-mapper", (dir) => {
-    const project = createTempFile(
-      dir,
-      "tsconfig.json",
-      JSON.stringify({
-        extends: "../../tsconfig.strict.json",
-        compilerOptions,
-        include: Object.keys(files),
-      }),
-    );
-    for (const [file, content] of Object.entries({ ...assets, ...files })) {
-      mkdirSync(join(dir, dirname(file)), { recursive: true });
-      createTempFile(dir, file, content);
-    }
-    return runTypeScript("-p", project);
-  });
+  withTempDir("content-mapper", (dir) =>
+    compileMappedProject(dir, files, compilerOptions, assets),
+  );
