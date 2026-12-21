@@ -7,6 +7,16 @@ const checkContent = (files) => checkMappedFiles(files, { checkJs: false });
 
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({
+    "src/pages/literal-key.md": `---
+"summary.heading": [A, B]
+summary: { heading: [C, D] }
+"offers[local]": [{ label: Local }]
+pagination: { data: "offers[local]", size: 1, alias: offer }
+eleventyComputed:
+  "summary.heading": Hello
+---
+{{ ['summary.heading'] | strip }}
+{{ summary.heading | join: ", " }} {{ offer.label }}`,
     "src/pages/computed.md": `---
 categories: [A, B]
 summary: { labels: [C, D] }
@@ -105,6 +115,13 @@ blocks:
 let diagnostics = null;
 beforeAll(() => {
   diagnostics = checkContent({
+    "src/pages/own.md": `---
+"summary.heading": [A, B]
+eleventyComputed:
+  "summary.heading": Hello
+---
+{{ summary.heading }}
+{{ ['summary.heading'] | join: ", " }}`,
     "src/pages/self.md": `---
 categories: [A, B]
 eleventyComputed:
@@ -166,6 +183,8 @@ blocks: [{ content: *value }]`,
 }, 15000);
 
 test.each([
+  ["no fabricated nested key", /own\.md\(6,\d+\).*'summary'/],
+  ["literal key consumer", /own\.md\(7,\d+\).*not assignable/],
   [
     "computed output in another definition",
     /self\.md\(5,\d+\).*not assignable/,

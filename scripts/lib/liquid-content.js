@@ -105,6 +105,11 @@ const computedLeaves = (doc, root, prefix = []) =>
       : [{ key: source.join("."), source, node }];
   });
 
+/** getData and setData prefer an existing literal page key, even if it
+ * contains dots or brackets. Pagination aliases are set on fresh overrides.
+ * @param {Map<string, unknown>} nodes @param {string} key */
+const pagePath = (nodes, key) => (nodes.has(key) ? [key] : pathParts(key));
+
 /** @param {Document} doc @param {string} yaml @param {Map<string, unknown>} nodes @param {boolean} renderPage
  * @param {Fragment[]} [fragments] */
 const fieldFragments = (doc, yaml, nodes, renderPage, fragments = []) => {
@@ -116,21 +121,21 @@ const fieldFragments = (doc, yaml, nodes, renderPage, fragments = []) => {
   const computed = Object.fromEntries(
     definitions.map(({ key, source, node }) => {
       if (renderPage) collectStrings(doc, yaml, false, node, fragments, key);
-      return [key, { source, target: pathParts(key) }];
+      return [key, { source, target: pagePath(nodes, key) }];
     }),
   );
   return { fragments, computed };
 };
 
-/** @param {Document} doc @param {unknown} pagination */
-const paginationPaths = (doc, pagination) => {
-  const fields = effectiveFields(doc, pagination);
+/** @param {Document} doc @param {Map<string, unknown>} nodes */
+const paginationPaths = (doc, nodes) => {
+  const fields = effectiveFields(doc, nodes.get("pagination"));
   const node = fields.get("data");
   if (!isScalar(node) || typeof node.value !== "string" || !node.range) return;
   const [start, end] = node.range;
   const alias = fields.get("alias");
   return {
-    source: pathParts(node.value),
+    source: pagePath(nodes, node.value),
     alias:
       isScalar(alias) && typeof alias.value === "string" && alias.value
         ? pathParts(alias.value)
@@ -171,7 +176,7 @@ export const liquidContent = async (file, source) => {
   return {
     data,
     computed: fields.computed,
-    pagination: paginationPaths(doc, nodes.get("pagination")),
+    pagination: paginationPaths(doc, nodes),
     fragments: renderPage
       ? fields.fragments.concat(bodyFragment(source, content))
       : fields.fragments,
