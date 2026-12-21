@@ -15,6 +15,7 @@ import { canonicalUrl } from "#utils/canonical-url.js";
 import { filterItems } from "#utils/collection-filter.js";
 import { formatPrice } from "#utils/format-price.js";
 import { sort } from "#utils/fp/array.js";
+import { memoize, memoizeByRef } from "#utils/fp/memoize.js";
 import { frozenObject } from "#utils/fp/object.js";
 import { compareBy } from "#utils/fp/sorting.js";
 import { datesFor, formatIso } from "#utils/git-dates.js";
@@ -118,6 +119,10 @@ const schemaJson = (meta, tags = []) => {
   }).replaceAll("<", "\\u003c");
 };
 
+// Paginated URLs share a source. The collection is new on each rebuild,
+// so a commit made while watching cannot leave a stale lastmod.
+const datesByCollection = memoizeByRef(() => memoize(datesFor));
+
 /** Filter name → implementation, registered verbatim by configureFilters. */
 const FILTERS = frozenObject({
   cacheBust,
@@ -125,7 +130,9 @@ const FILTERS = frozenObject({
   fileInfo,
   filterItems,
   formatPrice,
-  gitDates: datesFor,
+  /** @param {string} path @param {unknown[]} [pages] */
+  gitDates: (path, pages) =>
+    pages ? datesByCollection(pages)(path) : datesFor(path),
   isoDate: formatIso,
   prepareItemsTextList,
   removePattern,

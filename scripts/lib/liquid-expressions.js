@@ -122,7 +122,9 @@ const literal = (key) => {
 const binary = (token, op, left, right) => {
   if (op === "contains") return ["$contains(", left, ",", right, ")"];
   const operator = op === "and" ? "&&" : op === "or" ? "||" : op;
-  return ["(", left, " ", span(token, operator), " ", right, ")"];
+  const result = ["(", left, " ", span(token, operator), " ", right, ")"];
+  // Liquid returns booleans, not operands. Double negation preserves narrowing.
+  return operator === op ? result : ["!!", result];
 };
 
 /** Liquid idiom `list.size > 0` establishes that an optional list exists.

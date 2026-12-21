@@ -159,20 +159,12 @@ const SCRIPT_JS_FILES = memoizedFiles(/^(scripts\/|bin\/).*\.js$/);
 // SRC_JS_FILES and TEST_FILES instead.
 const ALL_JS_FILES = memoizedFiles(/^(src\/|test\/|scripts\/|bin\/).*\.js$/);
 
-// ============================================
-// Object Utilities (for test infrastructure)
-// ============================================
-// SCSS Compilation (for testing SCSS behavior)
-// ============================================
-
-/**
- * Compile SCSS through the registered Eleventy extension (test utility).
- */
+// Use the same stylesheet compiler registered by the site.
 const compileScss = async (inputContent, inputPath) => {
   const { configureScss } = await import("#build/scss.js");
   const config = createMockEleventyConfig();
   configureScss(config);
-  return await config.extensions.scss.compile(inputContent, inputPath)({});
+  return config.stylesheet.compile(inputContent, inputPath);
 };
 
 // HTML wrapper for creating complete documents in transform tests
@@ -217,8 +209,6 @@ const createMockEleventyConfig = () => ({
   addCollection: createMapMethod("collections"),
   addFilter: createMapMethod("filters"),
   addShortcode: createMapMethod("shortcodes"),
-  addExtension: createMapMethod("extensions"),
-  addTransform: createMapMethod("transforms"),
   addGlobalData: createMapMethod("globalData"),
   on: createMapMethod("eventHandlers"),
   addWatchTarget: createArrayMethod("watchTargets"),

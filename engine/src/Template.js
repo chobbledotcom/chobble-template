@@ -1,8 +1,7 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { styleText } from "node:util";
+import { debuglog, styleText } from "node:util";
 import { isPlainObject, mergeData } from "./Data/Merge.js";
-import { createDebug } from "./Util/DebugLogUtil.js";
 import TemplateContent from "./TemplateContent.js";
 import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import TemplateLayout from "./TemplateLayout.js";
@@ -12,9 +11,8 @@ import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import { checkReservedData } from "./Util/ReservedData.js";
-import { runTransforms } from "./Util/TransformsUtil.js";
 
-const debug = createDebug("Template");
+const debug = debuglog("chobble:template");
 
 class TemplateContentUnrenderedTemplateError extends BuildError {}
 
@@ -29,15 +27,15 @@ function layoutKey(frontMatter, local, global) {
 class Template extends TemplateContent {
 	renderMode = "write";
 
-	constructor(inputPath, extensionMap) {
-		super(inputPath, extensionMap);
-		this.file = templateFileInfo(inputPath, extensionMap);
+	constructor(inputPath, renderers) {
+		super(inputPath, renderers);
+		this.file = templateFileInfo(inputPath, this.config.directories.input);
 		this.logger = this.config.logger;
 	}
 
 	getLayout(layoutKey) {
 		try {
-			return TemplateLayout.getTemplate(layoutKey, this.extensionMap);
+			return TemplateLayout.getTemplate(layoutKey, this.renderers);
 		} catch (e) {
 			throw new BuildError(
 				`Problem creating an Eleventy Layout for the "${this.inputPath}" template file.`,
@@ -49,14 +47,11 @@ class Template extends TemplateContent {
 	async #outputLocations(data) {
 		let permalink = data.permalink;
 		if (permalink == null || permalink === "") {
-			permalink = defaultPermalink(
-				this.file.dir,
-				this.file.name,
-				data.pagination?.pageNumber,
-				this.templateRender.outputFileExtension,
-			);
-		} else {
-			permalink = await this.renderPermalink(permalink, data);
+			permalink = defaultPermalink(this.file.dir, this.file.name, data.pagination?.pageNumber);
+		} else if (typeof permalink === "function") {
+			permalink = await permalink(data);
+		} else if (typeof permalink === "string") {
+			permalink = await this.renderExpression(permalink, data);
 		}
 		return outputLocations(permalink, this.config.directories.output);
 	}
@@ -64,26 +59,23 @@ class Template extends TemplateContent {
 	async getData(templateData) {
 		const localData = await templateData.getTemplateDirectoryData(this.inputPath);
 		const globalData = await templateData.getGlobalData();
-		const { data: frontMatterData, content } = this.read();
-		const layout = this.templateRender.useLayouts && layoutKey(frontMatterData, localData, globalData);
+		const frontMatterData = this.frontMatter;
+		const layout = layoutKey(frontMatterData, localData, globalData);
 		const layoutData = layout && this.getLayout(layout).getData();
 		const mergedData = mergeData({}, globalData, layoutData, localData, frontMatterData);
-		checkReservedData(mergedData, this.inputPath, globalData.eleventy);
+		checkReservedData(mergedData, this.inputPath);
 		return mergeData(mergedData, { page: {
 			inputPath: this.inputPath,
 			fileSlug: this.file.fileSlug,
 			filePathStem: this.file.filePathStem,
-			outputFileExtension: this.templateRender.outputFileExtension,
-			templateSyntax: this.templateRender.syntax,
 			date: this.getMappedDate(mergedData.date),
-			rawInput: content,
 		} });
 	}
 
 	// Resolve nested strings into fresh values: pagination variants share the
 	// original computed definitions, including arrays and their object elements.
 	async #renderValue(value, data) {
-		if (typeof value === "string") return this.render(value, data, true);
+		if (typeof value === "string") return this.renderExpression(value, data);
 		if (Array.isArray(value)) {
 			return Promise.all(value.map((item) => this.#renderValue(item, data)));
 		}
@@ -129,7 +121,6 @@ class Template extends TemplateContent {
 	}
 
 	async getTemplates(data, deferred) {
-		const rawInput = data.page.rawInput;
 		const variants = "pagination" in data ? paginate(data, this.inputPath) : [data];
 		const pages = [];
 		for (const variant of variants) {
@@ -137,7 +128,6 @@ class Template extends TemplateContent {
 			const { page } = variant;
 			pages.push({
 				template: this,
-				rawInput,
 				pageNumber: variant.pagination?.pageNumber,
 				data: variant,
 				page,
@@ -167,18 +157,11 @@ class Template extends TemplateContent {
 	}
 
 	#write(outputPath, finalContent) {
-		if (!Buffer.isBuffer(finalContent) && typeof finalContent !== "string") {
-			throw new Error(
-				`The return value from the render function for the ${this.templateRender.extension} template was not a String or Buffer. Received ${finalContent}`,
-			);
-		}
-
 		// Synchronous writes keep concurrent renders from exhausting file descriptors.
 		mkdirSync(dirname(outputPath), { recursive: true });
 		writeFileSync(outputPath, finalContent);
 		if (this.logger.logsFiles) {
-			const { extension } = this.templateRender;
-			const suffix = extension === "md" || extension === "html" ? " (liquid)" : "";
+			const suffix = this.extension === "liquid" ? "" : " (liquid)";
 			this.logger.logWithOptions({
 				message: `Writing ${outputPath} ${styleText("gray", `from ${this.inputPath}${suffix}`)}`,
 			});
@@ -186,13 +169,20 @@ class Template extends TemplateContent {
 		debug("%s written.", outputPath);
 	}
 
-	async renderPageEntry(pageEntry) {
-		let content = pageEntry.templateContent;
-		const key = pageEntry.data.layout;
-		if (this.templateRender.useLayouts && key) {
-			content = await this.getLayout(key).renderLayoutPageEntry(pageEntry);
+	async #renderPage(page) {
+		const { layout } = page.data;
+		let content = layout ? await this.getLayout(layout).renderLayoutPageEntry(page) : page.templateContent;
+		if (!content || !page.outputPath.endsWith(".html")) return content;
+
+		// The site needs local paths to process images. Prefix its generated links last.
+		const { transformHtml, prefixHtml } = this.config;
+		if (transformHtml) {
+			content = await transformHtml(content);
+			if (typeof content !== "string") {
+				throw new TypeError(`Expected transformHtml to return a string for ${page.outputPath}.`);
+			}
 		}
-		return runTransforms(content, pageEntry.data.page, this.config.transforms, this.logger);
+		return prefixHtml ? prefixHtml(content) : content;
 	}
 
 	async generateMapEntry(mapEntry, dryRun) {
@@ -202,8 +192,8 @@ class Template extends TemplateContent {
 		for (const page of mapEntry._pages) {
 			// Collection-only content was already rendered by TemplateMap.
 			if (page.outputPath === false) continue;
-			const content = await this.renderPageEntry(page);
-			if (dryRun || content === undefined) continue;
+			const content = await this.#renderPage(page);
+			if (dryRun) continue;
 			this.#write(page.outputPath, content);
 			written++;
 		}

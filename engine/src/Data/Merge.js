@@ -11,13 +11,8 @@ function mergeValue(target, source, applyOverrides) {
 	if (Array.isArray(target) && Array.isArray(source)) return target.concat(source);
 	// Preserve the cascade's object branches unless explicitly overridden.
 	if (!isPlainObject(source)) return isPlainObject(target) ? target : source;
-	if (!target) {
-		// Share immutable metadata, but isolate each page's mutable object tree.
-		if (Object.isFrozen(source)) return source;
-		target = {};
-	} else if (!isPlainObject(target)) {
-		return source;
-	}
+	// Later layers write into this branch, never into the source object.
+	if (!isPlainObject(target)) target = {};
 
 	for (const key of Object.keys(source)) {
 		const replace = applyOverrides && key.startsWith(override);
@@ -32,7 +27,7 @@ function mergeValue(target, source, applyOverrides) {
 // Repeated addGlobalData calls combine definitions before the cascade sees
 // them. Keep override: keys intact until the definitions meet file data.
 export function mergeDefinitions(target, source) {
-	return mergeValue(target, source, false);
+	return isPlainObject(source) ? mergeValue(target, source, false) : source;
 }
 
 export function mergeData(target, ...sources) {
