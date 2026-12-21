@@ -15,14 +15,14 @@ describe("deployment URLs", () => {
   const config = createMockEleventyConfig();
   config.pathPrefix = "/docs/";
   HtmlBasePlugin(config);
-  const render = (html) =>
+  const applyPathPrefix = (html) =>
     config.transforms["chobble/path-prefix"](html, "index.html");
 
   test("only patches actual URLs, preserving inline HTML strings and SVG", () => {
     const script = `<script>const link = '<a href="/inside/">';</script>`;
     const svg = `<svg viewBox="0 0 1 1"><use href="#logo"/></svg>`;
     const before = `${script}${svg}<a  data-href="/skip" HREF='/go?to=https://example.org/#a'>`;
-    expect(render(before)).toBe(
+    expect(applyPathPrefix(before)).toBe(
       `${script}${svg}<a  data-href="/skip" HREF='/docs/go?to=https://example.org/#a'>`,
     );
   });
@@ -30,7 +30,7 @@ describe("deployment URLs", () => {
   test("keeps data URLs and descriptors in responsive image lists", () => {
     const data = "data:image/png;base64,AAAA";
     const markup = `<source srcset="${data} 1x, /large.png 2x"><img src=/small.png>`;
-    expect(render(markup)).toBe(
+    expect(applyPathPrefix(markup)).toBe(
       `<source srcset="${data} 1x, /docs/large.png 2x"><img src="/docs/small.png">`,
     );
   });
@@ -39,7 +39,7 @@ describe("deployment URLs", () => {
     const reload = '<meta http-equiv="refresh" content="10">';
     const description = '<meta name="description" content="1; url=/another">';
     expect(
-      render(
+      applyPathPrefix(
         `${reload}<meta content="0;URL='/go/'" http-equiv=Refresh>${description}`,
       ),
     ).toBe(
@@ -48,7 +48,7 @@ describe("deployment URLs", () => {
   });
 
   test("does not duplicate the path in links already using the URL filter", () => {
-    expect(render('<a href="/docs/page/" ping="/one /two">')).toBe(
+    expect(applyPathPrefix('<a href="/docs/page/" ping="/one /two">')).toBe(
       '<a href="/docs/page/" ping="/docs/one /docs/two">',
     );
   });
