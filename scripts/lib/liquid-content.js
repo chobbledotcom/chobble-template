@@ -12,15 +12,6 @@ import { scalarOffset } from "#scripts/lib/liquid-scalar.js";
 /** @param {string} content */
 const hasLiquid = (content) => content.includes("{{") || content.includes("{%");
 
-/** @param {unknown} override */
-const usesLiquid = (override) =>
-  override === undefined ||
-  (isText(override) &&
-    override.value
-      .toLowerCase()
-      .split(",")
-      .some((name) => name.trim() === "liquid"));
-
 /** @param {unknown} node @returns {node is Scalar<string>} */
 const isText = (node) => isScalar(node) && typeof node.value === "string";
 
@@ -137,8 +128,7 @@ export const liquidContent = async (file, source) => {
   const data = contentData(yaml);
   // Snippet bodies go directly to Markdown, but their blocks still pass
   // through render_block_liquid when included on another page.
-  const renderPage =
-    !file.startsWith("snippets/") && usesLiquid(data.templateEngineOverride);
+  const renderPage = !file.startsWith("snippets/");
   const { fragments, computed } = fieldFragments(yaml, data, renderPage);
   if (renderPage && hasLiquid(content)) {
     const start = source.length - content.length;

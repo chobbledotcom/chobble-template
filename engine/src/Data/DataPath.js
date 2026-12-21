@@ -13,6 +13,7 @@ export function pathParts(key) {
 	return parts;
 }
 
+/** @param {object} data @param {string | string[]} key */
 export function isDirect(data, key) {
 	return !Array.isArray(key) && (!/[.\[]/.test(key) || Object.hasOwn(data, key));
 }
@@ -37,12 +38,14 @@ function checkKey(key) {
 // The cascade shares arrays between inputs, and pagination shares object
 // branches too. Only copy ancestors of writes. The page object itself is
 // private and must stay live for URL getters after collection indexing.
+/** @param {Record<string, any>} data @param {string | string[]} key @param {unknown} value */
 export function setPageData(data, key, value) {
 	setData(data, key, value, true);
 }
 
+/** @param {Record<string, any>} data @param {string | string[]} key @param {unknown} value */
 export function setData(data, key, value, isolate = false) {
-	if (isDirect(data, key)) {
+	if (typeof key === "string" && isDirect(data, key)) {
 		checkKey(key);
 		data[key] = value;
 		return;

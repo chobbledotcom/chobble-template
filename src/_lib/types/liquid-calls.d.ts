@@ -43,7 +43,6 @@ export type Filters = {
   minus(value: number, amount: number): number;
   plus(value: number, amount: number): number;
   prepend(value: Scalar, prefix: Scalar): string;
-  slugify(value: Scalar, mode?: string, preserveCase?: boolean): string;
   date<T extends Date | string | number | Nil>(
     value: T,
     format?: string,

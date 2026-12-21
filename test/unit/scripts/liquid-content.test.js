@@ -98,11 +98,8 @@ pagination: { data: "catalog['regional.items']", size: 2, alias: batch.list }
 {{ pagination.pages.first.first.title }} {{ pagination.pageNumber }}`,
     "src/pages/literal.md": `---
 name: '{{ literal.name }}'
-templateEngineOverride: md
-permalink: /{{ literal.path }}/
-eleventyComputed: { example: '{{ literal.field }}' }
 ---
-{{ literal.body }}`,
+{{ name | renderContent: "md" }}`,
     "src/pages/example.md": "{% raw %}{{ literal.example }}{% endraw %}",
     "src/snippets/notice.md": "{{ notLiquid }}",
     "src/files/readme.md": "{{ notATemplate }}",
@@ -214,8 +211,8 @@ blocks:
 blocks: [{ content: *value }]`,
     "src/snippets/form.md":
       "---\nblocks: [{ content: '{{ pageLanguage.labl }}' }]\n---",
-    "src/pages/no-liquid.md":
-      "---\ntemplateEngineOverride: false\nblocks: [{ content: '{{ site.typo }}' }]\n---",
+    "src/pages/filters.md":
+      '{{ site.name | slugify }}\n{{ site.name | renderContent: "liquid" }}',
   });
 }, 15000);
 
@@ -257,7 +254,8 @@ test.each([
   ["escape in property name", /content\.yml\(5,23\).*'typo'/],
   ["aliased scalar", /content\.yaml\(1,26\).*'typo'/],
   ["snippet block", /form\.md\(2,\d+\).*'labl'/],
-  ["block independent of body syntax", /no-liquid\.md\(3,\d+\).*'typo'/],
+  ["removed slug filter", /filters\.md\(1,\d+\).*'slugify'/],
+  ["unsupported render language", /filters\.md\(2,\d+\).*not assignable/],
 ])("locates %s at its authored position", (_, diagnostic) => {
   expect(diagnostics.status).not.toBe(0);
   expect(diagnostics.output).toMatch(diagnostic);
