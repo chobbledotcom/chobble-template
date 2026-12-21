@@ -3,9 +3,8 @@ import { fileKey, normalizeSeparators } from "./Util/PathNormalizer.js";
 
 // Only default routes need a numbered directory. Authored permalinks already
 // have access to the pagination alias and page number.
-export function defaultPermalink(dir, name, pageNumber, extension = "html") {
+export function defaultPermalink(dir, name, pageNumber) {
 	const part = pageNumber ? String(pageNumber) : "";
-	if (extension !== "html") return path.join(dir, part, `${name}.${extension}`);
 
 	const folder = name === "index" || name === path.basename(dir) ? "" : name;
 	return path.join(dir, folder, part, "index.html");

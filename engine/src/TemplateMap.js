@@ -1,10 +1,10 @@
 import { extname } from "node:path";
+import { debuglog } from "node:util";
 
 import TemplateCollection from "./TemplateCollection.js";
 import { BuildError, pendingContentPage } from "./Errors.js";
-import { createDebug } from "./Util/DebugLogUtil.js";
 
-const debug = createDebug("TemplateMap");
+const debug = debuglog("chobble:collections");
 
 class UsingCircularTemplateContentReferenceError extends BuildError {}
 class DuplicatePermalinkOutputError extends BuildError {}
@@ -87,7 +87,8 @@ class TemplateMap {
 		const waiting = new Map();
 		for (const page of ready) {
 			try {
-				page.templateContent = await page.template.render(page.rawInput, page.data);
+				const body = page.template.renderBody(page.data);
+				page.templateContent = typeof body === "string" ? body : await body;
 			} catch (error) {
 				const dependency = pendingContentPage(error);
 				if (!dependency) throw error;
@@ -112,6 +113,8 @@ class TemplateMap {
 
 	#validateOutputs() {
 		const owners = new Map();
+		const { stylesheet } = this.config;
+		if (stylesheet) owners.set(stylesheet.outputPath, stylesheet.inputPath);
 		for (const { inputPath, _pages } of this.inputPathMap.values()) {
 			for (const { outputPath, url, data } of _pages) {
 				if (outputPath === false) continue;

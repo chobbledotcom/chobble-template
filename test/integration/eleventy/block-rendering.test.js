@@ -8,7 +8,7 @@ const LINKS = [
 
 const FAQS = [
   { question: "Is it free?", answer: "**Yes**, always." },
-  { question: "Who runs it?", answer: "A charity." },
+  { question: "Who runs it?" },
 ];
 
 // Each block under test renders on its own page within one shared site, so
@@ -242,6 +242,7 @@ describe("faqs", () => {
     const doc = await getSite().getDoc("faqs/index.html");
     expect(textsOf(doc, ".faqs dt")).toEqual(["Is it free?", "Who runs it?"]);
     expect(doc.querySelector(".faqs dd strong").textContent).toBe("Yes");
+    expect(textsOf(doc, ".faqs dd")).toEqual(["Yes, always.", ""]);
     expect(doc.querySelector(".faqs details")).toBeNull();
   });
 
@@ -249,6 +250,7 @@ describe("faqs", () => {
     const doc = await getSite().getDoc("faqs-collapsible/index.html");
     const items = [...doc.querySelectorAll(".faqs--collapsible > details")];
     expect(items.map((item) => item.open)).toEqual([false, false]);
+    expect(textsOf(doc, ".faqs__answer")).toEqual(["Yes, always.", ""]);
     expect(textsOf(doc, ".faqs__item > summary")).toEqual([
       "Is it free?",
       "Who runs it?",
