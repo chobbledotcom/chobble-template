@@ -522,6 +522,50 @@ eleventyExcludeFromCollections: true
   });
 });
 
+test.each([
+  "layout: false",
+  'layout: ""',
+  "override:layout: false",
+])("%s excludes the inherited layout's data as well as its wrapper", (setting) => {
+  withTempDir("no-layout", (dir) => {
+    fs.mkdirSync(path.join(dir, "_includes"));
+    createTempFile(
+      dir,
+      "_includes/base.html",
+      "---\nlabel: Inherited\n---\n<main>{{ content }}</main>",
+    );
+    createTempFile(
+      dir,
+      "index.liquid",
+      `---\n${setting}\n---\n{{ label | default: "Plain" }}`,
+    );
+    buildWithConfig(
+      dir,
+      'export default config => config.addGlobalData("layout", "base.html");',
+    );
+    expect(readIndex(dir).trim()).toBe("Plain");
+  });
+});
+
+test("a directory can disable a missing global layout", () => {
+  withTempDir("directory-layout", (dir) => {
+    fs.mkdirSync(path.join(dir, "pages"));
+    createTempFile(
+      dir,
+      "pages/pages.11tydata.js",
+      "export default {layout: null};",
+    );
+    createTempFile(dir, "pages/index.liquid", "{{ page.url }}");
+    buildWithConfig(
+      dir,
+      'export default config => config.addGlobalData("layout", "missing.html");',
+    );
+    expect(
+      fs.readFileSync(path.join(dir, "_site/pages/index.html"), "utf8"),
+    ).toBe("/pages/");
+  });
+});
+
 test("changes to a parent layout reach pages using a shorthand child layout", () => {
   withTempDir("parent-layout", (dir) => {
     fs.mkdirSync(path.join(dir, "src/_includes"), { recursive: true });

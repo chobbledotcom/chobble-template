@@ -20,6 +20,14 @@ const debug = createDebug("Template");
 
 class TemplateContentUnrenderedTemplateError extends BuildError {}
 
+// An explicit false, null or empty string suppresses both the wrapper and
+// its data. Only front matter hasn't already passed through mergeData.
+function layoutKey(frontMatter, local, global) {
+	if (Object.hasOwn(frontMatter, "override:layout")) return frontMatter["override:layout"];
+	if (Object.hasOwn(frontMatter, "layout")) return frontMatter.layout;
+	return Object.hasOwn(local, "layout") ? local.layout : global.layout;
+}
+
 class Template extends TemplateContent {
 	renderMode = "write";
 
@@ -59,10 +67,9 @@ class Template extends TemplateContent {
 		const localData = await templateData.getTemplateDirectoryData(this.inputPath);
 		const globalData = await templateData.getGlobalData();
 		const { data: frontMatterData, content } = this.read();
-		const layout = this.templateRender.useLayouts && (frontMatterData.layout || localData.layout || globalData.layout);
-		const mergedLayoutData = layout ? this.getLayout(layout).getData() : {};
-
-		const mergedData = mergeData({}, globalData, mergedLayoutData, localData, frontMatterData);
+		const layout = this.templateRender.useLayouts && layoutKey(frontMatterData, localData, globalData);
+		const layoutData = layout && this.getLayout(layout).getData();
+		const mergedData = mergeData({}, globalData, layoutData, localData, frontMatterData);
 		checkReservedData(mergedData, this.inputPath, globalData.eleventy);
 		return mergeData(mergedData, { page: {
 			inputPath: this.inputPath,
