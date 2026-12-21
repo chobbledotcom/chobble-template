@@ -13,7 +13,7 @@ export default (config) => {
 // Place ⟦message fragment⟧ immediately before the offending source token.
 // Remove annotations before either tool sees the file. JS string offsets
 // are UTF-16 columns, as requested by the content mapper.
-const marker = /⟦([^⟧]+)⟧/g;
+const marker = /⟦([^⟧\r\n]+)⟧/g;
 const fixture = ([file, annotated]) => {
   const diagnostics = Array.from(annotated.matchAll(marker), (match) => {
     const prefix = annotated.slice(0, match.index).replace(marker, "");
@@ -43,13 +43,15 @@ const checkDiagnostics = (dir, { status, output }, expected) => {
         message,
       };
     });
-  expect(actual, output).toHaveLength(expected.length);
-  for (const { location, message } of expected) {
-    expect(actual, output).toContainEqual({
-      location,
-      message: expect.stringContaining(message),
-    });
-  }
+  // Match each diagnostic once, regardless of compiler file order.
+  const byLocation = (a, b) => a.location.localeCompare(b.location);
+  const wanted = expected.map(({ location, message }) => ({
+    location,
+    message: expect.stringContaining(message),
+  }));
+  expect(actual.toSorted(byLocation), output).toEqual(
+    wanted.toSorted(byLocation),
+  );
 };
 
 const renderedFiles = (dir) => {
