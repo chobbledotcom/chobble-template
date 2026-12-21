@@ -39,6 +39,15 @@ content:
 test.each([
   ["content: [", /\.pages\.yml.*flow sequence/i],
   ["components: {}", /\.pages\.yml.*Expected a PagesCMS content section/],
+  ["content: [{ fields: question }]", /\.pages\.yml.*list of CMS fields/],
+  [
+    "content: [{ fields: [{ name: faq, type: object, fields: { bad: true } }] }]",
+    /\.pages\.yml.*list of CMS fields/,
+  ],
+  [
+    "components:\ncontent: [{ fields: [{ name: offers, component: offer }] }]",
+    /\.pages\.yml.*Unknown CMS component "offer"/,
+  ],
 ])("reports a schema diagnostic for %s", (schema, diagnostic) => {
   const result = checkSchema(schema, "");
   expect(result.status).not.toBe(0);
