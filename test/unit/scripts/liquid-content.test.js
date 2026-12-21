@@ -50,6 +50,12 @@ links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
 {% for link in links %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
 {{ links[1].href }}`,
+    "src/pages/optional-alias.md": `---
+entries: [{ title: Plain }, { title: Linked, href: /target/ }]
+pagination: { data: entries, size: 1, alias: current }
+---
+{% if current.href %}{{ current.href | upcase }}{% endif %}
+{% for row in pagination.items %}{{ row.href }}{% endfor %}`,
     "src/pages/variants.md": `---
 blocks:
   - { type: hero, content: Welcome, buttons: [{ text: Go, href: / }] }
@@ -263,6 +269,11 @@ blocks:
   - content: "{{ site.\\u0074ypo }}"`,
     "src/content.yaml": `example: &value "{{ site.typo }}"
 blocks: [{ content: *value }]`,
+    "src/pages/alias-typo.md": `---
+entries: [{ title: Plain }, { title: Linked, href: /target/ }]
+pagination: { data: entries, size: 1, alias: current }
+---
+{{ current.hreff }}`,
     "src/pages/typos.md": `---
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
@@ -321,6 +332,7 @@ test.each([
   ["escape in property name", /content\.yml\(5,23\).*'typo'/],
   ["aliased scalar", /content\.yaml\(1,26\).*'typo'/],
   ["snippet block", /form\.md\(2,\d+\).*'labl'/],
+  ["absent on every alias", /alias-typo\.md\(5,\d+\).*'hreff'/],
   ["absent on every row", /typos\.md\(4,\d+\).*'hreff'/],
   ["absent at an exact index", /typos\.md\(5,\d+\).*'href'/],
   ["snippet-only metadata", /metadata\.md\(6,\d+\).*'extra'/],

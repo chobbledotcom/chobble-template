@@ -186,8 +186,16 @@ type Source<Data, Parts extends Path> = (
 export type PaginationSource<FrontMatter, SourcePath extends Path> =
   Source<PageData<FrontMatter>, SourcePath>;
 
+// A loop binding or alias can refer to any authored row. Keep the tuple
+// intact for indexed reads, which know exactly which fields are present.
+type RowKeys<V> = V extends object ? keyof V : never;
+type Row<V, Keys extends PropertyKey = RowKeys<V>> =
+  V extends object ? V & { [K in Exclude<Keys, keyof V>]?: never } : V;
+export type ArrayEntry<T extends readonly unknown[]> =
+  number extends T["length"] ? T[number] : Row<T[number]>;
+
 type PageItem<Data, Parts extends Path> =
-  Source<Data, Parts> extends readonly (infer Item)[] ? Item : unknown;
+  Source<Data, Parts> extends infer Rows extends readonly unknown[] ? ArrayEntry<Rows> : unknown;
 
 type Pagination<Data, Item, Size, Alias extends Path, Page = Size extends 1 ? Item : Item[],
   Variant = Overlay<Data, { pagination: { items: Item[]; pages: Page[]; pageNumber: number } }>
