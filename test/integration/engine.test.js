@@ -812,6 +812,18 @@ describe("template rendering", () => {
           '{{ trail | join: "/" }}: {{ label }} ({{ theme.color }}, {{ theme.size }})',
       },
       {
+        path: "summary.liquid",
+        frontmatter: {
+          layout: false,
+          eleventyComputed: {
+            summary: "{{ seo | json }}",
+            seo: { title: "Hello", openGraph: { label: "{{ name }}" } },
+          },
+          name: "Berlin",
+        },
+        content: "{{ summary }}",
+      },
+      {
         path: "headline.11tydata.js",
         content: `export default {
           eleventyComputed: {
@@ -898,6 +910,13 @@ eleventyComputed:
       expect(readIndex(dir)).toBe("Home");
       expect(readRouteOutput("hello")).toBe("/hello/:./_site/hello/index.html");
       expect(readRouteOutput("post-second")).toBe("/post-second/");
+    });
+  });
+
+  test("a whole-object Liquid read waits for all computed descendants", () => {
+    expect(JSON.parse(getSite().getOutput("summary/index.html"))).toEqual({
+      title: "Hello",
+      openGraph: { label: "Berlin" },
     });
   });
 

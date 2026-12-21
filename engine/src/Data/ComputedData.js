@@ -2,13 +2,25 @@ import { DepGraph } from "dependency-graph";
 import { dependencyProbe } from "./ComputedDataProxy.js";
 import { setPageData } from "./DataPath.js";
 
+function parentPath(path) {
+	const end = Math.max(path.lastIndexOf("."), path.lastIndexOf("["));
+	if (end > 0) return path.slice(0, end);
+}
+
 export default class ComputedData {
 	#fields = new Map();
+	#descendants = new Map();
 
 	// Liquid and permalink fields supply their dependencies directly. Only
 	// authored JS functions need to run against the dependency-tracking proxy.
 	add(key, value, dependencies) {
 		this.#fields.set(key, { value, dependencies });
+		// A filter can consume a whole object, e.g. `seo | json`, rather
+		// than naming each computed leaf individually.
+		for (let parent = parentPath(key); parent; parent = parentPath(parent)) {
+			if (!this.#descendants.has(parent)) this.#descendants.set(parent, []);
+			this.#descendants.get(parent).push(key);
+		}
 	}
 
 	async #apply(data, key) {
@@ -20,13 +32,11 @@ export default class ComputedData {
 
 	// A single computed field can produce a whole object or array. Prefer an
 	// exact field, then walk outwards from e.g. cards[0].title to cards.
-	#producer(ref) {
-		while (!this.#fields.has(ref)) {
-			const end = Math.max(ref.lastIndexOf("."), ref.lastIndexOf("["));
-			if (end < 0) return;
-			ref = ref.slice(0, end);
-		}
-		return ref;
+	*#producers(ref) {
+		const children = this.#descendants.get(ref);
+		if (children) yield* children;
+		while (ref && !this.#fields.has(ref)) ref = parentPath(ref);
+		if (ref) yield ref;
 	}
 
 	async setupData(data) {
@@ -39,14 +49,15 @@ export default class ComputedData {
 			if (dependencies === undefined) probe ??= dependencyProbe(data, this.#fields);
 			const refs = dependencies ?? await probe(value);
 			for (const ref of refs) {
-				if (ref.startsWith("collections.")) {
+				if (ref === "collections" || ref.startsWith("collections.")) {
 					deferred.add(key);
 					continue;
 				}
-				const producer = this.#producer(ref);
-				if (producer === undefined || producer === key) continue;
-				graph.addNode(producer);
-				graph.addDependency(key, producer);
+				for (const producer of this.#producers(ref)) {
+					if (producer === key) continue;
+					graph.addNode(producer);
+					graph.addDependency(key, producer);
+				}
 			}
 		}
 
