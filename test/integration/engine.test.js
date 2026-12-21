@@ -1005,10 +1005,10 @@ describe("Chobble engine", () => {
   test("enumerates a computed object that had no authored fields", async () => {
     const computed = new ComputedData();
     computed.add("summary", (data) => Object.values(data.seo).join(","));
-    computed.add("seo.title", "Hello");
-    const page = {};
+    computed.add("seo.title", (data) => `Hello ${data.city}`);
+    const page = { city: "Berlin" };
     await computed.setupData(page);
-    expect(page.summary).toBe("Hello");
+    expect(page.summary).toBe("Hello Berlin");
   });
 
   const cardSummary = (cards) => {
