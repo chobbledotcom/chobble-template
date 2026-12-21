@@ -83,8 +83,6 @@ const pagePath = (data, key) =>
  * @param {Fragment[]} [fragments] */
 const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   if (data.blocks) collectStrings(yaml, true, data.blocks, fragments);
-  if (renderPage && data.permalink)
-    collectStrings(yaml, false, data.permalink, fragments);
   const definitions = isPlainObject(data.eleventyComputed)
     ? computedLeaves(data.eleventyComputed)
     : [];
@@ -92,6 +90,11 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
     if (renderPage) collectStrings(yaml, false, node, fragments, key);
     return { key, source, target: pagePath(data, key) };
   });
+  const replacesPermalink = computed.some(
+    ({ target }) => target.length === 1 && target[0] === "permalink",
+  );
+  if (renderPage && data.permalink && !replacesPermalink)
+    collectStrings(yaml, false, data.permalink, fragments);
   return { fragments, computed };
 };
 

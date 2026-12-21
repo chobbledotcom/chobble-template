@@ -49,7 +49,14 @@ eleventyComputed:
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
 {% for link in links %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
-{{ links[1].href }}`,
+{{ links[1].href }} {{ links | map: 'href' | join: ',' }}`,
+    "src/pages/replaced.md": `---
+count: '2'
+permalink: '/{% not_a_tag %}/'
+eleventyComputed:
+  permalink: '/actual/{{ count | minus: 1 }}/'
+---
+{{ count | plus: '1' }} {{ count | strip | plus: 0 | minus: '1' }}`,
     "src/pages/optional-alias.md": `---
 entries: [{ title: Plain }, { title: Linked, href: /target/ }]
 pagination: { data: entries, size: 1, alias: current }
@@ -278,7 +285,14 @@ pagination: { data: entries, size: 1, alias: current }
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
 {% for link in links %}{{ link.hreff }}{% endfor %}
-{{ links[0].href }}`,
+{{ links[0].href }}
+{{ links | map: 'hreff' }}
+{{ links | plus: 1 }}`,
+    "src/pages/replacement.md": `---
+permalink: /discarded/
+eleventyComputed:
+  permalink: '/{{ site.wrongUrl }}/'
+---`,
     "src/snippets/metadata.md": `---
 extra: { label: Example }
 eleventyComputed: { heading: Banner }
@@ -335,6 +349,9 @@ test.each([
   ["absent on every alias", /alias-typo\.md\(5,\d+\).*'hreff'/],
   ["absent on every row", /typos\.md\(4,\d+\).*'hreff'/],
   ["absent at an exact index", /typos\.md\(5,\d+\).*'href'/],
+  ["unknown map key", /typos\.md\(6,\d+\).*hreff/],
+  ["list in arithmetic", /typos\.md\(7,\d+\).*not assignable/],
+  ["replacement permalink", /replacement\.md\(4,\d+\).*wrongUrl/],
   ["snippet-only metadata", /metadata\.md\(6,\d+\).*'extra'/],
   ["snippet-only computed key", /metadata\.md\(6,\d+\).*'heading'/],
   ["removed slug filter", /filters\.md\(1,\d+\).*'slugify'/],

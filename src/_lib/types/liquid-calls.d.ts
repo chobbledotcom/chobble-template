@@ -6,6 +6,7 @@ import type {
   ReviewCollectionItem,
 } from "#lib/types/eleventy.js";
 import type { Blocks, Globals } from "#lib/types/liquid-globals.js";
+import type { ArrayEntry } from "#lib/types/liquid-scope.js";
 import type { PageSchema } from "#lib/types/schema.js";
 import type { normalizeImageUrl } from "#media/image-utils.js";
 import type { imageShortcode } from "#media/image.js";
@@ -40,8 +41,8 @@ export type Filters = {
   capitalize(value: Scalar): string;
   downcase(value: Scalar): string;
   join(items: readonly Scalar[], separator?: string): string;
-  minus(value: number, amount: number): number;
-  plus(value: number, amount: number): number;
+  minus(value: number | string, amount: number | string): number;
+  plus(value: number | string, amount: number | string): number;
   prepend(value: Scalar, prefix: Scalar): string;
   date<T extends Date | string | number | Nil>(
     value: T,
@@ -57,7 +58,9 @@ export type Filters = {
   json(value: unknown, space?: string | number): string | undefined;
   last<T>(items: readonly T[] | Nil): T | undefined;
   last(text: string | Nil): string | undefined;
-  map<T, K extends keyof T & string>(items: readonly T[], key: K): T[K][];
+  map<T extends readonly unknown[], K extends keyof ArrayEntry<T> & string>(
+    items: T, key: K,
+  ): ArrayEntry<T>[K][];
   replace(value: Scalar, pattern: string, replacement: Scalar): string;
   size(value: string | readonly unknown[] | Nil): number;
   slice<T>(items: readonly T[], start: number, length?: number): T[];
