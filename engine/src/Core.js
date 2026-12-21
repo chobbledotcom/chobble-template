@@ -1,4 +1,4 @@
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { resolve } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import kleur from "kleur";
 import TemplateData from "./Data/TemplateData.js";
@@ -8,14 +8,13 @@ import { Files } from "./Files.js";
 import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
 import TemplateWriter from "./TemplateWriter.js";
 import ConsoleLogger, { reportFatal } from "./Util/ConsoleLogger.js";
-import { compileGlobs } from "./Util/GlobMatcher.js";
+import { fileKey, normalizeSeparators, stripDotSlash } from "./Util/PathNormalizer.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
 
 export default class Core {
 	#logger = new ConsoleLogger();
 	#modules;
 	#watcher;
-	#resetsConfig;
 	#server;
 	#pending;
 	#timer;
@@ -29,8 +28,8 @@ export default class Core {
 		this.env = {
 			source: options.source ?? "script",
 			runMode: this.runMode,
-			config: TemplatePath.absolutePath(CONFIG_FILE),
-			root: TemplatePath.getWorkingDir(),
+			config: normalizeSeparators(resolve(CONFIG_FILE)),
+			root: normalizeSeparators(resolve(".")),
 		};
 	}
 
@@ -104,7 +103,7 @@ export default class Core {
 		const skipped = skipCount ? ` (skipped ${skipCount})` : "";
 		const duration = kleur.bold((elapsed / 1000).toFixed(2));
 		const average = elapsed >= 1000 && writeCount > 1 ? `${(elapsed / writeCount).toFixed(1)}ms each, ` : "";
-		const version = kleur.gray(`(${average}v${pkg.version}, ${TemplatePath.stripLeadingDotSlash(CONFIG_FILE)})`);
+		const version = kleur.gray(`(${average}v${pkg.version}, ${stripDotSlash(CONFIG_FILE)})`);
 		this.#logger.log(kleur.green(`${copied}${written}${skipped} in ${duration} seconds ${version}`));
 	}
 
@@ -127,9 +126,6 @@ export default class Core {
 		if (this.#closing) return;
 		const watcher = new Watch(this.config);
 		this.#watcher = watcher;
-		this.#resetsConfig = compileGlobs(
-			Array.from(this.config.watchTargetsConfigReset, TemplatePath.convertToRecursiveGlobSync),
-		);
 		await watcher.start(this.files, this.#modules.files());
 		for (const event of ["add", "change", "unlink"]) {
 			watcher.on(event, (path) => this.#enqueue(event, path));
@@ -138,9 +134,9 @@ export default class Core {
 
 	#enqueue(event, path) {
 		if (this.#closing) return;
-		const file = TemplatePath.standardizeFilePath(path);
+		const file = fileKey(path);
 		const action = { add: "added", change: "changed", unlink: "deleted" }[event];
-		this.#logger.log(`File ${action}: ${TemplatePath.stripLeadingDotSlash(file)}`);
+		this.#logger.log(`File ${action}: ${stripDotSlash(file)}`);
 		// An add followed by a change still needs inserting into the file index.
 		if (event !== "change" || !this.#pending.has(file)) this.#pending.set(file, event);
 		if (this.#building) return;
@@ -177,7 +173,7 @@ export default class Core {
 	async #rebuild(batch) {
 		const changes = Array.from(batch.keys());
 		const affected = this.#modules.invalidate(changes);
-		const reset = affected.has(CONFIG_FILE) || changes.some(this.#resetsConfig);
+		const reset = affected.has(CONFIG_FILE) || changes.some(this.#watcher.resetsConfig);
 		const ignoresChanged = changes.some((file) => this.files.ignoreFiles.has(file));
 		for (const [file, event] of batch) {
 			if (event !== "change") this.files = undefined;

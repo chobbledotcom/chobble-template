@@ -1,7 +1,7 @@
 import { registerHooks } from "node:module";
 import { relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { fileKey } from "./PathNormalizer.js";
 import { DepGraph } from "dependency-graph";
 
 export async function importProjectModule(file) {
@@ -11,7 +11,7 @@ export async function importProjectModule(file) {
 }
 
 function projectPath(url) {
-	return TemplatePath.standardizeFilePath(relative(".", fileURLToPath(url)));
+	return fileKey(relative(".", fileURLToPath(url)));
 }
 
 // Track only the modules reached from project config and data. Resolving first

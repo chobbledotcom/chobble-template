@@ -1,4 +1,5 @@
-import { isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
+import { extname } from "node:path";
+import { isPlainObject } from "./Data/Merge.js";
 
 import TemplateCollection from "./TemplateCollection.js";
 import { BuildError, isPrematureContentError } from "./Errors.js";
@@ -153,7 +154,7 @@ class TemplateMap {
 				if (
 					!this.config.errorReporting.allowMissingExtensions &&
 					!data.eleventyAllowMissingExtension &&
-					!TemplatePath.getExtension(outputPath) &&
+					extname(outputPath).length < 2 &&
 					!EXTENSIONLESS_URL_ALLOWLIST.some((suffix) => url.endsWith(suffix))
 				) {
 					throw new BuildError(

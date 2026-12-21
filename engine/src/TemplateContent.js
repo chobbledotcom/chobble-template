@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import matter from "@11ty/gray-matter";
-import { TemplatePath } from "@11ty/eleventy-utils";
 
 import JavaScriptFrontMatter from "./Engines/FrontMatter/JavaScript.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
@@ -24,9 +23,8 @@ class TemplateContent {
 		this.templateRender = new TemplateRender(inputPath, extensionMap);
 		if (this.config.useTemplateCache) {
 			const { templateCache } = this.config;
-			const path = TemplatePath.addLeadingDotSlash(inputPath);
-			if (!templateCache.has(path)) templateCache.set(path, {});
-			this.#file = templateCache.get(path);
+			if (!templateCache.has(inputPath)) templateCache.set(inputPath, {});
+			this.#file = templateCache.get(inputPath);
 		}
 	}
 

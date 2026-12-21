@@ -1,5 +1,5 @@
 import { Tokenizer, TokenKind, evalToken, Liquid as LiquidJs } from "liquidjs";
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { dirname } from "node:path";
 
 // Strict Liquid contexts throw when reading missing variables. Keep those
 // lookups lazy so callbacks that don't need a page can run without one.
@@ -107,7 +107,7 @@ export default class Liquid {
 		const parsed = engine.parse(str, inputPath);
 		const defaults = this.liquidOptions?.globals;
 		const relative = inputPath && inputPath !== "liquid" && inputPath !== "md";
-		const options = relative ? { root: [TemplatePath.getDirFromFilePath(inputPath)] } : {};
+		const options = relative ? { root: [dirname(inputPath)] } : {};
 
 		// Compiled functions outlive a build. Never retain the previous page
 		// or its collections in the options captured by this closure.

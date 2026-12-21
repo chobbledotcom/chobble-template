@@ -1,14 +1,14 @@
-import path from "node:path";
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { isAbsolute, posix as path } from "node:path";
+import { fileKey, normalizeSeparators } from "./Util/PathNormalizer.js";
 
 // Only default routes need a numbered directory. Authored permalinks already
 // have access to the pagination alias and page number.
 export function defaultPermalink(dir, name, pageNumber, extension = "html") {
 	const part = pageNumber ? String(pageNumber) : "";
-	if (extension !== "html") return TemplatePath.join(dir, part, `${name}.${extension}`);
+	if (extension !== "html") return path.join(dir, part, `${name}.${extension}`);
 
 	const folder = name === "index" || name === path.basename(dir) ? "" : name;
-	return TemplatePath.join(dir, folder, part, "index.html");
+	return path.join(dir, folder, part, "index.html");
 }
 
 export function outputLocations(permalink, outputDir) {
@@ -18,12 +18,12 @@ export function outputLocations(permalink, outputDir) {
 	}
 
 	const link = permalink.endsWith("/") ? `${permalink}index.html` : permalink;
-	const file = TemplatePath.normalize(link.replace(/^\/+/, ""));
-	if (file === ".." || file.startsWith("../") || path.isAbsolute(file)) {
+	const file = path.normalize(normalizeSeparators(link).replace(/^\/+/, ""));
+	if (file === ".." || file.startsWith("../") || isAbsolute(file)) {
 		throw new Error(`Permalink must stay inside the output directory: ${permalink}`);
 	}
 	return {
 		url: `/${file}`.replace(/\/index(?:\.html)?$/, "/"),
-		outputPath: TemplatePath.addLeadingDotSlash(TemplatePath.join(outputDir, file)),
+		outputPath: fileKey(path.join(outputDir, file)),
 	};
 }

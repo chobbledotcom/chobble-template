@@ -1,4 +1,4 @@
-import { isPlainObject } from "@11ty/eleventy-utils";
+import { isPlainObject } from "./Merge.js";
 import { getData, setData } from "./DataPath.js";
 
 // Probe authored functions before the graph is sorted. Collections aren't

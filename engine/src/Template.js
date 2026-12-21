@@ -1,7 +1,7 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { Merge, isPlainObject } from "@11ty/eleventy-utils";
+import { isPlainObject, mergeData } from "./Data/Merge.js";
 
 import kleur from "kleur";
 import { createDebug } from "./Util/DebugLogUtil.js";
@@ -65,11 +65,11 @@ class Template extends TemplateContent {
 		const mergedLayoutData = layout ? await this.getLayout(layout).getData() : {};
 
 		try {
-			const mergedData = Merge({}, globalData, mergedLayoutData, localData, frontMatterData);
+			const mergedData = mergeData({}, globalData, mergedLayoutData, localData, frontMatterData);
 
 			ReservedData.checkSubset(mergedData);
 
-			Merge(mergedData, { page: {
+			mergeData(mergedData, { page: {
 				inputPath: this.inputPath,
 				fileSlug: this.file.fileSlug,
 				filePathStem: this.file.filePathStem,

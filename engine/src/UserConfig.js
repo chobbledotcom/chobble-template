@@ -1,4 +1,4 @@
-import { DeepCopy, isPlainObject } from "@11ty/eleventy-utils";
+import { isPlainObject, mergeDefinitions } from "./Data/Merge.js";
 import satisfies from "semver/functions/satisfies.js";
 import pkg from "../package.json" with { type: "json" };
 import { BuildError } from "./Errors.js";
@@ -38,8 +38,7 @@ export default class UserConfig {
 	fileCompilers = new Map();
 	ignores = new Set(defaultIgnores);
 	watchIgnores = new Set(defaultIgnores);
-	additionalWatchTargets = new Set();
-	watchTargetsConfigReset = new Set();
+	additionalWatchTargets = new Map();
 	watchThrottleWaitTime = 100;
 	chokidarConfig = {};
 	serverRoutes = {};
@@ -134,7 +133,7 @@ export default class UserConfig {
 
 	addGlobalData(name, data) {
 		if (isPlainObject(this.globalData[name]) && isPlainObject(data)) {
-			DeepCopy(this.globalData[name], data);
+			mergeDefinitions(this.globalData[name], data);
 		} else {
 			this.globalData[name] = data;
 		}
@@ -179,8 +178,9 @@ export default class UserConfig {
 	}
 
 	addWatchTarget(target, { resetConfig } = {}) {
-		this.additionalWatchTargets.add(target);
-		if (resetConfig) this.watchTargetsConfigReset.add(target);
+		if (resetConfig || !this.additionalWatchTargets.has(target)) {
+			this.additionalWatchTargets.set(target, Boolean(resetConfig));
+		}
 	}
 
 	setServerOptions(options) {

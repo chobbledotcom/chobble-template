@@ -1,13 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import { inspect } from "node:util";
-import { Merge, isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
+import { isPlainObject, mergeData } from "./Merge.js";
 import { getData, setData } from "./DataPath.js";
 import { BuildError } from "../Errors.js";
 import pkg from "../../package.json" with { type: "json" };
 import { CONFIG_FILE } from "../TemplateConfig.js";
 import { importProjectModule } from "../Util/ProjectModules.js";
-import { DeepFreeze } from "../Util/Objects/DeepFreeze.js";
+import { fileKey } from "../Util/PathNormalizer.js";
 import { coerce } from "../Util/SemverCoerce.js";
 import ReservedData from "../Util/ReservedData.js";
 
@@ -38,11 +38,11 @@ class TemplateData {
 		ReservedData.check(data, CONFIG_FILE);
 
 		const version = coerce(pkg.version).toString();
-		data.eleventy = DeepFreeze({
+		data.eleventy = Object.freeze({
 			version,
 			generator: `Eleventy (Build Awesome) v${version}`,
-			env: { ...this.env },
-			directories: { ...this.dirs },
+			env: Object.freeze({ ...this.env }),
+			directories: Object.freeze({ ...this.dirs }),
 		});
 		return data;
 	}
@@ -83,11 +83,11 @@ class TemplateData {
 				defaults.add(stem);
 			} else {
 				const value = await this.#loadModule(file);
-				setData(data, keys, defaults.has(stem) ? Merge(getData(data, keys), value) : value);
+				setData(data, keys, defaults.has(stem) ? mergeData(getData(data, keys), value) : value);
 			}
 			ReservedData.check(data, file);
 		}
-		return Merge(data, configured);
+		return mergeData(data, configured);
 	}
 
 	getGlobalData() {
@@ -100,7 +100,7 @@ class TemplateData {
 
 		const parent = path.dirname(dir);
 		const inherited = dir === this.inputDir || dir === parent ? [] : this.#filesForDirectory(parent);
-		const file = TemplatePath.addLeadingDotSlash(path.join(dir, path.basename(dir) + LOCAL_DATA_SUFFIX));
+		const file = fileKey(path.join(dir, path.basename(dir) + LOCAL_DATA_SUFFIX));
 		const files = dir !== "." && existsSync(file) ? inherited.concat(file) : inherited;
 		this.#directoryFiles.set(dir, files);
 		return files;
@@ -117,7 +117,7 @@ class TemplateData {
 	async getTemplateDirectoryData(templatePath) {
 		const { dir, name } = path.parse(path.normalize(templatePath));
 		const inherited = this.#filesForDirectory(dir || ".");
-		const sidecar = TemplatePath.addLeadingDotSlash(path.join(dir, name + LOCAL_DATA_SUFFIX));
+		const sidecar = fileKey(path.join(dir, name + LOCAL_DATA_SUFFIX));
 		// news/news.md shares its sidecar with the directory. Merge it only once.
 		const files = name !== path.basename(dir) && existsSync(sidecar)
 			? inherited.concat(sidecar)
@@ -126,7 +126,7 @@ class TemplateData {
 		const data = {};
 		for (const file of files) {
 			if (!this.#localData.has(file)) this.#localData.set(file, this.#loadLocalData(file));
-			Merge(data, await this.#localData.get(file));
+			mergeData(data, await this.#localData.get(file));
 		}
 		return data;
 	}

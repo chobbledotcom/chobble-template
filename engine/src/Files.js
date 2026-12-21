@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
-import { TemplatePath } from "@11ty/eleventy-utils";
 import { LOCAL_DATA_SUFFIX } from "./Data/TemplateData.js";
 import TemplatePassthrough from "./TemplatePassthrough.js";
-import dirContains from "./Util/DirContains.js";
+import { dirContains } from "./Util/PathNormalizer.js";
 import { findFiles } from "./Util/GlobMatcher.js";
 
 function readIgnores(file, patterns) {
@@ -13,8 +12,7 @@ function readIgnores(file, patterns) {
 		const line = raw.trim();
 		// Ignore files are exclusion-only; negation has never been supported.
 		if (!line || line.startsWith("#") || line.startsWith("!")) continue;
-		const pattern = TemplatePath.join(dir, line);
-		patterns.add(line.endsWith("/") ? `${pattern}/**` : pattern);
+		patterns.add(path.join(dir, line, line.endsWith("/") ? "**" : ""));
 	}
 }
 

@@ -1,11 +1,11 @@
 import { statSync } from "node:fs";
 import path from "node:path";
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { fileKey } from "./PathNormalizer.js";
 import { isDynamicPattern } from "tinyglobby";
 
 const relative = (file) => path.isAbsolute(file) ? path.relative(".", file) : file;
 const directory = (dir) => {
-	const normalized = TemplatePath.standardizeFilePath(dir);
+	const normalized = fileKey(path.normalize(dir));
 	return normalized.endsWith("/") ? normalized : `${normalized}/`;
 };
 
@@ -29,7 +29,7 @@ export default class ProjectDirectories {
 			return;
 		}
 		if (stat) {
-			this.inputFile = TemplatePath.standardizeFilePath(file);
+			this.inputFile = fileKey(path.normalize(file));
 		} else if (isDynamicPattern(file)) {
 			this.inputGlob = file;
 		} else {
@@ -38,13 +38,13 @@ export default class ProjectDirectories {
 		if (inputDir && !statSync(inputDir, { throwIfNoEntry: false })?.isDirectory()) {
 			throw new Error(`Input directory "${inputDir}" must exist.`);
 		}
-		this.input = directory(inputDir ? relative(inputDir) : TemplatePath.getDirFromFilePath(file));
+		this.input = directory(inputDir ? relative(inputDir) : path.dirname(file));
 	}
 
 	#setSubdirectories({ data = "_data", includes = "_includes", layouts }) {
 		// These paths are input-relative. An empty string means the input itself;
 		// omitting layouts makes layout lookup use the includes directory.
-		const child = (dir) => directory(TemplatePath.join(this.input, dir || ""));
+		const child = (dir) => directory(path.join(this.input, dir || ""));
 		this.data = child(data);
 		this.includes = child(includes);
 		this.layouts = layouts === undefined ? undefined : child(layouts);
@@ -65,8 +65,6 @@ export default class ProjectDirectories {
 	}
 
 	getLayoutPath(file) {
-		return TemplatePath.addLeadingDotSlash(
-			TemplatePath.join(this.layouts || this.includes, TemplatePath.standardizeFilePath(file)),
-		);
+		return fileKey(path.join(this.layouts || this.includes, file));
 	}
 }

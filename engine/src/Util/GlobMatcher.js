@@ -1,4 +1,4 @@
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { fileKey, stripDotSlash } from "./PathNormalizer.js";
 import picomatch from "picomatch";
 import { glob } from "tinyglobby";
 
@@ -6,14 +6,14 @@ import { glob } from "tinyglobby";
 // until the boundary where the engine expects a leading ./ on each file.
 export async function findFiles(pattern, ignore) {
 	const paths = await glob(pattern, { ignore, dot: true, caseSensitiveMatch: false, expandDirectories: false });
-	return paths.map(TemplatePath.addLeadingDotSlash);
+	return paths.map(fileKey);
 }
 
 export function compileGlobs(patterns) {
-	const match = picomatch(patterns.map(TemplatePath.stripLeadingDotSlash), {
+	const match = picomatch(patterns.map(stripDotSlash), {
 		dot: true,
 		nocase: true,
 		posix: true,
 	});
-	return (file) => match(TemplatePath.stripLeadingDotSlash(file));
+	return (file) => match(stripDotSlash(file));
 }

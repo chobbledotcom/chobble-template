@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { Merge, TemplatePath } from "@11ty/eleventy-utils";
+import { mergeData } from "./Data/Merge.js";
 
 import TemplateContent from "./TemplateContent.js";
 
@@ -21,7 +21,7 @@ function resolveLayout(key, extensionMap) {
 		}
 	}
 
-	const path = TemplatePath.join(directories.layouts || directories.includes, key);
+	const path = directories.getLayoutPath(name);
 	throw new Error(`You’re trying to use a layout that does not exist: ${path} (via \`layout: ${key}\`)`);
 }
 
@@ -94,7 +94,7 @@ class TemplateLayout extends TemplateContent {
 			frontMatter.push(data);
 			layout = data[key] ? TemplateLayout.getTemplate(data[key], this.extensionMap) : null;
 		}
-		const data = Merge({}, ...frontMatter.reverse());
+		const data = mergeData({}, ...frontMatter.reverse());
 		delete data[key];
 		return { layouts, data };
 	}

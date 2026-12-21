@@ -1,16 +1,15 @@
 import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { posix as path } from "node:path";
-import { TemplatePath } from "@11ty/eleventy-utils";
 import { BuildError } from "./Errors.js";
-import DirContains from "./Util/DirContains.js";
+import { dirContains, normalizeSeparators } from "./Util/PathNormalizer.js";
 import { isDynamicPattern } from "tinyglobby";
 import { compileGlobs, findFiles } from "./Util/GlobMatcher.js";
 
 class PassthroughError extends BuildError {}
 
 function copyRule(source, target) {
-	const input = TemplatePath.normalize(source);
+	const input = path.normalize(normalizeSeparators(source));
 	const dynamic = isDynamicPattern(input);
 	const directory = !dynamic && statSync(input, { throwIfNoEntry: false })?.isDirectory();
 	const glob = directory ? path.join(input, "**") : input;
@@ -29,7 +28,7 @@ function destination(file, rule, dirs) {
 		else name = target;
 	}
 	const output = path.join(dirs.output, name);
-	if (!DirContains(dirs.output, output)) {
+	if (!dirContains(dirs.output, output)) {
 		throw new PassthroughError(`Passthrough output must stay inside ${dirs.output}: ${output}`);
 	}
 	return output;

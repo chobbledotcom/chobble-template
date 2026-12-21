@@ -15,6 +15,9 @@ import {
   withTempDir,
 } from "#test/test-utils.js";
 
+const readIndex = (dir) =>
+  fs.readFileSync(path.join(dir, "_site/index.html"), "utf8");
+
 const buildWithConfig = (dir, config) => {
   createTempFile(dir, ".eleventy.js", config);
   execFileSync(process.execPath, [path.join(rootDir, "engine/cli.js")], {
@@ -82,6 +85,30 @@ describe("passthrough copies", () => {
   });
 });
 
+test("global overrides replace one list without dropping sibling defaults", () => {
+  withTempDir("global-override", (dir) => {
+    fs.mkdirSync(path.join(dir, "_data"));
+    createTempFile(
+      dir,
+      "_data/nav.json",
+      JSON.stringify({ menu: ["Home"], footer: ["Terms"], title: "News" }),
+    );
+    createTempFile(
+      dir,
+      "index.liquid",
+      '{{ nav.title }}: {{ nav.menu | join: "," }} / {{ nav.footer | join: "," }}',
+    );
+    buildWithConfig(
+      dir,
+      `export default config => {
+         config.addGlobalData("nav", { footer: ["About"] });
+         config.addGlobalData("nav", { "override:menu": ["Stories"] });
+       };`,
+    );
+    expect(readIndex(dir)).toBe("News: Stories / Terms,About");
+  });
+});
+
 test("nested plugins see final paths and run after earlier registrations", () => {
   withTempDir("plugin-order", (dir) => {
     fs.mkdirSync(path.join(dir, "posts"));
@@ -137,9 +164,7 @@ test("repeated writes and new engines read changed templates", () => {
       { cwd: dir, encoding: "utf8" },
     );
     expect(output).toContain("Second render: Updated");
-    expect(fs.readFileSync(path.join(dir, "_site/index.html"), "utf8")).toBe(
-      "New",
-    );
+    expect(readIndex(dir)).toBe("New");
   });
 });
 
@@ -163,6 +188,33 @@ const runWatchingEngine = (dir, runMode, action) => {
     { cwd: dir, encoding: "utf8", timeout: 5000 },
   );
 };
+
+test("a repeated directory watch keeps its configuration reset on nested edits", () => {
+  withTempDir("watch-settings", (dir) => {
+    fs.mkdirSync(path.join(dir, "settings/nested"), { recursive: true });
+    createTempFile(dir, "settings/nested/title.txt", "Old");
+    createTempFile(dir, "index.liquid", "{{ title }}");
+    createTempFile(
+      dir,
+      ".eleventy.js",
+      `import { readFileSync } from "node:fs";
+       export default config => {
+         config.addWatchTarget("settings/", { resetConfig: true });
+         config.addWatchTarget("settings/");
+         config.addGlobalData("title", readFileSync("settings/nested/title.txt", "utf8"));
+         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
+       };`,
+    );
+    runWatchingEngine(
+      dir,
+      "watch",
+      `const rebuilt = once(process, "rebuilt");
+       writeFileSync("settings/nested/title.txt", "New");
+       await rebuilt;`,
+    );
+    expect(readIndex(dir)).toBe("New");
+  });
+});
 
 test("removing an ignore rule publishes the page and watches later edits", () => {
   withTempDir("watch-ignores", (dir) => {
@@ -350,9 +402,7 @@ test("watch reports the page and underlying failure, then rebuilds", () => {
        await fixed;`,
     );
     expect(result).toMatch(/src\/index\.liquid[\s\S]*Unknown block: carousel/);
-    expect(fs.readFileSync(path.join(dir, "_site/index.html"), "utf8")).toBe(
-      "Fixed",
-    );
+    expect(readIndex(dir)).toBe("Fixed");
   });
 });
 

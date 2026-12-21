@@ -1,4 +1,4 @@
-import { isPlainObject } from "@11ty/eleventy-utils";
+import { isPlainObject } from "../Data/Merge.js";
 import TemplateRender from "../TemplateRender.js";
 import { ProxyWrap } from "../Util/Objects/ProxyWrap.js";
 

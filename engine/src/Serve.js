@@ -1,6 +1,5 @@
 import DevServer from "@chobble/dev-server";
-import { TemplatePath } from "@11ty/eleventy-utils";
-import PathPrefixer from "./Util/PathPrefixer.js";
+import { posix as path } from "node:path";
 
 export default class Serve {
 	#server;
@@ -13,7 +12,7 @@ export default class Serve {
 
 	async start(config) {
 		this.#config = config;
-		this.prefix = PathPrefixer.normalizePathPrefix(config.pathPrefix);
+		this.prefix = path.join("/", config.pathPrefix);
 		this.#server = new DevServer(config.directories.output, {
 			logger: this.logger,
 			pathPrefix: this.prefix,
@@ -44,14 +43,13 @@ export default class Serve {
 		}
 
 		const cssOnly = files.every((file) =>
-			file.endsWith(".css") && !TemplatePath.startsWithSubPath(file, includes),
+			file.endsWith(".css") && !file.startsWith(includes),
 		);
 		if (cssOnly) {
 			const stylesheets = [];
 			for (const [destination, source] of copies) {
 				if (files.includes(source)) {
-					const url = TemplatePath.stripLeadingSubPath(destination, output);
-					stylesheets.push(PathPrefixer.joinUrlParts(this.prefix, url));
+					stylesheets.push(path.join(this.prefix, path.relative(output, destination)));
 				}
 			}
 			this.#server.broadcast({ type: "eleventy.reload", subtype: "css", build: { stylesheets } });
@@ -60,7 +58,7 @@ export default class Serve {
 
 		const pages = templates
 			.filter(({ inputPath, outputPath }) => outputPath.endsWith(".html") && files.includes(inputPath))
-			.map(({ url, content }) => ({ url: PathPrefixer.joinUrlParts(this.prefix, url), content: content.toString() }));
+			.map(({ url, content }) => ({ url: path.join(this.prefix, url), content: content.toString() }));
 		this.#server.broadcast({ type: "eleventy.reload", build: { templates: pages } });
 	}
 }

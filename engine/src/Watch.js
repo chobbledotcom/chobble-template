@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { once } from "node:events";
-import { TemplatePath } from "@11ty/eleventy-utils";
+import { posix as path } from "node:path";
+import { normalizeSeparators, stripDotSlash } from "./Util/PathNormalizer.js";
 import chokidar from "chokidar";
 import picomatch from "picomatch";
 import { compileGlobs } from "./Util/GlobMatcher.js";
@@ -16,18 +17,23 @@ export class Watch {
 	async start(files, modules) {
 		const roots = new Set();
 		const globs = [];
-		const targets = [
-			...files.watchTargets,
-			...Array.from(this.config.additionalWatchTargets, TemplatePath.convertToRecursiveGlobSync),
-		];
+		const targets = [...files.watchTargets];
+		const resets = [];
+		for (const [target, reset] of this.config.additionalWatchTargets) {
+			const file = normalizeSeparators(target || ".");
+			const pattern = statSync(file, { throwIfNoEntry: false })?.isDirectory() ? path.join(file, "**") : file;
+			targets.push(pattern);
+			if (reset) resets.push(pattern);
+		}
+		this.resetsConfig = compileGlobs(resets);
 		for (const target of targets) {
-			const pattern = TemplatePath.stripLeadingDotSlash(target);
+			const pattern = stripDotSlash(target);
 			const { base, isGlob } = picomatch.scan(pattern);
 			if (isGlob) globs.push(pattern);
 			else this.#files.add(pattern);
 			roots.add(base || ".");
 		}
-		for (const file of modules) this.#files.add(TemplatePath.stripLeadingDotSlash(file));
+		for (const file of modules) this.#files.add(stripDotSlash(file));
 		for (const file of this.#files) roots.add(file);
 
 		const excluded = compileGlobs(files.watchIgnores);
@@ -41,7 +47,7 @@ export class Watch {
 				if (excluded(file)) return true;
 				// Chokidar probes paths before stat, then calls again with metadata.
 				if (!stats || stats.isDirectory()) return false;
-				return !this.#files.has(TemplatePath.stripLeadingDotSlash(file)) && !included(file);
+				return !this.#files.has(stripDotSlash(file)) && !included(file);
 			},
 		};
 
@@ -57,10 +63,10 @@ export class Watch {
 
 	addModules(files) {
 		for (const file of files) {
-			const path = TemplatePath.stripLeadingDotSlash(file);
-			if (this.#files.has(path)) continue;
-			this.#files.add(path);
-			this.#chokidar.add(path);
+			const name = stripDotSlash(file);
+			if (this.#files.has(name)) continue;
+			this.#files.add(name);
+			this.#chokidar.add(name);
 		}
 	}
 

@@ -1,20 +1,14 @@
 import urls from "@11ty/posthtml-urls";
 import posthtml from "posthtml";
 import urlFilter from "../Filters/Url.js";
-import PathPrefixer from "../Util/PathPrefixer.js";
-import { isValidUrl } from "../Util/UrlUtil.js";
+import { posix as path } from "node:path";
 
 function addPathPrefixToUrl(url, pathPrefix, base) {
-	let u;
-	if (base) {
-		u = new URL(url, base);
-	} else {
-		u = new URL(url);
-	}
+	const u = new URL(url, base);
 
 	// Add pathPrefix **after** url is transformed using base
 	if (pathPrefix) {
-		u.pathname = PathPrefixer.joinUrlParts(pathPrefix, u.pathname);
+		u.pathname = path.join(pathPrefix, u.pathname);
 	}
 	return u.toString();
 }
@@ -22,19 +16,17 @@ function addPathPrefixToUrl(url, pathPrefix, base) {
 // pathprefix is only used when overrideBase is a full URL
 function transformUrl(url, base, pathPrefix, pageUrl) {
 	if (url === false) {
-		throw new Error(
-			`Invalid url transformed in the HTML \`<base>\` plugin.${url === false ? ` Did you attempt to link to a \`permalink: false\` page?` : ""} Received: ${url}`,
-		);
+		throw new Error("Cannot link to a page with `permalink: false` in the HTML `<base>` plugin.");
 	}
 
 	// full URL, return as-is
-	if (isValidUrl(url)) {
+	if (URL.canParse(url)) {
 		return url;
 	}
 
 	// Not a full URL, but with a full base URL
 	// e.g. relative urls like "subdir/", "../subdir", "./subdir"
-	if (isValidUrl(base)) {
+	if (URL.canParse(base)) {
 		// convert relative paths to absolute path first using pageUrl
 		if (pageUrl && !url.startsWith("/")) {
 			let urlObj = new URL(url, `http://example.com${pageUrl}`);
