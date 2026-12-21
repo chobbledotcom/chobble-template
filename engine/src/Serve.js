@@ -29,7 +29,7 @@ export default class Serve {
 		this.#server.broadcast({ type: "eleventy.error", message });
 	}
 
-	async reload(config, files, copies, templates) {
+	async reload(config, files, copies) {
 		const { output, includes } = config.directories;
 		if (output !== this.#output || path.join("/", config.pathPrefix) !== this.prefix) {
 			await this.close();
@@ -50,9 +50,6 @@ export default class Serve {
 			return;
 		}
 
-		const pages = templates
-			.filter(({ inputPath, outputPath }) => outputPath.endsWith(".html") && files.includes(inputPath))
-			.map(({ url, content }) => ({ url: path.join(this.prefix, url), content: content.toString() }));
-		this.#server.broadcast({ type: "eleventy.reload", build: { templates: pages } });
+		this.#server.broadcast({ type: "eleventy.reload" });
 	}
 }

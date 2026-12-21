@@ -13,7 +13,7 @@ export default class DevServer {
     broadcast(event:
         | { type: "eleventy.error"; message: string }
         | { type: "eleventy.reload"; subtype: "css"; build: { stylesheets: string[] } }
-        | { type: "eleventy.reload"; build: { templates: { url: string; content: string }[] } }
+        | { type: "eleventy.reload" }
     ): void;
     close(): Promise<void>;
 }

@@ -43,8 +43,6 @@ describe("development server", () => {
         `</script><script type="module" integrity="sha512-${hash}" src="/.11ty/reload-client.js"></script></head>`,
       );
       expect(await (await fetch(url)).text()).toBe(html);
-      const dependency = await fetch(new URL("/.11ty/morphdom.js", url));
-      expect(dependency.headers.get("content-type")).toMatch(/javascript/);
     }));
 
   test("preserves query strings when redirecting to the prefix and directory index", () =>

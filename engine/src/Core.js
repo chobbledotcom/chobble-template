@@ -181,11 +181,11 @@ export default class Core {
 		}
 		this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
 		if (reset) await this.config.emit("eleventy.reset");
-		const [copies, templates] = await this.#build(ignoresChanged ? [] : changes, reset);
+		const [copies] = await this.#build(ignoresChanged ? [] : changes, reset);
 		if (this.#closing) return;
 		if (reset || ignoresChanged) await this.#startWatch();
 		else this.#watcher.addModules(this.#modules.takeNewFiles());
-		await this.#server?.reload(this.config, changes, copies, templates);
+		await this.#server?.reload(this.config, changes, copies);
 	}
 
 	async serve(port) {
