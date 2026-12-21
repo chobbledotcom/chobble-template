@@ -152,14 +152,14 @@ const resolveFields = (fields, components, output) => {
   if (fields.some((field) => typeof field?.name !== "string"))
     return invalid("Expected a field name");
   /** @param {YmlField} field */
-  const resolve = (field) => {
+  const resolveCmsComponent = (field) => {
     const { component } = field;
     if (!component) return field;
     if (components && Object.hasOwn(components, component))
       return { ...components[component], ...field };
   };
   return fields.flatMap((field) => {
-    const resolved = resolve(field);
+    const resolved = resolveCmsComponent(field);
     if (!resolved) return invalid(`Unknown CMS component "${field.component}"`);
     if (resolved.fields === undefined) return [resolved];
     return [
