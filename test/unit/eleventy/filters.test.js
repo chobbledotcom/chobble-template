@@ -27,6 +27,43 @@ test("schemaJson keeps a logo URL distinct from a sized publisher image", () => 
   });
 });
 
+describe("structured data", () => {
+  const url = "https://example.org";
+  const json = registeredFilters().schemaJson({
+    site: { url },
+    organization: {
+      url,
+      founders: [{ name: "Ada" }],
+      contactPoint: [{ telephone: "+44123" }],
+    },
+    breadcrumbs: [{ url, name: "Start", position: 1 }],
+    faq: [{ question: "What closes it?", answer: "Use </script>." }],
+  });
+  const node = (type) =>
+    JSON.parse(json)["@graph"].find((entry) => entry["@type"] === type);
+
+  test("distinguishes people from contact points", () => {
+    expect(node("Organization")).toMatchObject({
+      founders: [{ "@type": "Person", name: "Ada" }],
+      contactPoint: [{ "@type": "ContactPoint", telephone: "+44123" }],
+    });
+  });
+
+  test("associates each breadcrumb position with its destination", () => {
+    expect(node("BreadcrumbList").itemListElement).toEqual([
+      { "@type": "ListItem", position: 1, item: { "@id": url, name: "Start" } },
+    ]);
+  });
+
+  test("preserves the accepted answer without closing the script", () => {
+    expect(json).not.toContain("</script>");
+    expect(node("FAQPage").mainEntity[0].acceptedAnswer).toEqual({
+      "@type": "Answer",
+      text: "Use </script>.",
+    });
+  });
+});
+
 describe("splitHashtags", () => {
   const { splitHashtags } = registeredFilters();
 

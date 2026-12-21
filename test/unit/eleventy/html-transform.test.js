@@ -1,6 +1,6 @@
-import { HtmlBasePlugin } from "@chobble/engine";
 import { describe, expect, test, vi } from "vitest";
 import { configureHtmlTransform } from "#eleventy/html-transform.js";
+import HtmlBasePlugin from "#engine/Plugins/HtmlBasePlugin.js";
 import { createMockEleventyConfig } from "#test/test-utils.js";
 
 // The transform reads the site config at module scope. These tests cover the
@@ -17,6 +17,22 @@ describe("deployment URLs", () => {
   HtmlBasePlugin(config);
   const applyPathPrefix = (html) =>
     config.transforms["chobble/path-prefix"](html, "index.html");
+
+  test("uses the post URL for feed links without prefixing other hosts", () => {
+    const base = "https://site.test/";
+    expect(config.filters.htmlBaseUrl("/feed.xml", base)).toBe(
+      "https://site.test/docs/feed.xml",
+    );
+    expect(
+      config.filters.transformWithHtmlBase(
+        '<a href="../next/#more"><img src="//cdn.test/image.jpg"></a>',
+        base,
+        "/posts/first/",
+      ),
+    ).toBe(
+      '<a href="https://site.test/docs/posts/next/#more"><img src="https://cdn.test/image.jpg"></a>',
+    );
+  });
 
   test("only patches actual URLs, preserving inline HTML strings and SVG", () => {
     const script = `<script>const link = '<a href="/inside/">';</script>`;
