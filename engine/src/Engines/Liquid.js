@@ -1,5 +1,6 @@
 import { Tokenizer, evalToken, Liquid as LiquidJs } from "liquidjs";
 import { dirname } from "node:path";
+import { renderMarkdown } from "./Markdown.js";
 
 export default class Liquid {
 	constructor(config) {
@@ -10,6 +11,12 @@ export default class Liquid {
 			strictFilters: true,
 			jsTruthy: true,
 			cache: config.liquidCache,
+		});
+		// Feed entries render with the post's data, not the surrounding feed's.
+		this.liquidLib.registerFilter("renderFile", (file, data) => this.liquidLib.renderFile(file, data));
+		this.liquidLib.registerFilter("renderContent", (content, language) => {
+			if (language !== "md") throw new Error(`Unsupported renderContent language: ${language}`);
+			return renderMarkdown(content);
 		});
 		for (const [name, filter] of Object.entries(config.liquidFilters)) {
 			this.liquidLib.registerFilter(name, filter);

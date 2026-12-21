@@ -1,7 +1,7 @@
 import { posix as path } from "node:path";
 import { rewriteUrls } from "../Util/HtmlUrls.js";
 
-export default function urlFilter(url, pathPrefix) {
+function urlFilter(url, pathPrefix) {
 	if (!url || !url.startsWith("/") || url.startsWith("//")) return url;
 	// Only the pathname belongs to the filesystem-style join. A query or
 	// fragment may itself contain a URL, including significant double slashes.
@@ -24,6 +24,8 @@ function absoluteUrl(value, base, pathPrefix) {
 
 export function configureUrls(config) {
 	const { pathPrefix } = config;
+	const prefix = (url) => urlFilter(url, pathPrefix);
+	config.addFilter("url", prefix);
 	config.addFilter("htmlBaseUrl", (url, base) => absoluteUrl(url, base, pathPrefix));
 	config.addFilter("transformWithHtmlBase", (html, base, pageUrl) => {
 		const post = new URL(pageUrl, base);
@@ -31,7 +33,6 @@ export function configureUrls(config) {
 	});
 
 	if (pathPrefix === "/") return;
-	const prefix = (url) => urlFilter(url, pathPrefix);
 	config.addTransform("chobble/path-prefix", (html, outputPath) =>
 		outputPath.endsWith(".html") ? rewriteUrls(html, prefix) : html,
 	);

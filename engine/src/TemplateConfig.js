@@ -3,7 +3,6 @@ import { configureUrls } from "./Filters/Url.js";
 import UserConfig from "./UserConfig.js";
 import ProjectDirectories from "./Util/ProjectDirectories.js";
 import { importProjectModule } from "./Util/ProjectModules.js";
-import registerDefaults from "./defaultConfig.js";
 
 export const CONFIG_FILE = "./.eleventy.js";
 
@@ -11,7 +10,6 @@ class ConfigError extends BuildError {}
 
 export async function loadConfig(options, logger) {
 	const config = new UserConfig(new ProjectDirectories(options), logger);
-	registerDefaults(config);
 	try {
 		const configure = await importProjectModule(CONFIG_FILE);
 		if (typeof configure !== "function") {
