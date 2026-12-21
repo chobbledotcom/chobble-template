@@ -135,36 +135,36 @@ const registerType = (field, interfaceName, output) => {
 };
 
 /**
- * Resolve a component reference in a field using the components map
- * @param {YmlField} field
- * @param {Record<string, object>} components
- * @returns {YmlField}
- */
-const resolveComponentRef = (field, components) => {
-  if (!field.component) return field;
-  const componentDef = components[field.component];
-  if (!componentDef) return field;
-  const { component: _c, ...fieldProps } = field;
-  return { ...componentDef, ...fieldProps };
-};
-
-/**
- * Resolve all component references in a fields array, recursively
+ * Resolve components before emitting interfaces. Malformed nested fields
+ * must surface as schema diagnostics, not internal mapper errors.
  * @param {YmlField[]} fields
  * @param {Record<string, object>} components
+ * @param {TypeOutput} output
  * @returns {YmlField[]}
  */
-const resolveFields = (fields, components) =>
-  fields.map((field) => {
-    const resolved = resolveComponentRef(field, components);
-    if (resolved.fields) {
-      return {
+const resolveFields = (fields, components, output) => {
+  /** @param {string} messageText */
+  const invalid = (messageText) => {
+    output.diagnostics.push({ code: 4, messageText, start: 0, length: 0 });
+    return [];
+  };
+  if (!Array.isArray(fields)) return invalid("Expected a list of CMS fields");
+  if (fields.some((field) => typeof field?.name !== "string"))
+    return invalid("Expected a field name");
+  return fields.flatMap((field) => {
+    const { component } = field;
+    if (component && !Object.hasOwn(components, component))
+      return invalid(`Unknown CMS component "${component}"`);
+    const resolved = component ? { ...components[component], ...field } : field;
+    if (resolved.fields === undefined) return [resolved];
+    return [
+      {
         ...resolved,
-        fields: resolveFields(resolved.fields, components),
-      };
-    }
-    return resolved;
+        fields: resolveFields(resolved.fields, components, output),
+      },
+    ];
   });
+};
 
 /**
  * Generate an interface for a top-level object field, once per field name
@@ -195,10 +195,11 @@ const extractAllTypes = (config) => {
     });
     return output;
   }
-  const components = "components" in config ? config.components : {};
+  const components = config.components ?? {};
 
   for (const item of config.content) {
-    const fields = item.fields ? resolveFields(item.fields, components) : [];
+    if (item?.fields === undefined) continue;
+    const fields = resolveFields(item.fields, components, output);
     for (const field of fields) {
       registerTopLevelField(field, output);
     }
