@@ -45,8 +45,7 @@ export default class Core {
 		process.env.ELEVENTY_SOURCE = this.env.source;
 		process.env.ELEVENTY_RUN_MODE = this.runMode;
 		this.config = await loadConfig(this.options, this.#logger);
-		const quiet = this.options.quietMode ?? this.config.quietMode;
-		this.#logger.isVerbose = !process.env.DEBUG && !quiet;
+		this.#logger.isVerbose = !process.env.DEBUG && !this.options.quietMode;
 	}
 
 	#createWriter(changes) {
@@ -141,7 +140,7 @@ export default class Core {
 		if (event !== "change" || !this.#pending.has(file)) this.#pending.set(file, event);
 		if (this.#building) return;
 		clearTimeout(this.#timer);
-		this.#timer = setTimeout(() => this.#drain(), this.config.watchThrottleWaitTime);
+		this.#timer = setTimeout(() => this.#drain(), 100);
 	}
 
 	async #drain() {

@@ -31,18 +31,11 @@ export default class UserConfig {
 	transforms = {};
 	globalData = Object.create(null);
 	layoutAliases = {};
-	layoutResolution = true;
 	passthroughCopies = {};
 	fileCompilers = new Map();
 	ignores = new Set(defaultIgnores);
 	watchIgnores = new Set(defaultIgnores);
 	additionalWatchTargets = new Map();
-	watchThrottleWaitTime = 100;
-	chokidarConfig = {};
-	errorReporting = {};
-	useGitIgnore = true;
-	quietMode = false;
-	concurrency = 1;
 
 	constructor(directories, logger) {
 		this.directories = directories;
@@ -173,38 +166,7 @@ export default class UserConfig {
 		}
 	}
 
-	setConcurrency(number) {
-		if (!Number.isSafeInteger(number) || number < 1) {
-			throw new UserConfigError("Argument passed to `setConcurrency` must be a positive integer.");
-		}
-		this.concurrency = number;
-	}
-
 	setLiquidOptions(options) {
 		this.liquidOptions = options;
-	}
-
-	setChokidarConfig(options = {}) {
-		this.chokidarConfig = options;
-	}
-
-	setWatchThrottleWaitTime(time = 0) {
-		this.watchThrottleWaitTime = time;
-	}
-
-	setQuietMode(enabled) {
-		this.quietMode = !!enabled;
-	}
-
-	setUseGitIgnore(enabled) {
-		this.useGitIgnore = !!enabled;
-	}
-
-	setLayoutResolution(enabled) {
-		this.layoutResolution = !!enabled;
-	}
-
-	configureErrorReporting(options) {
-		Object.assign(this.errorReporting, options);
 	}
 }

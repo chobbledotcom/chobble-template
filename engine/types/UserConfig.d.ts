@@ -32,18 +32,11 @@ export default class UserConfig {
     addPassthroughCopy(source: string | Record<string, string>): this;
     amendLibrary(engineName: "liquid" | "md", callback: Callback): void;
     setLiquidOptions(options: object): void;
-    setUseGitIgnore(enabled: boolean): void;
     addWatchTarget(target: string, options?: { resetConfig?: boolean }): void;
-    setChokidarConfig(options?: object): void;
-    setWatchThrottleWaitTime(time?: number): void;
-    setQuietMode(enabled: boolean): void;
     addExtension(extension: string, compiler: FileCompiler): void;
     addGlobalData(name: string, data: unknown): this;
     addTransform(name: string, callback: Callback): void;
     addLayoutAlias(from: string, to: string): void;
-    setLayoutResolution(enabled: boolean): void;
-    configureErrorReporting(options?: { allowMissingExtensions?: boolean }): void;
     addCollection(name: string, callback: Callback): void;
-    setConcurrency(number: number): void;
     #private;
 }

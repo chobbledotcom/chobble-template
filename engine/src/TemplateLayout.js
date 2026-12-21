@@ -14,11 +14,9 @@ function resolveLayout(key, extensionMap) {
 
 	const exact = lookup(name);
 	if (exact) return exact;
-	if (config.layoutResolution) {
-		for (const file of extensionMap.getFileList(name)) {
-			const path = lookup(file);
-			if (path) return path;
-		}
+	for (const file of extensionMap.getFileList(name)) {
+		const path = lookup(file);
+		if (path) return path;
 	}
 
 	const path = directories.getLayoutPath(name);

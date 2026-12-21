@@ -41,7 +41,6 @@ export class Watch {
 		const options = {
 			ignoreInitial: true,
 			awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 25 },
-			...this.config.chokidarConfig,
 			ignored: (file, stats) => {
 				if (file === ".") return false;
 				if (excluded(file)) return true;

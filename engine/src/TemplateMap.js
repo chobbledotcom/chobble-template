@@ -80,14 +80,13 @@ class TemplateMap {
 
 	async populateContentDataInMap(orderedMap) {
 		const deferred = [];
-		const { concurrency } = this.config;
 		const render = async (page) => {
 			page.templateContent = await page.template.render(page.rawInput, page.data);
 		};
 
 		// Body references are not declared pagination dependencies. Retry only
 		// the pages that read content too early, not their successful siblings.
-		const firstPass = async (entry) => {
+		for (const entry of orderedMap) {
 			for (const page of entry._pages) {
 				try {
 					await render(page);
@@ -96,9 +95,6 @@ class TemplateMap {
 					deferred.push(page);
 				}
 			}
-		};
-		for (let i = 0; i < orderedMap.length; i += concurrency) {
-			await Promise.all(orderedMap.slice(i, i + concurrency).map(firstPass));
 		}
 		for (const page of deferred) {
 			try {
@@ -152,7 +148,6 @@ class TemplateMap {
 				}
 				owners.set(outputPath, inputPath);
 				if (
-					!this.config.errorReporting.allowMissingExtensions &&
 					!data.eleventyAllowMissingExtension &&
 					extname(outputPath).length < 2 &&
 					!EXTENSIONLESS_URL_ALLOWLIST.some((suffix) => url.endsWith(suffix))

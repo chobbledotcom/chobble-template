@@ -27,8 +27,7 @@ export class Files {
 		this.passthrough = new TemplatePassthrough(config);
 		this.templateGlob = inputFile || inputGlob || `${input}**/*.{${extensionMap.extensions.join(",")}}`;
 		this.dataGlob = `${data}**/*.{json,js}`;
-		this.ignoreFiles = new Set(["./.eleventyignore", `${input}.eleventyignore`]);
-		if (config.useGitIgnore) this.ignoreFiles.add("./.gitignore");
+		this.ignoreFiles = new Set(["./.eleventyignore", `${input}.eleventyignore`, "./.gitignore"]);
 
 		const ignored = new Set();
 		for (const file of this.ignoreFiles) readIgnores(file, ignored);
