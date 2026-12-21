@@ -533,6 +533,7 @@ test("a post edit refreshes collection bodies and navigation in a layout include
   });
 });
 
+// This subprocess waits for two real filesystem debounce and rebuild cycles.
 test("moving a page between tags rebuilds the former listing only once", () => {
   withTempDir("tag-change", (dir) => {
     fs.mkdirSync(path.join(dir, "src"));
@@ -578,7 +579,7 @@ eleventyExcludeFromCollections: true
     expect(listing("Second", "red")).toBe("Fixed");
     expect(listing("Third", "blue")).toContain("Third");
   });
-});
+}, 5000);
 
 test.each([
   "layout: false",
