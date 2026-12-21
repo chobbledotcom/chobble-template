@@ -1,5 +1,9 @@
-import { splitFrontMatter } from "@chobble/engine/front-matter";
+import {
+  parseFrontMatterData,
+  splitFrontMatter,
+} from "@chobble/engine/front-matter";
 import { isScalar, parseDocument } from "yaml";
+import { normalizePageTags } from "#engine/Data/CollectionNames.js";
 import { getData, pathParts, setPageData } from "#engine/Data/DataPath.js";
 import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
 import { checkBlocks, locateValues } from "#scripts/lib/liquid-blocks.js";
@@ -8,6 +12,7 @@ import { scalarOffset } from "#scripts/lib/liquid-scalar.js";
 /**
  * @typedef {import("#scripts/lib/liquid-parts.js").Fragment} Fragment
  * @typedef {Record<string, unknown>} Fields
+ * @typedef {import("#scripts/lib/liquid-blocks.js").Locations} Locations
  */
 
 /** @param {string} content */
@@ -20,15 +25,16 @@ const isText = (node) => isScalar(node) && typeof node.value === "string";
  * YAML handle aliases and merge precedence, then the engine handle override:
  * keys, without losing source ranges. JSON.stringify unwraps the scalars
  * again when emitting the page's TypeScript data literal.
- * @param {string} yaml @param {import("#scripts/lib/liquid-blocks.js").Locations} locations @returns {Fields} */
-const contentData = (yaml, locations) => {
-  if (!yaml) return {};
-  const doc = parseDocument(yaml, { keepSourceTokens: true, merge: true });
+ * @param {string} yaml @param {Locations} locations @param {boolean} [json] */
+const contentData = (yaml, locations, json = false) => {
+  const doc = parseDocument(yaml, {
+    keepSourceTokens: true,
+    merge: !json,
+    uniqueKeys: !json,
+  });
   if (doc.errors.length) throw doc.errors[0];
   locateValues(doc, locations);
-  const data = doc.toJS();
-  if (Array.isArray(data)) return { blocks: data };
-  return isPlainObject(data) ? mergeData({}, data) : {};
+  return doc.toJS();
 };
 
 /** Walk only effective values, never keys or shadowed defaults.
@@ -112,27 +118,34 @@ const paginationPaths = (data) => {
   };
 };
 
-/** @param {string} yaml @returns {Fields} */
-const standaloneData = (yaml) => {
-  const data = contentData(yaml);
+/** @param {string} yaml @param {Locations} locations @returns {Fields} */
+const standaloneData = (yaml, locations) => {
+  const data = contentData(yaml, locations);
   if (Array.isArray(data)) return { blocks: data };
   return isPlainObject(data) ? mergeData({}, data) : {};
 };
 
 /** Use the engine's fence boundaries. Pad the opening fence so YAML token
  * ranges, including CRLFs and a possible BOM, are already file-relative.
- * @param {string} file @param {string} source */
-const splitContent = (file, source) => {
+ * @param {string} file @param {string} source @param {Locations} locations */
+const splitContent = (file, source, locations) => {
   if (/\.ya?ml$/.test(file))
-    return { yaml: source, content: "", data: standaloneData(source) };
+    return {
+      yaml: source,
+      content: "",
+      data: standaloneData(source, locations),
+    };
   const { header, content, language } = splitFrontMatter(source);
   if (header === undefined) return { yaml: "", content, data: {} };
   const yaml = " ".repeat(source.indexOf("\n")) + header;
-  const fields = parseFrontMatterData(language, yaml, contentData);
+  const fields = parseFrontMatterData(language, yaml, (text) =>
+    contentData(text, locations),
+  );
   // Only after strict JSON parsing, recover its scalar source ranges.
-  const data = language === "json" ? contentData(yaml, true) : fields;
+  const data =
+    language === "json" ? contentData(yaml, locations, true) : fields;
   if ("tags" in data) {
-    const tags = isText(data.tags) ? data.tags.value : data.tags;
+    const tags = isScalar(data.tags) ? data.tags.value : data.tags;
     data.tags = normalizePageTags(tags, file);
   }
   return { yaml, content, data: mergeData({}, data) };
@@ -140,9 +153,8 @@ const splitContent = (file, source) => {
 
 /** @param {string} file @param {string} source @param {Record<string, string>} schemas */
 export const liquidContent = async (file, source, schemas) => {
-  const { yaml, content } = splitContent(file, source);
   const locations = new Map();
-  const data = contentData(yaml, locations);
+  const { yaml, content, data } = splitContent(file, source, locations);
   // Snippet bodies go directly to Markdown, but their blocks still pass
   // through render_block_liquid when included on another page.
   const renderPage = !file.startsWith("snippets/");
