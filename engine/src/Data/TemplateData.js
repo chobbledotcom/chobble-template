@@ -8,10 +8,10 @@ import pkg from "../../package.json" with { type: "json" };
 import { CONFIG_FILE } from "../TemplateConfig.js";
 import { importProjectModule } from "../Util/ProjectModules.js";
 import { fileKey } from "../Util/PathNormalizer.js";
-import { coerce } from "../Util/SemverCoerce.js";
 import ReservedData from "../Util/ReservedData.js";
 
 export const LOCAL_DATA_SUFFIX = ".11tydata.js";
+const [version] = pkg.version.split("-", 1);
 
 class TemplateDataParseError extends BuildError {}
 
@@ -37,7 +37,6 @@ class TemplateData {
 		}
 		ReservedData.check(data, CONFIG_FILE);
 
-		const version = coerce(pkg.version).toString();
 		data.eleventy = Object.freeze({
 			version,
 			generator: `Eleventy (Build Awesome) v${version}`,
