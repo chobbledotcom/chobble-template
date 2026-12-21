@@ -1,3 +1,4 @@
+import { HtmlBasePlugin } from "@chobble/engine";
 import { describe, expect, test, vi } from "vitest";
 import { configureHtmlTransform } from "#eleventy/html-transform.js";
 import { createMockEleventyConfig } from "#test/test-utils.js";
@@ -8,6 +9,49 @@ import { createMockEleventyConfig } from "#test/test-utils.js";
 vi.mock("#data/config.js", async () => {
   const { mockTemplateConfig } = await import("#test/test-utils.js");
   return mockTemplateConfig();
+});
+
+describe("deployment URLs", () => {
+  const config = createMockEleventyConfig();
+  config.pathPrefix = "/docs/";
+  HtmlBasePlugin(config);
+  const render = (html) =>
+    config.transforms["chobble/path-prefix"](html, "index.html");
+
+  test("only patches actual URLs, preserving inline HTML strings and SVG", () => {
+    const script = `<script>const link = '<a href="/inside/">';</script>`;
+    const svg = `<svg viewBox="0 0 1 1"><use href="#logo"/></svg>`;
+    const before = `${script}${svg}<a  data-href="/skip" HREF='/go?to=https://example.org/#a'>`;
+    expect(render(before)).toBe(
+      `${script}${svg}<a  data-href="/skip" HREF='/docs/go?to=https://example.org/#a'>`,
+    );
+  });
+
+  test("keeps data URLs and descriptors in responsive image lists", () => {
+    const data = "data:image/png;base64,AAAA";
+    const markup = `<source srcset="${data} 1x, /large.png 2x"><img src=/small.png>`;
+    expect(render(markup)).toBe(
+      `<source srcset="${data} 1x, /docs/large.png 2x"><img src="/docs/small.png">`,
+    );
+  });
+
+  test("recognizes a refresh after its content but not a timed reload", () => {
+    const reload = '<meta http-equiv="refresh" content="10">';
+    const description = '<meta name="description" content="1; url=/another">';
+    expect(
+      render(
+        `${reload}<meta content="0;URL='/go/'" http-equiv=Refresh>${description}`,
+      ),
+    ).toBe(
+      `${reload}<meta content="0;URL='/docs/go/'" http-equiv=Refresh>${description}`,
+    );
+  });
+
+  test("does not duplicate the path in links already using the URL filter", () => {
+    expect(render('<a href="/docs/page/" ping="/one /two">')).toBe(
+      '<a href="/docs/page/" ping="/docs/one /docs/two">',
+    );
+  });
 });
 
 describe("html-transform", () => {
@@ -22,29 +66,12 @@ describe("html-transform", () => {
     return `<div class="image-wrapper"><picture><img src="${options.imageName}"></picture></div>`;
   };
 
-  /**
-   * Run the HTML content through the PostHTML plugin registered by
-   * configureHtmlTransform for the given output path.
-   */
-  const runRegisteredTransform = (content, outputPath = "index.html") => {
-    const mockConfig = createMockEleventyConfig();
-    configureHtmlTransform(mockConfig, mockImageProcessor);
-    const runTree = mockConfig.htmlTransformer.plugins.html.plugin({
-      outputPath,
-    });
-    return runTree({ render: () => content, parser: (html) => html });
-  };
+  const config = createMockEleventyConfig();
+  configureHtmlTransform(config, mockImageProcessor);
+  const runRegisteredTransform = (content, outputPath = "index.html") =>
+    config.transforms["chobble/html-transform"](content, outputPath);
 
   describe("registered transform", () => {
-    test("plugin factory returns a transform function", () => {
-      const mockConfig = createMockEleventyConfig();
-      configureHtmlTransform(mockConfig, mockImageProcessor);
-      const plugin = mockConfig.htmlTransformer.plugins.html.plugin;
-
-      expect(typeof plugin).toBe("function");
-      expect(typeof plugin({ outputPath: "index.html" })).toBe("function");
-    });
-
     test("skips non-HTML files", async () => {
       const content = "body { color: red; }";
       expect(await runRegisteredTransform(content, "style.css")).toBe(content);
@@ -148,33 +175,6 @@ describe("html-transform", () => {
       expect(result).toContain('class="scrollable-table"');
       // Images processed
       expect(result).toContain('class="image-wrapper"');
-    });
-  });
-
-  describe("configureHtmlTransform", () => {
-    test("registers before Eleventy's final URL rewriting", () => {
-      const mockConfig = createMockEleventyConfig();
-      configureHtmlTransform(mockConfig, mockImageProcessor);
-
-      const registration = mockConfig.htmlTransformer.plugins.html;
-      expect(registration.options.name).toBe("chobble/html-transform");
-      expect(typeof registration.plugin).toBe("function");
-    });
-
-    test("adapts the HTML transform to a PostHTML tree", async () => {
-      const mockConfig = createMockEleventyConfig();
-      configureHtmlTransform(mockConfig, mockImageProcessor);
-      const plugin = mockConfig.htmlTransformer.plugins.html.plugin({
-        outputPath: "index.html",
-      });
-      const tree = {
-        render: () => "<html><body><p>Content</p></body></html>",
-        parser: (html) => ({ html }),
-      };
-
-      await expect(plugin(tree)).resolves.toEqual({
-        html: "<html><body><p>Content</p></body></html>",
-      });
     });
   });
 });

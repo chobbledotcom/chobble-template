@@ -105,7 +105,7 @@ Eleventy projects. In order:
    every problem at once, before any page renders.
 2. **Eleventy configuration.** [`.eleventy.js`](.eleventy.js) sets the input
    (`src/`), output (`_site/`), and layout directories, registers path-prefix
-   URL rewriting, JSON-LD schema output, RSS, and Markdown amendments, then
+   URL rewriting, JSON-LD schema output and Markdown amendments, then
    runs each subsystem's `configure*` function — the `CONFIGURATORS` list:
    blocks, breadcrumbs, filters, navigation, news, guides, images, icons,
    SCSS, the style and JS bundlers, the HTML transform, and the

@@ -4,6 +4,5 @@
  */
 
 declare module "@11ty/eleventy-img";
-declare module "@11ty/eleventy-plugin-rss";
 declare module "@quasibit/eleventy-plugin-schema";
 declare module "markdown-it";

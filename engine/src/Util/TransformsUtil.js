@@ -5,14 +5,14 @@ const debug = createDebug("Transforms");
 
 class TransformError extends BuildError {}
 
-export async function runTransforms(content, page, transforms, logger, baseHref) {
+export async function runTransforms(content, page, transforms, logger) {
 	const { inputPath, outputPath, url } = page;
 	for (const name in transforms) {
 		debug("Running %o transform on %o: %o", name, inputPath, outputPath);
 		try {
 			const before = content;
 			content = await transforms[name].call(
-				{ inputPath, outputPath, url, page, baseHref },
+				{ inputPath, outputPath, url, page },
 				content,
 				outputPath,
 			);

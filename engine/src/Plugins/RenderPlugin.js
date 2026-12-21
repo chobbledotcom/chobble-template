@@ -3,6 +3,12 @@ import TemplateRender from "../TemplateRender.js";
 import { ProxyWrap } from "../Util/Objects/ProxyWrap.js";
 
 export default function RenderPlugin(config) {
+	// A collection item must render with its own page, language and collections,
+	// not those of the template embedding it.
+	config.addAsyncFilter("renderFile", (file, data) =>
+		config.extensionMap.liquid.liquidLib.renderFile(file, data),
+	);
+
 	config.addAsyncFilter("renderContent", async function (content, templateLang, data = {}) {
 		if (typeof templateLang !== "string") {
 			data = templateLang;

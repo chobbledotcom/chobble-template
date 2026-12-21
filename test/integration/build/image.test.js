@@ -44,44 +44,6 @@ describe("image", () => {
   useSiteAsWorkingDirectory({ images: ["party.jpg", "menu.jpg"] });
 
   // ============================================
-  // Registered html transform tests
-  // ============================================
-  describe("registered html transform", () => {
-    /**
-     * Configure the transform plugin and return its PostHTML tree runner.
-     */
-    const createTransformRunner = (outputPath = "/test/page.html") => {
-      const mockConfig = createMockEleventyConfig();
-      configureHtmlTransform(mockConfig, processAndWrapImage);
-      return mockConfig.htmlTransformer.plugins.html.plugin({ outputPath });
-    };
-
-    test("returns a transform function from the plugin factory", () => {
-      const runTree = createTransformRunner();
-      expect(typeof runTree).toBe("function");
-    });
-
-    test("Transform passes through non-HTML files unchanged", async () => {
-      const runTree = createTransformRunner("/test/style.css");
-      const result = await runTree({
-        render: () => "body { margin: 0; }",
-        parser: (html) => html,
-      });
-      expect(result).toBe("body { margin: 0; }");
-    });
-
-    test("Transform preserves HTML content without local images", async () => {
-      const runTree = createTransformRunner();
-      const result = await runTree({
-        render: () => "<html><body><p>Hello world</p></body></html>",
-        parser: (html) => html,
-      });
-      expect(result.includes("<p>Hello world</p>")).toBe(true);
-      expect(result.includes("<picture")).toBe(false);
-    });
-  });
-
-  // ============================================
   // configureImages tests
   // ============================================
   describe("configureImages", () => {
@@ -313,17 +275,16 @@ describe("image", () => {
   // Registered transform tests - actual transformation
   // ============================================
   describe("registered transform - transformations", () => {
-    /**
-     * Run transform on HTML content and return result
-     */
-    const runTransform = async (html) => {
-      const mockConfig = createMockEleventyConfig();
-      configureHtmlTransform(mockConfig, processAndWrapImage);
-      const runTree = mockConfig.htmlTransformer.plugins.html.plugin({
-        outputPath: "/test/page.html",
-      });
-      return runTree({ render: () => html, parser: (html) => html });
-    };
+    const config = createMockEleventyConfig();
+    configureHtmlTransform(config, processAndWrapImage);
+    const runTransform = (html) =>
+      config.transforms["chobble/html-transform"](html, "/test/page.html");
+
+    test("leaves HTML without local images alone", async () => {
+      const result = await runTransform(wrapHtml("<p>Hello world</p>"));
+      expect(result).toContain("<p>Hello world</p>");
+      expect(result).not.toContain("<picture");
+    });
 
     /**
      * Create an img tag with given attributes

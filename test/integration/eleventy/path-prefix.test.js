@@ -39,7 +39,13 @@ const getSite = useSharedSite({
       path: "news/2024-01-01-update.md",
       frontmatter: {
         name: "Project update",
-        blocks: [{ type: "markdown", content: "An update." }],
+        blocks: [
+          {
+            type: "markdown",
+            content:
+              "[Details](../details/?view=full#top) and [CDN](//cdn.test/a).",
+          },
+        ],
       },
       content: "",
     },
@@ -94,6 +100,20 @@ describe("project-site path prefix", () => {
     expect(feed).toContain(`${SITE_URL}/news/update/`);
   });
 
+  test("resolves feed links against the post without prefixing other hosts", () => {
+    const feed = getSite().getOutput("feed.xml");
+    expect(feed).toContain(`href="${SITE_URL}/news/details/?view=full#top"`);
+    expect(feed).toContain('href="https://cdn.test/a"');
+  });
+
+  test("uses the latest post date in UTC for the feed and its entry", () => {
+    const feed = getSite().getOutput("feed.xml");
+    expect(feed.match(/<updated>[^<]+<\/updated>/g)).toEqual([
+      "<updated>2024-01-01T00:00:00Z</updated>",
+      "<updated>2024-01-01T00:00:00Z</updated>",
+    ]);
+  });
+
   test("uses the deployment path in canonical and structured metadata", () => {
     const html = getSite().getOutput("about/index.html");
     expect(html).toContain(`content="${SITE_URL}/about/"`);
@@ -102,9 +122,12 @@ describe("project-site path prefix", () => {
     expect(html).not.toContain("chobble-template.example.com");
   });
 
-  test("prefixes every redirect target exactly once", () => {
+  test("prefixes every redirect target exactly once", async () => {
     const html = getSite().getOutput("old-about/index.html");
-    expect(html).toContain(`<link rel="canonical" href="${SITE_URL}/about/">`);
+    const doc = await getSite().getDoc("old-about/index.html");
+    expect(
+      doc.querySelector('link[rel="canonical"]').getAttribute("href"),
+    ).toBe(`${SITE_URL}/about/`);
     expect(html).toContain(`location = "${PATH_PREFIX}about/"`);
     expect(html).toContain(`url=${PATH_PREFIX}about/`);
     expect(html).toContain(`href="${PATH_PREFIX}about/"`);

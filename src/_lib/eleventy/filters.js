@@ -9,10 +9,6 @@
  * A code-quality test asserts every registered filter is referenced by a
  * template, so an entry here must have a consumer under src/.
  */
-import {
-  dateToRfc3339,
-  getNewestCollectionItemDate,
-} from "@11ty/eleventy-plugin-rss";
 import { fileInfo } from "#eleventy/file-info.js";
 import { registerFilters } from "#eleventy/register.js";
 import { canonicalUrl } from "#utils/canonical-url.js";
@@ -99,11 +95,9 @@ const prepareItemsTextList = (collection, currentUrl) => {
 const FILTERS = frozenObject({
   cacheBust,
   canonicalUrl,
-  dateToRfc3339,
   fileInfo,
   filterItems,
   formatPrice,
-  getNewestCollectionItemDate,
   gitDates: datesFor,
   isoDate: formatIso,
   prepareItemsTextList,

@@ -11,11 +11,9 @@ const registeredFilters = () => {
 const FILTER_NAMES = [
   "cacheBust",
   "canonicalUrl",
-  "dateToRfc3339",
   "fileInfo",
   "filterItems",
   "formatPrice",
-  "getNewestCollectionItemDate",
   "gitDates",
   "isoDate",
   "prepareItemsTextList",
