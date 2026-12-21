@@ -25,6 +25,9 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
       {% if block.image %}{% image block.image, block.image_alt %}{% endif %}
       {% include "design-system/hero-content.html", block: block %}`,
     "blocks/include": "{% include block.file %}",
+    "blocks/features": `{% for item in block.items %}
+      {% assign last_item = item %}{% capture label %}{{ item.name }}{% endcapture %}
+      {% endfor %}{{ last_item.name }} {{ label | upcase }}`,
   });
   expect(result.status, result.output).toBe(0);
 }, 15000);
@@ -51,7 +54,9 @@ beforeAll(() => {
 {% if config.currnecy %}{{ site.nmae }}{% endif %}
 {% image block.image_alt, block.bad_alt %}`,
     "blocks/gallery": `{% assign pictures = block.items | slice: 0, 2 %}
-{% for pic in pictures %}{{ pic.captino }}{% endfor %}`,
+{% for pic in pictures %}{{ pic.captino }}{% assign last_pic = pic %}{% endfor %}
+{{ last_pic.captino }}
+{{ pic.caption }} {{ forloop.index }}`,
     "blocks/markdown": `{{ block.content | renderContnet: "md" }}
 {{ block.content | renderContent: 42 }}`,
     "blocks/cta": `{% include "design-system/button.html", text: "a", href: "/", variant: "primary", typo: true %}`,
@@ -69,6 +74,9 @@ test.each([
   ["site property", /hero\.html\(2,33\).*'nmae'/],
   ["shortcode property", /hero\.html\(3,33\).*'bad_alt'/],
   ["assigned and sliced list", /gallery\.html\(2,\d+\).*'captino'/],
+  ["field on an assignment after a loop", /gallery\.html\(3,13\).*'captino'/],
+  ["out-of-scope loop item", /gallery\.html\(4,4\).*'pic'/],
+  ["out-of-scope loop metadata", /gallery\.html\(4,22\).*'forloop'/],
   ["unknown filter", /markdown\.html\(1,20\).*renderContnet/],
   ["filter argument", /markdown\.html\(2,35\).*not assignable/],
   ["include argument", /cta\.html\(1,\d+\).*'typo'/],

@@ -12,7 +12,7 @@ import {
  * @typedef {import("liquidjs").Value | import("liquidjs").FilteredValueToken} Value
  * @typedef {import("#scripts/lib/liquid-parts.js").Span} Span
  * @typedef {import("#scripts/lib/liquid-parts.js").Part} Part
- * @typedef {Map<string, string>} Locals
+ * @typedef {(name: string) => string | undefined} Locals
  */
 
 /** @param {Token} token @param {string} [text] @returns {Span} */
@@ -76,7 +76,7 @@ const property = (token, locals) => {
 /** @param {Token} token @param {Locals} locals @returns {Part} */
 const reference = (token, locals) => {
   if (!is.isWordToken(token)) return access("$scope", token, locals);
-  const local = locals.get(token.content);
+  const local = locals(token.content);
   return local
     ? span(token, local)
     : span(token, `$scope?.${member(token.content)}`);

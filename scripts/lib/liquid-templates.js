@@ -11,7 +11,8 @@ import {
  * @typedef {import("liquidjs").Template} Template
  * @typedef {import("liquidjs").TagToken} TagToken
  * @typedef {import("#scripts/lib/liquid-expressions.js").Part} Part
- * @typedef {{ locals: Map<string, string>, assigned: Set<string> }} Context
+ * @typedef {import("#scripts/lib/liquid-expressions.js").Locals} Locals
+ * @typedef {{ locals: Locals, assigned: Map<string, string> }} Context
  */
 
 const prelude = `
@@ -100,13 +101,12 @@ const assign = (node, context) => {
   const captured = node instanceof L.CaptureTag;
   const [id] = captured ? [node.identifier] : node.localScope();
   const name = id.content;
-  const local = `$local_${name.replaceAll("-", "$")}`;
   const body = captured ? project(node.templates, context) : "";
   const value = captured
     ? '"" as string'
     : expression(assignedValue(node), context.locals);
-  context.assigned.add(local);
-  context.locals.set(name, local);
+  const local = context.assigned.get(name) || `$local${context.assigned.size}`;
+  context.assigned.set(name, local);
   return [body, span(id, local), " = ", value, ";\n"];
 };
 
@@ -114,9 +114,14 @@ const assign = (node, context) => {
 const loop = (node, context) => {
   const items = `$items${node.token.begin}`;
   const item = `$item${node.token.begin}`;
-  const locals = new Map(context.locals);
-  locals.set(node.variable, item);
-  locals.set("forloop", "$forloop");
+  // LiquidJS pushes only the iteration bindings; assign and capture always
+  // write to the bottom scope, even inside a nested loop.
+  /** @param {string} name */
+  const locals = (name) => {
+    if (name === node.variable) return item;
+    if (name === "forloop") return "$forloop";
+    return context.locals(name);
+  };
   const modifiers = Object.values(node.hash.hash).flatMap((val) =>
     val ? [operand(val, context.locals), ";\n"] : [],
   );
@@ -211,9 +216,15 @@ const project = (nodes, context) =>
 export const projectTemplate = async (content, scope) => {
   const context = newContext();
   const body = project(parser.parse(content), context);
-  const declarations = Array.from(context.assigned, (name) => `let ${name};\n`);
+  const declarations = Array.from(
+    context.assigned.values(),
+    (name) => `let ${name};\n`,
+  );
   return flatten([scope, prelude, declarations, body]);
 };
 
 /** @returns {Context} */
-const newContext = () => ({ locals: new Map(), assigned: new Set() });
+const newContext = () => {
+  const assigned = new Map();
+  return { assigned, locals: (name) => assigned.get(name) };
+};
