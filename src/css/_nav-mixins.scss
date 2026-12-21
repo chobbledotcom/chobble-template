@@ -61,7 +61,8 @@
   gap: 0.25rem;
   align-items: center;
 
-  &::after {
+  // In click mode the adjacent toggle button draws the caret.
+  &:not(:has(+ .nav-caret))::after {
     @include nav-caret-chevron;
   }
 }
@@ -277,11 +278,6 @@
 
     > a {
       flex: 1;
-
-      // Hide the CSS caret from hover mode; the button replaces it
-      &::after {
-        display: none;
-      }
     }
   }
 
@@ -345,7 +341,6 @@
 
   margin-bottom: calc(#{$gap} / 2);
 
-  // First-level items with children: add caret to link
   .site-menu > ul > li:has(> ul) > a {
     @include nav-caret;
   }

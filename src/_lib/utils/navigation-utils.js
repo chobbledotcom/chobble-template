@@ -1,10 +1,49 @@
+import { orderThenString } from "#utils/fp/sorting.js";
+
+/** @typedef {import("#lib/types/navigation.d.ts").NavigationEntry} NavigationEntry */
+/** @typedef {import("#lib/types/navigation.d.ts").NavigationLink} NavigationLink */
+
+/** @type {(a: NavigationLink, b: NavigationLink) => number} */
+const byOrder = orderThenString(
+  (link) => link.order,
+  (link) => link.key,
+);
+
+// Adapted from @11ty/eleventy-navigation 1.0.5 (MIT, LICENSE).
 /**
- * Navigation utilities for eleventyNavigation processing.
- *
- * Appends config.internal_link_suffix to eleventyNavigation URLs,
- * allowing users to skip header navigation and jump directly to
- * main content when the suffix is configured (e.g. "#content").
+ * Index siblings once per language. A section with no menu entry in this
+ * language stays hidden, along with its descendants.
+ * @param {[string, NavigationLink[]]} group
+ * @returns {[string, NavigationEntry[] | undefined]}
  */
+export const menuForLanguage = ([language, links]) => {
+  for (const [key, matches] of Map.groupBy(links, (link) => link.key)) {
+    if (!key) {
+      throw new Error(
+        `Missing navigation key or page name for ${matches[0].url}`,
+      );
+    }
+    if (matches.length > 1) {
+      throw new Error(
+        `Duplicate navigation key "${key}" in language "${language}"`,
+      );
+    }
+  }
+  const ordered = links.toSorted(
+    (a, b) => Number(b.pinned) - Number(a.pinned) || byOrder(a, b),
+  );
+  const siblings = Map.groupBy(ordered, (link) => link.parent);
+  /** @param {string} parent @returns {NavigationEntry[] | undefined} */
+  const children = (parent) =>
+    siblings.get(parent)?.map(({ key, title, url, thumbnail }) => ({
+      key,
+      title,
+      url,
+      thumbnail,
+      children: children(key),
+    }));
+  return [language, children("")];
+};
 
 /**
  * @param {*} data - Page data containing eleventyNavigation and config
@@ -13,7 +52,7 @@
  */
 export const withNavigationAnchor = (data, nav) => {
   const suffix = data.config?.internal_link_suffix;
-  const skipAnchor = !nav || !suffix || nav.url;
+  const skipAnchor = !nav || !suffix || nav.url || data.page.url === false;
   if (skipAnchor) return nav;
 
   return {

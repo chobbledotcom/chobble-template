@@ -199,6 +199,9 @@ describe("a translated site's header and footer", () => {
       navPage("pages/en/about.md", "/about/", "About"),
       navPage("pages/de/index.md", "/de/", "Startseite"),
       navPage("pages/de/ueber-uns.md", "/de/ueber-uns/", "Über uns"),
+      navPage("pages/search.md", "/search/", "Search", {
+        eleventyNavigation: false,
+      }),
       // A menu entry linking elsewhere has no URL or layout of its own; its
       // language comes from where the file sits
       navPage("pages/de/kontakt.md", false, "Kontakt", {
@@ -223,6 +226,19 @@ describe("a translated site's header and footer", () => {
       "Startseite",
       "Über uns",
     ]);
+  });
+
+  test("names both menu search controls in the page language", async () => {
+    const form = (await doc("/de/index.html")).querySelector(
+      ".site-menu form.search-box",
+    );
+    expect(form.getAttribute("action")).toBe("/search/");
+    const input = form.querySelector('input[type="search"][name="q"]');
+    expect(input.getAttribute("placeholder")).toBe(DE.search_label);
+    expect(input.getAttribute("aria-label")).toBe(DE.search_label);
+    const button = form.querySelector('button[type="submit"]');
+    expect(button.getAttribute("aria-label")).toBe(DE.search_label);
+    expect(button.querySelector("svg")).not.toBeNull();
   });
 
   test("marks the current page in the menu", async () => {

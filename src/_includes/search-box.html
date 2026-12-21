@@ -18,11 +18,11 @@ Optional parameters:
   <input
     type="search"
     name="q"
-    placeholder="{{ placeholder }}"
-    aria-label="{{ pageLanguage.search_label }}"
+    placeholder="{{ placeholder | escape }}"
+    aria-label="{{ pageLanguage.search_label | escape }}"
     autocomplete="off"
   >
-  <button type="submit" aria-label="{{ pageLanguage.search_label }}">
+  <button type="submit" aria-label="{{ pageLanguage.search_label | escape }}">
     {{- button_icon | renderIcon -}}
   </button>
 </form>

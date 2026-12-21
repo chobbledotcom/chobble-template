@@ -8,9 +8,9 @@
   no menu at all. navigation-start.html and navigation-end.html are the site's
   own slots before and after the menu; quote-link.html sits before the latter.
 {%- endcomment -%}
-{%- assign navItems = collections.navigationLinks | inLanguage: pageLanguage | eleventyNavigation -%}
-{%- assign activeKey = page.navigationParent | default: eleventyNavigation.key | default: navigationParent -%}
-{%- assign menuHtml = navItems | toNavigation: activeKey, pageLanguage.search_label, page.url -%}
+{%- assign navItems = collections.navigationLinks.menus[pageLanguage.code] -%}
+{%- assign activeKey = page.navigationParent | default: navigationParent | default: eleventyNavigation.key -%}
+{%- assign anchoredUrl = page.url | append: config.internal_link_suffix -%}
 <nav
   class="site-nav"
   aria-label="{{ pageLanguage.navigation_label }}"
@@ -18,7 +18,7 @@
   data-submenu-label="{{ pageLanguage.submenu_label }}"
 >
   {%- include "navigation-start.html" -%}
-  {%- if menuHtml != "" -%}
+  {%- if navItems.size > 0 -%}
     {%- if config.collapse_menu != "never" -%}
       <button type="button" class="menu-toggle" aria-controls="site-menu" aria-expanded="false" hidden>
         <span class="menu-toggle-icon" aria-hidden="true"></span>
@@ -31,7 +31,12 @@
           {{- "hugeicons:cancel-01" | icon -}}
         </button>
       {%- endif -%}
-      {{- menuHtml -}}
+      <ul class="nav-thumbnails">
+        {%- include "navigation-items.html", entries: navItems, nested: false -%}
+        {%- if collections.navigationLinks.hasSearch -%}
+          <li>{%- include "search-box.html" -%}</li>
+        {%- endif -%}
+      </ul>
     </div>
   {%- endif -%}
   {%- include "quote-link.html" -%}

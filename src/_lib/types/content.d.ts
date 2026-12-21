@@ -10,15 +10,11 @@ export type { PagesCMSFaq as Faq } from './pages-cms-generated.d.ts';
 export type { PagesCMSOption as Option } from './pages-cms-generated.d.ts';
 export type { PagesCMSFilterAttribute as FilterAttribute } from './pages-cms-generated.d.ts';
 export type { PagesCMSOpeningTime as OpeningTime } from './pages-cms-generated.d.ts';
-/**
- * Extended Eleventy navigation type.
- * Adds url, parent, and title properties used by the Eleventy navigation plugin
- * but not present in the PagesCMS-generated base type.
- */
+/** Menu options available in front matter in addition to the CMS fields. */
 export type EleventyNav = import('./pages-cms-generated.d.ts').PagesCMSEleventyNavigation & {
-  url?: string;
   parent?: string;
   title?: string;
+  pinned?: boolean;
 };
 export type { PagesCMSSocial as Social } from './pages-cms-generated.d.ts';
 export type { PagesCMSOrganization as Organization } from './pages-cms-generated.d.ts';

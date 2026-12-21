@@ -27,7 +27,6 @@ export type { default as UserConfig } from "@chobble/engine/UserConfig";
 export type {
   // Page data
   EleventyPageData,
-  EleventyNavigation,
   EleventyComputedData,
   EleventyCollectionApi,
 
