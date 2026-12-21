@@ -79,16 +79,6 @@ describe("image", () => {
       );
     });
 
-    test("Adds eleventy-img plugin to config", async () => {
-      const mockConfig = createMockEleventyConfig();
-
-      await configureImages(mockConfig);
-
-      expect(mockConfig.pluginCalls && mockConfig.pluginCalls.length > 0).toBe(
-        true,
-      );
-    });
-
     test("Images collection function returns an array", async () => {
       const mockConfig = createMockEleventyConfig();
 

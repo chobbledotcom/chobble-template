@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 
 const clientPath = "/.11ty/reload-client.js";
 let client;
@@ -11,7 +12,7 @@ export function reloadAsset(pathname) {
 		return client ??= readFileSync(new URL("../client/reload-client.js", import.meta.url));
 	}
 	if (pathname === "/.11ty/morphdom.js") {
-		return morphdom ??= readFileSync(new URL(import.meta.resolve("morphdom/dist/morphdom-esm.js")));
+		return morphdom ??= readFileSync(createRequire(import.meta.url).resolve("morphdom/dist/morphdom-esm.js"));
 	}
 }
 

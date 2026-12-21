@@ -7,7 +7,6 @@ import { pipeline } from "node:stream/promises";
 import mime from "mime";
 import { createDebug } from "obug";
 import parseRange from "range-parser";
-import { URLPattern } from "urlpattern-polyfill/urlpattern";
 import WebSocket, { WebSocketServer } from "ws";
 import { injectReload, reloadAsset } from "./server/reload.js";
 
@@ -88,26 +87,16 @@ async function sendFile(req, res, { file, size }, inject) {
 	await pipeline(createReadStream(file, range), res);
 }
 
-async function sendRoute(res, result, inject) {
-	if (typeof result === "string") return send(res, result, false);
-	const response = result instanceof Response;
-	if (!response && Object.getPrototypeOf(result) !== Object.prototype) {
-		throw new TypeError("An onRequest handler must return a string, an object or a Response.");
-	}
-	const { status = 200, headers = {} } = result;
-	res.statusCode = status;
-	const entries = headers instanceof Headers ? headers : Object.entries(headers);
-	for (const [key, value] of entries) res.setHeader(key, value);
-	if (response) res.removeHeader("content-encoding"); // fetch already decoded it
-	const body = response ? Buffer.from(await result.arrayBuffer()) : result.body ?? "";
-	send(res, body, inject);
-}
-
 export default class DevServer {
+	#report = (error, url) => {
+		const detail = error.stack ?? error.message;
+		this.logger.error(url ? `HTTP ${url}: ${detail}` : detail);
+	};
+
 	#http = createServer((req, res) => {
 		this.#handle(req, res).catch((error) => {
 			if (error.code === "ERR_STREAM_PREMATURE_CLOSE") return;
-			this.logger.error(`HTTP ${req.url}: ${error.stack ?? error}`);
+			this.#report(error, req.url);
 			if (res.headersSent) return res.destroy();
 			res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
 			res.end("Internal server error");
@@ -116,22 +105,13 @@ export default class DevServer {
 	#sockets;
 	#root;
 	#url;
-	#routes;
 	#closing;
 
-	constructor(dir, { pathPrefix = "/", liveReload = true, logger = console, onRequest = {} } = {}) {
+	constructor(dir, { pathPrefix = "/", liveReload = true, logger = console } = {}) {
 		this.dir = dir;
 		this.prefix = path.posix.join("/", pathPrefix, "/");
 		this.logger = logger;
 		this.liveReload = liveReload;
-		this.setRoutes(onRequest);
-	}
-
-	setRoutes(routes) {
-		this.#routes = Object.entries(routes).map(([route, handle]) => ({
-			pattern: new URLPattern({ pathname: this.prefix + route.replace(/^\//, "") }),
-			handle,
-		}));
 	}
 
 	async #handle(req, res) {
@@ -140,12 +120,6 @@ export default class DevServer {
 		const mode = req.headers["sec-fetch-mode"];
 		const inject = this.liveReload && (!mode || mode === "navigate");
 		debug("%s %s", req.method, pathname);
-		for (const { pattern, handle } of this.#routes) {
-			const match = pattern.exec(url.href);
-			if (!match) continue;
-			const result = await handle({ url, pattern, patternGroups: match.pathname.groups });
-			if (result != null && result !== false) return sendRoute(res, result, inject);
-		}
 		if (this.liveReload) {
 			const script = reloadAsset(pathname);
 			if (script) {
@@ -201,9 +175,9 @@ export default class DevServer {
 		this.#url = new URL(`http://localhost:${this.#http.address().port}${this.prefix}`);
 		if (this.liveReload) {
 			this.#sockets = new WebSocketServer({ server: this.#http });
-			this.#sockets.on("error", (error) => this.logger.error(error.message));
+			this.#sockets.on("error", this.#report);
 			this.#sockets.on("connection", (socket) => {
-				socket.on("error", (error) => this.logger.error(error.message));
+				socket.on("error", this.#report);
 				socket.send(JSON.stringify({ type: "eleventy.status", status: "connected" }));
 			});
 		}

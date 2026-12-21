@@ -1,6 +1,4 @@
 import { isPlainObject, mergeDefinitions } from "./Data/Merge.js";
-import satisfies from "semver/functions/satisfies.js";
-import pkg from "../package.json" with { type: "json" };
 import { BuildError } from "./Errors.js";
 import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
 
@@ -41,7 +39,6 @@ export default class UserConfig {
 	additionalWatchTargets = new Map();
 	watchThrottleWaitTime = 100;
 	chokidarConfig = {};
-	serverRoutes = {};
 	errorReporting = {};
 	useGitIgnore = true;
 	useTemplateCache = true;
@@ -51,12 +48,6 @@ export default class UserConfig {
 	constructor(directories, logger) {
 		this.directories = directories;
 		this.logger = logger;
-	}
-
-	versionCheck(compatibleRange) {
-		if (!satisfies(pkg.version, compatibleRange, { includePrerelease: true })) {
-			throw new UserConfigError(`Engine v${pkg.version} does not satisfy ${compatibleRange}.`);
-		}
 	}
 
 	on(name, callback) {
@@ -181,13 +172,6 @@ export default class UserConfig {
 		if (resetConfig || !this.additionalWatchTargets.has(target)) {
 			this.additionalWatchTargets.set(target, Boolean(resetConfig));
 		}
-	}
-
-	setServerOptions(options) {
-		if (!isPlainObject(options.onRequest) || Object.keys(options).length !== 1) {
-			throw new UserConfigError("setServerOptions only accepts an onRequest route map.");
-		}
-		Object.assign(this.serverRoutes, options.onRequest);
 	}
 
 	setConcurrency(number) {

@@ -193,8 +193,9 @@ const configureImages = async (eleventyConfig) => {
     globSync(pattern, { cwd: "." }),
   );
 
-  const { eleventyImageOnRequestDuringServePlugin } = await getEleventyImg();
-  eleventyConfig.addPlugin(eleventyImageOnRequestDuringServePlugin);
+  // Images are written at build time, including in serve mode.
+  const { setupLogger } = await getEleventyImg();
+  setupLogger(eleventyConfig, {});
 
   eleventyConfig.addAsyncShortcode("image", imageShortcode);
   eleventyConfig.addFilter("normalizeImageUrl", normalizeImageUrl);

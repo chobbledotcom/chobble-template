@@ -1,5 +1,3 @@
-import type { ServerRoutes } from "@chobble/dev-server";
-
 type BuildEvent = "eleventy.before" | "eleventy.after" | "eleventy.reset" | "eleventy.afterwatch";
 type Callback = (...args: any[]) => unknown;
 
@@ -23,7 +21,6 @@ export default class UserConfig {
     readonly pathPrefix: string;
     readonly ignores: Set<string>;
     readonly watchIgnores: Set<string>;
-    versionCheck(compatibleRange: string): void;
     on(name: BuildEvent, callback: (details: any) => unknown): void;
     getFilter(name: string): Callback | undefined;
     addFilter(name: string, callback: Callback): void;
@@ -37,7 +34,6 @@ export default class UserConfig {
     setLiquidOptions(options: object): void;
     setUseGitIgnore(enabled: boolean): void;
     addWatchTarget(target: string, options?: { resetConfig?: boolean }): void;
-    setServerOptions(options: { onRequest: ServerRoutes }): void;
     setChokidarConfig(options?: object): void;
     setWatchThrottleWaitTime(time?: number): void;
     setQuietMode(enabled: boolean): void;

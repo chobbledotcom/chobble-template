@@ -3,7 +3,7 @@ import { posix as path } from "node:path";
 
 export default class Serve {
 	#server;
-	#config;
+	#output;
 
 	constructor(logger, port = 8080) {
 		this.port = port;
@@ -11,12 +11,11 @@ export default class Serve {
 	}
 
 	async start(config) {
-		this.#config = config;
+		this.#output = config.directories.output;
 		this.prefix = path.join("/", config.pathPrefix);
-		this.#server = new DevServer(config.directories.output, {
+		this.#server = new DevServer(this.#output, {
 			logger: this.logger,
 			pathPrefix: this.prefix,
-			onRequest: config.serverRoutes,
 		});
 		const url = await this.#server.serve(this.port);
 		return url.href;
@@ -32,14 +31,9 @@ export default class Serve {
 
 	async reload(config, files, copies, templates) {
 		const { output, includes } = config.directories;
-		if (config !== this.#config) {
-			if (output !== this.#config.directories.output || config.pathPrefix !== this.#config.pathPrefix) {
-				await this.close();
-				return this.start(config);
-			}
-			// Replace plugin closures without disconnecting live-reload clients.
-			this.#server.setRoutes(config.serverRoutes);
-			this.#config = config;
+		if (output !== this.#output || path.join("/", config.pathPrefix) !== this.prefix) {
+			await this.close();
+			return this.start(config);
 		}
 
 		const cssOnly = files.every((file) =>

@@ -221,10 +221,6 @@ const createArrayMethod = (propName) =>
   };
 
 const createMockEleventyConfig = () => ({
-  addPlugin: function (plugin, config) {
-    this.pluginCalls = this.pluginCalls || [];
-    this.pluginCalls.push({ plugin, config });
-  },
   addCollection: createMapMethod("collections"),
   addFilter: createMapMethod("filters"),
   addAsyncFilter: createMapMethod("asyncFilters"),
