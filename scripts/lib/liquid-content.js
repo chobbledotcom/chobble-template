@@ -75,35 +75,51 @@ const childValues = (doc, node) => {
 
 /** Walk only rendered values, never their keys or shadowed defaults.
  * @param {Document} doc @param {string} yaml @param {boolean} block
- * @param {unknown[]} roots @param {Fragment[]} [fragments] */
-const collectStrings = (doc, yaml, block, roots, fragments = []) => {
+ * @param {unknown} root @param {Fragment[]} fragments @param {string} [field] */
+const collectStrings = (doc, yaml, block, root, fragments, field) => {
   const seen = new Set();
-  /** @param {unknown} root */
-  const walk = (root) => {
-    const node = resolveNode(doc, root);
+  /** @param {unknown} value */
+  const walk = (value) => {
+    const node = resolveNode(doc, value);
     if (seen.has(node)) return;
     seen.add(node);
     if (isLiquidString(node)) {
       const offset = scalarOffset(node, yaml);
-      fragments.push({ content: node.value, block, offset });
+      fragments.push({ content: node.value, block, offset, field });
       return;
     }
     for (const child of childValues(doc, node)) walk(child);
   };
-  for (const root of roots) walk(root);
-  return fragments;
+  walk(root);
 };
 
-/** @param {Document} doc @param {string} yaml @param {Map<string, unknown>} nodes @param {boolean} renderPage */
-const fieldFragments = (doc, yaml, nodes, renderPage) => {
+// Template.#addFields joins map keys before setData parses the path.
+// Array elements are rendered together as one computed definition.
+/** @param {Document} doc @param {unknown} root @param {string[]} [prefix]
+ * @returns {{ key: string, source: string[], node: unknown }[]} */
+const computedLeaves = (doc, root, prefix = []) =>
+  Array.from(effectiveFields(doc, root)).flatMap(([name, node]) => {
+    const source = [...prefix, name];
+    return isMap(node)
+      ? computedLeaves(doc, node, source)
+      : [{ key: source.join("."), source, node }];
+  });
+
+/** @param {Document} doc @param {string} yaml @param {Map<string, unknown>} nodes @param {boolean} renderPage
+ * @param {Fragment[]} [fragments] */
+const fieldFragments = (doc, yaml, nodes, renderPage, fragments = []) => {
   const blocks = isSeq(doc.contents) ? doc.contents : nodes.get("blocks");
-  const fields = renderPage
-    ? collectStrings(doc, yaml, false, [
-        nodes.get("permalink"),
-        nodes.get("eleventyComputed"),
-      ])
-    : [];
-  return blocks ? collectStrings(doc, yaml, true, [blocks], fields) : fields;
+  if (blocks) collectStrings(doc, yaml, true, blocks, fragments);
+  if (renderPage)
+    collectStrings(doc, yaml, false, nodes.get("permalink"), fragments);
+  const definitions = computedLeaves(doc, nodes.get("eleventyComputed"));
+  const computed = Object.fromEntries(
+    definitions.map(({ key, source, node }) => {
+      if (renderPage) collectStrings(doc, yaml, false, node, fragments, key);
+      return [key, { source, target: pathParts(key) }];
+    }),
+  );
+  return { fragments, computed };
 };
 
 /** @param {Document} doc @param {unknown} pagination */
@@ -154,9 +170,10 @@ export const liquidContent = async (file, source) => {
   const fields = fieldFragments(doc, yaml, nodes, renderPage);
   return {
     data,
+    computed: fields.computed,
     pagination: paginationPaths(doc, nodes.get("pagination")),
     fragments: renderPage
-      ? fields.concat(bodyFragment(source, content))
-      : fields,
+      ? fields.fragments.concat(bodyFragment(source, content))
+      : fields.fragments,
   };
 };

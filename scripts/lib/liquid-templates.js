@@ -23,7 +23,7 @@ declare const $forloop: { first: boolean; last: boolean; length: number; index: 
 declare function $size(value: string | readonly unknown[] | undefined): number;
 declare function $size<T extends object>(value: T | undefined): "size" extends keyof T ? T["size"] : number;
 declare function $hasEntries<T extends object | string | undefined>(value: T): value is T & { 0: unknown };
-declare function $initial<K extends string>(key: K): K extends keyof typeof $scope ? typeof $scope[K] : undefined;
+declare function $initial<S, K extends string>(scope: S, key: K): K extends keyof S ? S[K] : undefined;
 declare function $edge<T>(value: readonly T[] | undefined, key: "first" | "last"): T | undefined;
 declare function $edge<T, K extends keyof T>(value: T, key: K): T[K];
 declare function $contains(value: unknown, needle: unknown): boolean;
@@ -258,7 +258,10 @@ const project = (nodes, context) =>
 /** Each runtime render gets fresh locals, including sibling block fields.
  * @param {import("#scripts/lib/liquid-parts.js").Fragment} fragment
  * @param {boolean} isBlock @returns {Promise<Part>} */
-export const projectTemplate = async ({ content, block, offset }, isBlock) => {
+export const projectTemplate = async (
+  { content, block, offset, field },
+  isBlock,
+) => {
   const context = newContext();
   // A whole-object spread loses the narrower block type inside a split case.
   if (isBlock) context.bindings.set("block", "$scope.block");
@@ -266,9 +269,14 @@ export const projectTemplate = async ({ content, block, offset }, isBlock) => {
   const declarations = Array.from(
     context.assigned,
     ([key, name]) =>
-      `let ${name}; ${name} = $initial(${JSON.stringify(key)});\n`,
+      `let ${name}; ${name} = $initial($scope, ${JSON.stringify(key)});\n`,
   );
-  return { parts: ["{\n", declarations, body, "}\n"], offset };
+  // The computed field can read its own pre-computation value.
+  const input =
+    field === undefined
+      ? ""
+      : `const $scope = $input(${JSON.stringify(field)});\n`;
+  return { parts: ["{\n", input, declarations, body, "}\n"], offset };
 };
 
 /** @param {Map<string, string>} [assigned] @param {Map<string, string>} [bindings] @returns {Context} */

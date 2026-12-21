@@ -7,6 +7,18 @@ const checkContent = (files) => checkMappedFiles(files, { checkJs: false });
 
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({
+    "src/pages/computed.md": `---
+categories: [A, B]
+summary: { labels: [C, D] }
+eleventyComputed:
+  categories: '{{ categories | join: ", " }}'
+  "summary['heading']": '{{ categories | upcase }}'
+  summary:
+    labels: '{{ summary.labels | join: ", " }}'
+  "groups[0].title": '{{ summary.heading }}'
+---
+{{ categories | downcase }} {{ summary.labels | strip }}
+{{ summary.heading }} {{ groups.first.title }}`,
     "src/pages/empty.md": `---
 name: Example
 eleventyComputed: {}
@@ -93,6 +105,14 @@ blocks:
 let diagnostics = null;
 beforeAll(() => {
   diagnostics = checkContent({
+    "src/pages/self.md": `---
+categories: [A, B]
+eleventyComputed:
+  categories: '{{ categories | join: ", " }}'
+  "summary['heading']": '{{ categories | join: ", " }}'
+---
+{{ categories | join: ", " }}
+{{ summary.heading.missing }}`,
     "src/pages/merged.md": `---
 defaults: &defaults
   pagination: { data: collections.docsReferences, size: 1, alias: doc }
@@ -146,6 +166,12 @@ blocks: [{ content: *value }]`,
 }, 15000);
 
 test.each([
+  [
+    "computed output in another definition",
+    /self\.md\(5,\d+\).*not assignable/,
+  ],
+  ["computed output in the body", /self\.md\(7,\d+\).*not assignable/],
+  ["bracket-form output type", /self\.md\(8,\d+\).*'missing'.*string/i],
   [
     "merged permalink and pagination",
     /merged\.md\(4,22\).*'slg'.*DocReference/,

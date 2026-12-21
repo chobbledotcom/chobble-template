@@ -6,5 +6,5 @@ export type Span = {
 };
 
 export type Offset = (index: number) => number;
-export type Fragment = { content: string; offset: Offset; block: boolean };
+export type Fragment = { content: string; offset: Offset; block: boolean; field?: string };
 export type Part = string | Span | Part[] | { parts: Part; offset: Offset };

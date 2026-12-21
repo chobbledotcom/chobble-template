@@ -165,22 +165,18 @@ type Paginated<Data, SourcePath extends Path, AliasPath extends Path> =
     ? Overlay<Data, Pagination<PageItem<Data, SourcePath>, Size, AliasPath>>
     : Data;
 
-// Template adds computed leaves by dotted path. Merge sibling definitions
-// sharing a prefix, but keep arrays (including their object elements) intact.
-type Split<Key extends string> =
-  Key extends `${infer Head}.${infer Rest}` ? [Head, ...Split<Rest>] : [Key];
+// Keep the YAML key path distinct from the output path parsed by setData.
+// Excluding the current definition leaves its original value in Data.
+type Definitions = Record<string, { source: Path; target: Path }>;
 
 type Intersect<T> =
   (T extends unknown ? (value: T) => void : never) extends (value: infer Result) => void ? Result : never;
 
-type Computed<T> =
-  T extends readonly unknown[] ? T :
-  T extends object ? [keyof T] extends [never] ? T : Intersect<{
-    [K in keyof T & string]: WritePath<Split<K>, Computed<T[K]>>;
-  }[keyof T & string]> : T;
-
-type WithComputed<Data> =
-  Data extends { eleventyComputed: infer Fields extends object } ? Overlay<Data, Computed<Fields>> : Data;
+type WithComputed<Data, Fields extends Definitions> =
+  keyof Fields extends never ? Data :
+  Data extends { eleventyComputed: infer Source } ? Overlay<Data, Intersect<{
+    [K in keyof Fields]: WritePath<Fields[K]["target"], ReadPath<Source, Fields[K]["source"]>>;
+  }[keyof Fields]>> : Data;
 
 type TemplateInputs<P extends string, I> =
   P extends `_includes/${infer Name extends keyof I & string}` ? I[Name] :
@@ -188,6 +184,6 @@ type TemplateInputs<P extends string, I> =
 
 export type Scope<
   P extends string, I, B, FrontMatter,
-  SourcePath extends Path = [], AliasPath extends Path = [],
-> = WithComputed<Paginated<Overlay<Globals, FrontMatter>, SourcePath, AliasPath>> &
+  SourcePath extends Path, AliasPath extends Path, Fields extends Definitions,
+> = WithComputed<Paginated<Overlay<Globals, FrontMatter>, SourcePath, AliasPath>, Fields> &
   ([B] extends [never] ? TemplateInputs<P, I> : BlockScope<B>);
