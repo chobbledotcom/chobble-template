@@ -253,17 +253,21 @@ the [engineering guide](CLAUDE.md): schema module, template, SCSS partial,
 then regeneration and review of all three artifacts.
 
 TypeScript 7.1 reads `.pages.yml` directly through the local content mapper.
-There is no CMS declaration file to regenerate. The same mapper checks Liquid
-in `src/_includes/design-system/blocks/*.html` and the shared `split.html`
-against the block schemas, including nested fields and defaults. Run
-`npm run typecheck:strict` for diagnostics at the original template locations.
+There is no CMS declaration file to regenerate. `npm run typecheck:strict`
+also checks every standalone `.html` and `.liquid` template under `src/`.
+The coverage gate compares the template inventory with TypeScript's file
+list. Diagnostics point to the original template, including lines after
+front matter.
 
-The mapper checks the filters, shortcodes and explicit include arguments used
-by those templates. A dynamic include checks the path expression, not the
-target's contents or inherited variables. Other partials and layouts still
-rely on render tests. The typecheck scripts pass `--runExternalCode`; for
-editor support, use the workspace TypeScript version and allow the mapper in
-a trusted workspace.
+Block templates get their fields and defaults from the block schemas.
+Other partials share the same input contracts with their callers, including
+values inherited from assignments and loops. Declare new partial parameters
+in `src/_lib/types/liquid-scope.d.ts`, site-wide values in `liquid-globals.d.ts`
+and filter or shortcode signatures in `liquid-calls.d.ts`. Runtime-selected
+includes still need render tests. Liquid embedded in Markdown or YAML isn't
+checked here. The typecheck scripts pass `--runExternalCode`; for editor
+support, use the workspace TypeScript version and allow the mapper in a
+trusted workspace.
 
 ## Quality Gates
 

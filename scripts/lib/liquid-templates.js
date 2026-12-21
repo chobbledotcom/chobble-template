@@ -12,7 +12,7 @@ import {
  * @typedef {import("liquidjs").TagToken} TagToken
  * @typedef {import("#scripts/lib/liquid-expressions.js").Part} Part
  * @typedef {import("#scripts/lib/liquid-expressions.js").Locals} Locals
- * @typedef {{ locals: Locals, assigned: Map<string, string> }} Context
+ * @typedef {{ locals: Locals, assigned: Map<string, string>, bindings: Map<string, string> }} Context
  */
 
 const prelude = `
@@ -23,12 +23,20 @@ declare const $continue: number;
 declare const $forloop: { first: boolean; last: boolean; length: number; index: number; index0: number; rindex: number; rindex0: number };
 declare function $size(value: string | readonly unknown[] | undefined): number;
 declare function $size<T extends object>(value: T | undefined): "size" extends keyof T ? T["size"] : number;
+declare function $hasEntries<T extends object | string | undefined>(value: T): value is T & { 0: unknown };
+declare function $initial<K extends string>(key: K): K extends keyof typeof $scope ? typeof $scope[K] : undefined;
 declare function $edge<T>(value: readonly T[] | undefined, key: "first" | "last"): T | undefined;
 declare function $edge<T, K extends keyof T>(value: T, key: K): T[K];
 declare function $contains(value: unknown, needle: unknown): boolean;
 declare function $range(from: number, to: number): number[];
-declare function $include<K extends keyof typeof $includes>(path: K, args: Parameters<typeof $includes[K]>[0]): void;
-declare function $dynamic(path: string, args: object): void;
+declare function $lookup<T, K extends keyof NonNullable<T> | null | undefined>(object: T, key: K):
+  K extends keyof NonNullable<T> ? NonNullable<T>[K] : undefined;
+type Entry<T> = T extends readonly (infer V)[] ? V : T extends string ? T :
+  T extends object ? { [K in keyof T]-?: [K, T[K]] }[keyof T] : never;
+declare function $each<T extends object | string | null | undefined>(value: T): Entry<T>[];
+type Args<K extends keyof Inputs> = Inputs[K] & Pick<typeof $scope, "site">;
+declare function $include<K extends keyof Inputs>(path: K, args: Args<NoInfer<K>>): void;
+declare function $dynamic<K extends string>(path: K, args: string extends K ? object : K extends keyof Inputs ? Args<K> : never): void;
 `;
 
 // Shortcodes use the engine's positional (optionally comma-separated) syntax,
@@ -60,10 +68,22 @@ const shortcode = (token, { locals }) => {
   return [call, "(", args, ");\n"];
 };
 
+/** Spread inherited names first so explicit include arguments always win.
+ * @param {Context} context */
+const inherited = ({ assigned, bindings }) => {
+  const locals = new Map([...assigned, ...bindings]);
+  const values = Array.from(
+    locals,
+    ([key, value]) => `${member(key)}:${value}`,
+  );
+  return `...$scope,...{${values.join(",")}},`;
+};
+
 /** IncludeTag drops the key positions. Reuse LiquidJS's tokenizer on the
  * original argument range so even a misspelled parameter is underlined.
  * @param {TagToken} token @param {Context} context @returns {Part} */
-const include = (token, { locals }) => {
+const include = (token, context) => {
+  const { locals } = context;
   const end = token.contentRange[1];
   const input = new L.Tokenizer(token.input, undefined, token.file, [
     end - token.args.length,
@@ -81,7 +101,15 @@ const include = (token, { locals }) => {
     ]);
   input.skipBlank();
   input.assert(input.end(), "Unsupported include argument");
-  return [call, operand(file, locals), ",", span(token, "{"), params, "});\n"];
+  return [
+    call,
+    operand(file, locals),
+    ",",
+    span(token, "{"),
+    inherited(context),
+    params,
+    "});\n",
+  ];
 };
 
 /** @param {L.AssignTag | L.EchoTag} node */
@@ -95,6 +123,16 @@ const assignedValue = (node) => {
   return value;
 };
 
+/** A capture containing only text preserves a static include path.
+ * @param {L.CaptureTag} node */
+const capturedValue = (node) => {
+  const [part] = node.templates;
+  if (node.templates.length === 1 && L.TypeGuards.isHTMLToken(part.token)) {
+    return `${JSON.stringify(part.token.getContent())} as const`;
+  }
+  return '"" as string';
+};
+
 /** Liquid assignments survive branches. Hoist the declaration, leaving the
  * assignment at its original control-flow location for TS narrowing.
  * @param {L.AssignTag | L.CaptureTag} node @param {Context} context @returns {Part} */
@@ -104,7 +142,7 @@ const assign = (node, context) => {
   const name = id.content;
   const body = captured ? project(node.templates, context) : "";
   const value = captured
-    ? '"" as string'
+    ? capturedValue(node)
     : expression(assignedValue(node), context.locals);
   const local = context.assigned.get(name) || `$local${context.assigned.size}`;
   context.assigned.set(name, local);
@@ -117,12 +155,10 @@ const loop = (node, context) => {
   const item = `$item${node.token.begin}`;
   // LiquidJS pushes only the iteration bindings; assign and capture always
   // write to the bottom scope, even inside a nested loop.
-  /** @param {string} name */
-  const locals = (name) => {
-    if (name === node.variable) return item;
-    if (name === "forloop") return "$forloop";
-    return context.locals(name);
-  };
+  const bindings = new Map(context.bindings);
+  bindings.set(node.variable, item);
+  bindings.set("forloop", "$forloop");
+  const inner = newContext(context.assigned, bindings);
   // LiquidJS exposes the previous loop's offset only while evaluating modifiers.
   /** @param {string} name */
   const modifierLocal = (name) =>
@@ -132,13 +168,13 @@ const loop = (node, context) => {
   );
   return [
     modifiers,
-    `const ${items} = `,
+    `const ${items} = $each(`,
     operand(node.collection, context.locals),
-    ";\n",
-    `if (${items}?.length) { for (const ${item} of `,
+    ");\n",
+    `if (${items}.length) { for (const ${item} of `,
     span(node.collection, items),
     ") {\n",
-    project(node.templates, { ...context, locals }),
+    project(node.templates, inner),
     "}} else {\n",
     project(node.elseTemplates, context),
     "}\n",
@@ -217,19 +253,23 @@ const project = (nodes, context) =>
     )
     .map((node) => statement(node, context));
 
-/** @param {string} content @param {string} scope */
-export const projectTemplate = async (content, scope) => {
+/** @param {string} content @param {string} scope @param {boolean} isBlock */
+export const projectTemplate = async (content, scope, isBlock) => {
   const context = newContext();
+  // A whole-object spread loses the narrower block type inside a split case.
+  if (isBlock) context.bindings.set("block", "$scope.block");
   const body = project(parser.parse(content), context);
   const declarations = Array.from(
-    context.assigned.values(),
-    (name) => `let ${name};\n`,
+    context.assigned,
+    ([key, name]) =>
+      `let ${name}; ${name} = $initial(${JSON.stringify(key)});\n`,
   );
   return flatten([scope, prelude, declarations, body]);
 };
 
-/** @returns {Context} */
-const newContext = () => {
-  const assigned = new Map();
-  return { assigned, locals: (name) => assigned.get(name) };
-};
+/** @param {Map<string, string>} [assigned] @param {Map<string, string>} [bindings] @returns {Context} */
+const newContext = (assigned = new Map(), bindings = new Map()) => ({
+  assigned,
+  bindings,
+  locals: (name) => bindings.get(name) || assigned.get(name),
+});

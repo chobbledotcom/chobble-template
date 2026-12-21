@@ -3,6 +3,15 @@ import { dirname, join } from "node:path";
 import { runToolCapture } from "#scripts/lib/run-tool.js";
 import { createTempFile, rootDir, withTempDir } from "#test/test-utils.js";
 
+export const runTypeScript = (...args) =>
+  runToolCapture(process.execPath, [
+    join(rootDir, "node_modules/typescript/bin/tsc"),
+    "--runExternalCode",
+    "--pretty",
+    "false",
+    ...args,
+  ]);
+
 export const checkMappedFiles = (files, compilerOptions) =>
   withTempDir("content-mapper", (dir) => {
     const project = createTempFile(
@@ -18,12 +27,5 @@ export const checkMappedFiles = (files, compilerOptions) =>
       mkdirSync(join(dir, dirname(file)), { recursive: true });
       createTempFile(dir, file, content);
     }
-    return runToolCapture(process.execPath, [
-      join(rootDir, "node_modules/typescript/bin/tsc"),
-      "--runExternalCode",
-      "--pretty",
-      "false",
-      "-p",
-      project,
-    ]);
+    return runTypeScript("-p", project);
   });

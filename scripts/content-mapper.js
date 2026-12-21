@@ -4,7 +4,7 @@ import { liquidProject, transformLiquid } from "#scripts/lib/liquid.js";
 import { transformPages } from "#scripts/lib/pages-cms.js";
 
 /** @typedef {{ projectHandle: string }} Project */
-/** @type {Map<string, Record<string, string>>} */
+/** @type {Map<string, import("#scripts/lib/liquid.js").Scopes>} */
 const scopes = new Map();
 const connection = createMessageConnection(process.stdin, process.stdout);
 connection.onRequest("initialize", () => ({

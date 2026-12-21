@@ -14,13 +14,15 @@ Parameters:
 <div class="slider-container">
 {%- endif -%}
 <ul class="{{ _list_class }}">
-{%- for item in items -%}
-  {%- if reviews -%}
+{%- if reviews -%}
+  {%- for item in items -%}
     {%- include "review-list-item.html", review: item -%}
-  {%- else -%}
+  {%- endfor -%}
+{%- else -%}
+  {%- for item in items -%}
     {%- include "list-item.html", image_aspect_ratio: image_aspect_ratio -%}
-  {%- endif -%}
-{%- endfor -%}
+  {%- endfor -%}
+{%- endif -%}
 </ul>
 {%- if horizontal -%}
   {% include "slider-nav.html" %}

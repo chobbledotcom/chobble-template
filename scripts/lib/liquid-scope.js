@@ -1,6 +1,13 @@
 /** Load the live block registry in a fresh process for each mapper project. */
+import { globSync } from "tinyglobby";
+import { join, SRC_DIR } from "#lib/paths.js";
 import { runIfMain } from "#scripts/lib/is-main-module.js";
-import { CONTAINER_FIELDS } from "#utils/block-schema/shared.js";
+import {
+  CONTAINER_FIELDS,
+  HERO_CONTENT_FIELDS,
+  ITEMS_FILTERABLE_FIELDS,
+} from "#utils/block-schema/shared.js";
+import { SPLIT_BASE_FIELDS } from "#utils/block-schema/split-shared.js";
 import { BLOCK_SCHEMAS, getBlockTemplate } from "#utils/block-schema.js";
 
 /** @typedef {import("#scripts/customise-cms/blocks.js").BlockFieldSchema & { allowPipeDelimitedItems?: boolean }} Field */
@@ -9,6 +16,11 @@ import { BLOCK_SCHEMAS, getBlockTemplate } from "#utils/block-schema.js";
 const schemas = /** @type {Record<string, Record<string, Field>>} */ (
   BLOCK_SCHEMAS
 );
+const sharedFields = /** @type {Record<string, Record<string, Field>>} */ ({
+  hero: HERO_CONTENT_FIELDS,
+  split: SPLIT_BASE_FIELDS,
+  items: ITEMS_FILTERABLE_FIELDS,
+});
 
 /** @param {Field} field @returns {string} */
 const valueType = ({ type, fields }) => {
@@ -46,20 +58,26 @@ const blockType = (type) => {
 };
 
 const scopes = () => {
-  // These includes take individual fields from their parent blocks.
-  const formField = valueType(schemas["contact-form"].fields);
-  const links = fieldType(schemas["icon-links"].items);
   const templates = Map.groupBy(Object.keys(schemas), getBlockTemplate);
-  return Object.fromEntries(
-    Array.from(templates, ([template, types]) => [
-      template,
-      [
-        'import type { Scope, Includes, PipeDelimited } from "#lib/types/liquid-scope.js";',
-        `declare const $scope: Scope<${types.map(blockType).join(" | ")}>;`,
-        `declare const $includes: Includes<${formField}, ${links}>;`,
-      ].join("\n"),
-    ]),
-  );
+  const paths = globSync(["**/*.html", "**/*.liquid"], {
+    cwd: join(SRC_DIR, "_includes"),
+  }).sort();
+  const shared = `{
+    formField: ${valueType(schemas["contact-form"].fields)};
+    links: ${fieldType(schemas["icon-links"].items)};
+    ${Object.entries(sharedFields)
+      .map(([key, fields]) => `${key}: { ${properties(fields)} };`)
+      .join("\n")}
+  }`;
+  return {
+    inputs: `Includes<${shared}, ${paths.map((path) => JSON.stringify(path)).join(" | ")}>`,
+    blocks: Object.fromEntries(
+      Array.from(templates, ([template, types]) => [
+        template,
+        types.map(blockType).join(" | "),
+      ]),
+    ),
+  };
 };
 
 await runIfMain(import.meta.url, () => {

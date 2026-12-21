@@ -4,7 +4,9 @@ import type {
   BaseItemData,
   GuideCategoryCollectionItem,
   ReviewCollectionItem,
-} from "#lib/types/eleventy.d.ts";
+} from "#lib/types/eleventy.js";
+import type { Blocks, Globals } from "#lib/types/liquid-globals.js";
+import type { PageSchema } from "#lib/types/schema.js";
 import type { normalizeImageUrl } from "#media/image-utils.js";
 import type { imageShortcode } from "#media/image.js";
 import type { getBlockContainerWidth, getBlockTemplate } from "#utils/block-schema.js";
@@ -22,27 +24,64 @@ type Nil = null | undefined;
 type Scalar = string | number | boolean | Nil;
 type NamedItem = { url: string; data: Pick<BaseItemData, "name"> };
 
+// Both breadcrumb filters receive the same page context. Directory data
+// supplies null for a page with no parent; other collections may omit it.
+type BreadcrumbArgs = [
+  page: Pick<Globals["page"], "url">,
+  title: string,
+  navigationParent: Globals["navigationParent"],
+  pageLanguage: Globals["pageLanguage"],
+  translations: Globals["translations"],
+];
+
 /** Liquid passes the resolved result of each filter to the next one. */
 export type Filters = {
   append(value: Scalar, suffix: Scalar): string;
+  date<T extends Date | string | number | Nil>(
+    value: T,
+    format?: string,
+    timezoneOffset?: number | string,
+  ): T extends Nil ? T : string;
   default<T, F, Allow extends boolean = false>(
     value: T, fallback: F, option?: ["allow_false", Allow],
   ): Exclude<T, Nil | "" | (true extends Allow ? never : false)> | F;
+  escape(value: Scalar): string;
   first<T>(items: readonly T[] | Nil): T | undefined;
   first(text: string | Nil): string | undefined;
+  json(value: unknown, space?: string | number): string | undefined;
   last<T>(items: readonly T[] | Nil): T | undefined;
   last(text: string | Nil): string | undefined;
   map<T, K extends keyof T & string>(items: readonly T[], key: K): T[K][];
   replace(value: Scalar, pattern: string, replacement: Scalar): string;
+  size(value: string | readonly unknown[] | Nil): number;
   slice<T>(items: readonly T[], start: number, length?: number): T[];
   slice(text: string, start: number, length?: number): string;
-  // Liquid stringifies the input, including object-or-string rows in stats.
+  // Liquid stringifies the input, then drops trailing empty fields. Even a
+  // non-empty input like "/" can produce an empty array and no last element.
   split(value: unknown, separator: string): string[];
   strip(value: Scalar, chars?: string): string;
   upcase(value: Scalar): string;
 
+  // Liquid rendering and column selection preserve each block's fields.
   blockContainerWidth: typeof getBlockContainerWidth;
   blockTemplate: typeof getBlockTemplate;
+  render_block_liquid<T extends Blocks[number]>(blocks: readonly T[] | Nil): T[];
+  snippet_blocks(name: string, language?: string): Blocks;
+  snippet_data(name: string, language?: string): { blocks?: Blocks };
+  splitBlocksForColumns<T extends Blocks[number]>(
+    blocks: readonly T[] | Nil,
+    tags: Globals["tags"] | undefined,
+    layouts: Globals["blockLayouts"] | undefined,
+  ): { before: T[]; columns: T[][] | null; rest: T[] };
+
+  breadcrumbsFilter(...args: BreadcrumbArgs): { label: string; url: string | null }[];
+  withSchemaLanguage(meta: Globals["meta"], language: Globals["pageLanguage"]): PageSchema;
+  withSchemaBreadcrumbs(
+    meta: PageSchema,
+    showBreadcrumbs: boolean,
+    ...args: BreadcrumbArgs
+  ): PageSchema;
+  schemaJson(meta: PageSchema, tags?: string[]): string;
   cacheBust(url: string): string;
   canonicalUrl(path: string | Nil): string;
   // The JS memoizer erases the return shape of fileInfo.
@@ -53,12 +92,28 @@ export type Filters = {
     icon: string;
   };
   formatPrice: typeof formatPrice;
+  getBodyClasses(
+    layout: string,
+    config: Globals["config"],
+    extraClasses?: string[],
+    featured?: boolean,
+    pageUrl?: string,
+  ): string;
   gitDates: typeof datesFor;
+  htmlBaseUrl(url: string, base: string): string;
   isoDate: typeof formatIso;
   markdown(text: string | Nil): string;
   removePattern(text: string, pattern: string | Nil): string;
   renderContent(content: string | Nil, syntax: "md"): string;
-  snippet_blocks(name: string, language?: string): { type: string }[];
+  renderFile(path: string, data: object): string;
+  splitHashtags(text: string | Nil): { text: string; isTag: boolean }[];
+  transformWithHtmlBase(html: string, base: string, pageUrl: string): string;
+  url(path: string, pathPrefix?: string): string;
+  validatePageBodyContent(
+    content: string,
+    layout: string | undefined,
+    inputPath: string | undefined,
+  ): string;
 
   // Selection and sorting keep the original collection's item fields.
   filterItems<T extends object>(
@@ -89,10 +144,12 @@ export type Filters = {
   ): { url: string; name: string; separator: string }[];
   sortItems<T extends NamedItem>(items: readonly T[]): T[];
 
+  icon(iconId: string, baseDir?: string): string;
   isBunnyVideo: typeof isBunnyVideo;
   isYouTubeId: typeof isYouTubeId;
   normalizeImageUrl: typeof normalizeImageUrl;
   renderIcon(icon: string | Nil): string;
+  socialIcon(platform: string, baseDir?: string): string;
   videoEmbedUrl: typeof videoEmbedUrl;
   videoThumbnail(...args: Parameters<typeof videoThumbnail>): string;
 };

@@ -1,115 +1,81 @@
-import type { SiteConfig } from "#lib/types/config.js";
+import type { EleventyPageData, QuoteItem } from "#lib/types/eleventy.js";
 import type {
-  BaseItemData,
-  EleventyCollectionItem,
-  EleventyComputedData,
-  EleventyPageData,
-  GuideCategoryCollectionItem,
-  NewsCollectionItem,
-  ProductCollectionItem,
-  QuoteItem,
-  ReviewCollectionItem,
-} from "#lib/types/eleventy.js";
-import type { Language } from "#lib/types/utils.js";
+  Blocks,
+  Globals,
+  Item,
+  ItemCollections,
+  NavigationEntry,
+  Review,
+} from "#lib/types/liquid-globals.js";
 
 /** A string alternative has none of the object's keys, but Liquid can test them. */
 export type PipeDelimited<T> = T | (string & { [K in keyof T]?: never });
 
-// Eleventy's generic item data allows arbitrary frontmatter. Expose only
-// declared fields so a misspelling in a template is a property error.
-type Item = Omit<EleventyCollectionItem, "data"> & { data: BaseItemData };
-type ItemCollections = {
-  all: Item[];
-  pages: Item[];
-  products: ProductCollectionItem[];
-  news: NewsCollectionItem[];
-  reviews: ReviewCollectionItem[];
-  "guide-categories": (GuideCategoryCollectionItem & {
-    data: { icon?: string };
-  })[];
-  "guide-pages": (Item & {
-    data: { "guide-category"?: string; property?: string };
-  })[];
-};
-
-type Blocks = { type: string }[];
-type DocReference = {
-  slug: string;
-  name: string;
-  subtitle: string;
-  category: string;
-  blocks: Blocks;
-};
-
-type PageFields = Pick<
-  EleventyComputedData,
-  | "page"
-  | "site"
-  | "meta_title"
-  | "description"
-  | "layout"
-  | "languages"
-  | "quote_item"
-  | "property"
->;
-
-type Globals = BaseItemData & PageFields & {
-  config: SiteConfig;
-  collections: ItemCollections & {
-    images: string[];
-    docsReferences: DocReference[];
-  };
-  blocks?: Blocks;
-  pageLanguage: Language;
-  "guide-category"?: string;
-  author?: string;
-  _media_loading?: "lazy";
-};
-
-// An embedded figure passes its contents directly and hides the outer block.
 type CodeArgs = { filename?: string; code: string; language?: string };
 type FormArgs = { quote?: boolean };
-type Inherited<B> =
-  B extends { type: "code-block" } ? Partial<CodeArgs> :
-  B extends { type: "icon-links"; items: infer Links } ? { items?: Links } :
-  B extends { type: "contact-form" } ? FormArgs : unknown;
-
-export type Scope<B> = Globals & Inherited<B> & {
-  // Only item collections can be selected by a collection-driven block.
-  block: B extends { collection: string }
-    ? B & { collection: keyof ItemCollections }
-    : B;
-};
-
 type BlockArg<Type extends string> = { block: { type: Type } };
 type Background = "image-background" | "video-background";
 type Video = { video_id: string; name: string };
-type NoArgs = Record<string, never>;
+type Thumbnail = { image_aspect_ratio?: string };
+type ListItem = { item: Item };
+type Cards = Thumbnail & { horizontal?: boolean; masonry?: boolean } & (
+  | { reviews: true; items: Review[] }
+  | { reviews?: false; items: Item[] }
+);
+type Control = { id: string; label: string; type?: string; step?: number | string };
 
-/** Explicit Liquid include arguments. An omitted override inherits the caller's value. */
-type IncludeArgs<FormField, Links> = {
+/** Fields shared between block schemas and the partials they call. */
+type Shared = {
+  formField: object;
+  links: object[];
+  hero: object;
+  split: object;
+  items: object;
+};
+
+/** Required names may be explicit parameters or inherited from the caller. */
+type Inputs<S extends Shared> = {
   "add-to-quote-button.html": { quote: QuoteItem };
   "gallery-full-size-images.html": { gallery: string[] };
-  "get-alt-text.html": { image?: string; fallback?: string };
+  "get-alt-text.html": { image: string; fallback?: string };
+  "hashtag-text.html": { text: string };
   "item-title.html": { name?: string; subtitle?: string };
-  "items.html": {
-    items: Item[];
-    horizontal?: boolean;
-    masonry?: boolean;
-    reviews?: boolean;
-    image_aspect_ratio?: string;
+  "items.html": Cards;
+  "language-switcher.html": { placement: "header" | "footer" };
+  "list-item.html": ListItem & Thumbnail;
+  "list-item-date.html": ListItem;
+  "list-item-link.html": ListItem;
+  "list-item-subtitle.html": ListItem;
+  "list-item-thumbnail.html": ListItem & Thumbnail;
+  "navigation-items.html": {
+    entries: NavigationEntry[];
+    nested: boolean;
+    anchoredUrl: string;
+    activeKey: string | null | undefined;
   };
+  "news-post-gallery.html": { gallery?: string[] };
   "post-meta-author.html": { author?: string };
   "post-meta-date.html": { page?: EleventyPageData };
-  "quote-summary.html": NoArgs;
-  "slider-nav.html": NoArgs;
-  "design-system/block-content-button.html": { block?: { content?: string } };
-  "design-system/block-intro.html": { block?: false | { intro_content?: string } };
+  "quote-summary.html": { block: { content?: string } };
+  "redirect-page.html": { redirect_url: string };
+  "review-list-item.html": { review: Review };
+  "search-box.html": { placeholder?: string; button_icon?: string };
+  "form/field.html": Control & {
+    options?: { value: string; label: string }[];
+    placeholder?: string;
+    readonly?: boolean;
+    help?: string;
+  };
+  "form/scoped-border.html": { scope?: string; label?: string };
+  "form/scoped-colors.html": { scope: string };
+  "form/scoped-field.html": Control & { scope: string };
+  "design-system/block-content-button.html": { block: Pick<S["split"], Extract<"content" | "button", keyof S["split"]>> };
+  "design-system/block-intro.html": { block: { intro_content?: string } };
   "design-system/blocks.html": { blocks: Blocks };
   "design-system/blocks/code-block.html": BlockArg<"code-block"> | ({ block: false } & CodeArgs);
   "design-system/blocks/contact-form.html": BlockArg<"contact-form" | "quote-form"> & FormArgs;
-  "design-system/blocks/icon-links.html": BlockArg<"icon-links"> | { block: false; items: Links };
-  "design-system/blocks/markdown.html": { block?: { content: string } };
+  "design-system/blocks/icon-links.html": BlockArg<"icon-links"> | { block: false; items: S["links"] };
+  "design-system/blocks/markdown.html": { block: { content?: string } };
   "design-system/button.html": {
     text: string;
     href: string;
@@ -117,22 +83,44 @@ type IncludeArgs<FormField, Links> = {
     btn_size?: string;
     download?: boolean;
   };
-  "design-system/form-field.html": { field: FormField };
-  "design-system/hero-content.html": BlockArg<"hero" | Background>;
+  "design-system/form-field.html": { field: S["formField"] };
+  "design-system/hero-content.html": BlockArg<"hero" | Background> & { block: S["hero"] };
   "design-system/icon.html": { icon: string };
   "design-system/icon-badge.html": { icon: string; label?: string };
-  "design-system/media-background-overlay.html": BlockArg<Background>;
-  "design-system/render-items-block.html": BlockArg<"items" | "items-array"> & {
-    blockItems?: Item[];
-    image_aspect_ratio?: string;
+  "design-system/media-background-overlay.html": BlockArg<Background> & { block: S["hero"] };
+  "design-system/render-block.html": { block: Blocks[number] };
+  "design-system/render-full-width-block.html": { block: Blocks[number] };
+  "design-system/render-items-block.html": BlockArg<"items" | "items-array"> & Thumbnail & {
+    block: S["items"];
+    blockItems: Item[];
   };
-  "design-system/split-article.html": { block?: { content?: string } };
-  "design-system/split-figcaption.html": { block?: { figure_caption?: string } };
-  "design-system/split-ratio-class.html": { block?: { ratio: string } };
+  "design-system/split-article.html": { block: S["split"] };
+  "design-system/split-figcaption.html": { block: { figure_caption?: string } };
+  "design-system/split-ratio-class.html": { block: { ratio: string } };
   "design-system/video-facade.html": Video & { thumbnail_url?: string };
   "design-system/video-iframe.html": Video & { mode?: "click" | "autoplay" | "background" };
 };
 
-export type Includes<FormField, Links> = {
-  [Name in keyof IncludeArgs<FormField, Links>]: (args: IncludeArgs<FormField, Links>[Name]) => void;
+/** Only files present in the include directory are valid static targets. */
+export type Includes<S extends Shared, Paths extends string> = {
+  [P in Paths]: P extends keyof Inputs<S> ? Inputs<S>[P] : unknown;
 };
+
+// Embedded figures pass individual fields instead of the outer split block.
+type BlockScope<B> = {
+  block: B extends { collection: string } ? B & { collection: keyof ItemCollections } : B;
+} & (B extends { type: "code-block" } ? Partial<CodeArgs> :
+  B extends { type: "icon-links"; items: infer Links } ? { items?: Links } :
+  B extends { type: "contact-form" } ? FormArgs : unknown);
+
+type PageInputs = {
+  "_layouts/base.html": { layout: string; content: string };
+  "utils/redirects.html": { redirect: { from: string; to: string } };
+};
+
+export type Scope<P extends string, I, B, FrontMatter> =
+  Omit<Globals, keyof FrontMatter> & FrontMatter & (
+    [B] extends [never]
+      ? P extends keyof I ? I[P] : P extends keyof PageInputs ? PageInputs[P] : unknown
+      : BlockScope<B>
+  );

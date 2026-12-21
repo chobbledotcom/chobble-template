@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { LiquidError } from "liquidjs";
 import { ROOT_DIR } from "#lib/paths.js";
 import { projectTemplate } from "#scripts/lib/liquid-templates.js";
@@ -20,13 +21,39 @@ export const liquidProject = () => {
   };
 };
 
-/** @param {string} fileName @param {string} content @param {Record<string, string>} scopes */
+/** @typedef {{ inputs: string, blocks: Record<string, string> }} Scopes */
+
+/** Includes are parsed as Liquid directly. Pages and layouts have front matter;
+ * pad its source range so all subsequent offsets still refer to the input.
+ * @param {string} source @param {string} file @param {Scopes} scopes */
+const projectFile = async (source, file, scopes) => {
+  const partial = file.startsWith("_includes/");
+  const name = partial ? file.slice("_includes/".length) : file;
+  const block = partial && scopes.blocks[name];
+  if (!block && name.startsWith("design-system/blocks/")) {
+    return diagnostic(`No block schema for ${name}`, 0, 0);
+  }
+  const { data, content } = partial
+    ? { data: {}, content: source }
+    : parseFrontMatter(source);
+  const scope = `
+    import type { Scope, Includes, PipeDelimited } from "#lib/types/liquid-scope.js";
+    type Inputs = ${scopes.inputs};
+    const $front = ${JSON.stringify(data)};
+    declare const $scope: Scope<${JSON.stringify(name)}, Inputs, ${block || "never"}, typeof $front>;
+  `;
+  return projectTemplate(
+    content.padStart(source.length),
+    scope,
+    Boolean(block),
+  );
+};
+
+/** @param {string} fileName @param {string} content @param {Scopes} scopes */
 export const transformLiquid = (fileName, content, scopes) => {
   const path = fileName.replaceAll("\\", "/");
-  const template = path.slice(path.lastIndexOf("/design-system/") + 1);
-  const scope = scopes[template];
-  if (!scope) return diagnostic(`No block schema for ${template}`, 0, 0);
-  return projectTemplate(content, scope).catch((error) => {
+  const file = path.slice(path.lastIndexOf("/src/") + "/src/".length);
+  return projectFile(content, file, scopes).catch((error) => {
     if (!LiquidError.is(error)) throw error;
     const { begin, end } = error.token;
     return diagnostic(

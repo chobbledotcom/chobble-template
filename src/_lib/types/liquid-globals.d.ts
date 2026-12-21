@@ -1,0 +1,120 @@
+import type altTagsLookup from "#data/altTagsLookup.js";
+import type bodyClasses from "#data/body-classes.js";
+import type strings from "#data/strings.js";
+import type { SiteConfig } from "#lib/types/config.js";
+import type {
+  BaseItemData,
+  EleventyCollectionItem,
+  EleventyComputedData,
+  GuideCategoryCollectionItem,
+  NewsCollectionItem,
+  ProductCollectionItem,
+  ReviewCollectionItem,
+} from "#lib/types/eleventy.js";
+import type { NavigationEntry } from "#lib/types/navigation.js";
+import type { SchemaOrgMeta } from "#lib/types/schema.js";
+import type { Language } from "#lib/types/utils.js";
+import type { ColumnLayout } from "#utils/block-columns.js";
+
+export type { NavigationEntry };
+
+export type Blocks = { type: string; dark?: boolean; compact?: boolean }[];
+
+// Eleventy's generic item data allows arbitrary frontmatter. A list card
+// only sees the common fields and the optional news and product details.
+export type Item = Omit<EleventyCollectionItem, "data"> & {
+  data: BaseItemData & Pick<EleventyComputedData, "date" | "quote_item">;
+};
+
+// The engine supplies the source path, resolved date and rendered body on
+// collection entries, in addition to the fields used by collection filters.
+type Rendered<T> = T & {
+  inputPath: string;
+  date: Date;
+  content: string;
+  data: { blocks?: Blocks };
+};
+
+export type Review = Rendered<ReviewCollectionItem>;
+
+export type ItemCollections = {
+  all: Rendered<Item>[];
+  pages: Rendered<Item>[];
+  products: Rendered<ProductCollectionItem>[];
+  news: Rendered<NewsCollectionItem>[];
+  reviews: Review[];
+  "guide-categories": Rendered<GuideCategoryCollectionItem & {
+    data: { icon?: string };
+  }>[];
+  "guide-pages": Rendered<Item & {
+    data: { "guide-category"?: string; property?: string };
+  }>[];
+};
+
+type DocReference = {
+  slug: string;
+  name: string;
+  subtitle: string;
+  category: string;
+  blocks: Blocks;
+};
+
+type PageFields = Pick<
+  EleventyComputedData,
+  | "page"
+  | "site"
+  | "meta_title"
+  | "layout"
+  | "quote_item"
+  | "property"
+  | "gallery"
+>;
+
+type SocialMeta = {
+  title: string | undefined;
+  description?: string;
+  url: string;
+  image?: string;
+  type: "article" | "website";
+};
+
+type ComputedFields = Required<Pick<
+  EleventyComputedData,
+  "description" | "faqs" | "order" | "languages" | "translations"
+>> & {
+  thumbnail: string | null;
+  pagefind_body: boolean;
+  pageLanguage: Language;
+  pageTranslation: NonNullable<EleventyComputedData["translations"]>[number] | null;
+  meta?: SchemaOrgMeta;
+  socialMeta: SocialMeta;
+};
+
+export type Globals = Omit<BaseItemData, keyof ComputedFields> & PageFields & ComputedFields & {
+  config: SiteConfig;
+  strings: typeof strings;
+  eleventy: { generator: string; version: string };
+  pathPrefix: string;
+  encryptKey: string;
+  footerColumns: SiteConfig["footer_columns"];
+  listItemFields: SiteConfig["list_item_fields"];
+  altTagsLookup: typeof altTagsLookup;
+  "body-classes": typeof bodyClasses;
+  blockLayouts: Record<string, ColumnLayout | string>;
+  collections: ItemCollections & {
+    images: string[];
+    docsReferences: DocReference[];
+    navigationLinks: {
+      hasSearch: boolean;
+      menus: Record<string, NavigationEntry[] | undefined>;
+    };
+  };
+  navigationParent?: string | null;
+  no_navigation?: boolean;
+  no_breadcrumbs?: boolean;
+  "guide-category"?: string;
+  author?: string;
+  content: string;
+  blocks?: Blocks;
+  _media_loading?: "eager" | "lazy";
+};

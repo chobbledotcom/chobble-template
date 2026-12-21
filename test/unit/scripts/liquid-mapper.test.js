@@ -7,7 +7,7 @@ const checkBlocks = (templates) =>
   checkMappedFiles(
     Object.fromEntries(
       Object.entries(templates).map(([file, content]) => [
-        `design-system/${file}.html`,
+        `src/_includes/design-system/${file}.html`,
         content,
       ]),
     ),

@@ -57,6 +57,8 @@ const staticProperty = (prop) => {
 
 /** @param {Part} base @param {Token} prop @param {Locals} locals @returns {Part} */
 const access = (base, prop, locals) => {
+  if (is.isPropertyAccessToken(prop))
+    return ["$lookup(", base, ",", operand(prop, locals), ")"];
   const key = staticProperty(prop);
   if (key === undefined) return [base, "?.[", operand(prop, locals), "]"];
   if (key === "size") return [span(prop, "$size"), "(", base, ")"];
@@ -70,9 +72,10 @@ const access = (base, prop, locals) => {
 export const member = (name) =>
   /^[a-zA-Z_$][\w$]*$/.test(name) ? name : `[${JSON.stringify(name)}]`;
 
-/** @param {import("liquidjs").PropertyAccessToken} token @param {Locals} locals @returns {Part} */
-const property = (token, locals) => {
-  const { variable, props } = token;
+/** @param {import("liquidjs").PropertyAccessToken} token @param {Locals} locals
+ * @param {import("liquidjs").PropertyAccessToken["props"]} [props] @returns {Part} */
+const property = (token, locals, props = token.props) => {
+  const { variable } = token;
   const root = props[0];
   const path = variable ? props : props.slice(1);
   const base = variable ? operand(variable, locals) : reference(root, locals);
@@ -122,6 +125,22 @@ const binary = (token, op, left, right) => {
   return ["(", left, " ", span(token, operator), " ", right, ")"];
 };
 
+/** Liquid idiom `list.size > 0` establishes that an optional list exists.
+ * @param {Token[]} tokens @param {number} end @param {Locals} locals @returns {Part | undefined} */
+const sizeGuard = (tokens, end, locals) => {
+  const list = tokens[end - 2];
+  const limit = tokens[end - 1];
+  if (!is.isPropertyAccessToken(list) || limit.getText() !== "0") return;
+  const key = list.props.at(-1);
+  if (list.props.length < 2 || key?.getText() !== "size") return;
+  return [
+    span(key, "$hasEntries"),
+    "(",
+    property(list, locals, list.props.slice(0, -1)),
+    ")",
+  ];
+};
+
 /** Reconstruct LiquidJS's operator grouping, not JavaScript precedence.
  * @param {Token[]} tokens @param {Locals} locals */
 const initial = (tokens, locals) => {
@@ -130,8 +149,13 @@ const initial = (tokens, locals) => {
   const read = () => {
     const token = tokens[--index];
     if (!is.isOperatorToken(token)) return operand(token, locals);
-    const right = read();
     const op = token.operator;
+    const guard = op === ">" && sizeGuard(tokens, index, locals);
+    if (guard) {
+      index -= 2;
+      return guard;
+    }
+    const right = read();
     if (op === "not") return ["!(", right, ")"];
     return binary(token, op, read(), right);
   };
