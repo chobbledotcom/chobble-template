@@ -668,6 +668,26 @@ permalink: "/batch/{{ pagination.pageNumber }}/"
   });
 });
 
+test("ordinary pages keep computed labels in inherited arrays separate", () => {
+  withTempDir("inherited-cards", (dir) => {
+    for (const name of ["alpha", "beta"]) {
+      createTempFile(dir, `${name}.liquid`, "{{ cards[0].label }}");
+    }
+    buildWithConfig(
+      dir,
+      `export default config => {
+         config.addGlobalData("cards", [{ label: "original" }]);
+         config.addGlobalData("eleventyComputed", {
+           "cards[0].label": data => data.page.fileSlug,
+         });
+       };`,
+    );
+    const label = (name) =>
+      fs.readFileSync(path.join(dir, "_site", name, "index.html"), "utf8");
+    expect([label("alpha"), label("beta")]).toEqual(["alpha", "beta"]);
+  });
+});
+
 test("inherited tags publish each paginated body once outside excluded collections", () => {
   withTempDir("paginated-tags", (dir) => {
     createTempFile(

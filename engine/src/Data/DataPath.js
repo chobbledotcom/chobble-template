@@ -31,11 +31,11 @@ function checkKey(key) {
 	}
 }
 
-// Paginated variants share inherited branches. Copy only the ancestors of
-// a write, never whole collections. The page object is already private and
-// must stay live for URL getters when computation finishes after indexing.
+// The cascade shares arrays between inputs, and pagination shares object
+// branches too. Only copy ancestors of writes. The page object itself is
+// private and must stay live for URL getters after collection indexing.
 export function setPageData(data, key, value) {
-	setData(data, key, value, Boolean(data.pagination));
+	setData(data, key, value, true);
 }
 
 export function setData(data, key, value, isolate = false) {
