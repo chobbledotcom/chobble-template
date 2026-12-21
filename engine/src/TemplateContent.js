@@ -40,16 +40,14 @@ class TemplateContent {
 		}
 	}
 
-	async compile(str, bypassMarkdown = false, engineOverride) {
-		const renderer = this.templateRender;
-		const syntax = renderer.getEnginesList(engineOverride);
+	async compile(str, bypassMarkdown = false) {
 		const cache = this.#compiled ??= new Map();
-		// The same text may be a page body, a permalink or a computed value.
-		const key = `${syntax}:${bypassMarkdown}:${str}`;
+		// A computed value may be identical to the page body but skip Markdown.
+		const key = bypassMarkdown ? str : this;
 		if (cache.has(key)) return cache.get(key);
 
 		try {
-			const result = renderer.compile(str, syntax, bypassMarkdown);
+			const result = this.templateRender.compile(str, bypassMarkdown);
 			cache.set(key, result);
 			return await result;
 		} catch (error) {
@@ -78,7 +76,7 @@ class TemplateContent {
 				return str;
 			}
 
-			const fn = await this.compile(str, bypassMarkdown, data.templateEngineOverride);
+			const fn = await this.compile(str, bypassMarkdown);
 			if (fn === undefined) return;
 			if (typeof fn !== "function") {
 				throw new Error(`The \`compile\` function did not return a function. Received ${fn}`);
@@ -86,7 +84,7 @@ class TemplateContent {
 
 			return await fn(data);
 		} catch (error) {
-			const engine = this.templateRender.getEnginesList();
+			const engine = this.templateRender.syntax;
 			debug(`Having trouble rendering ${engine} template ${this.inputPath}: %O`, str);
 			throw new TemplateContentRenderError(
 				`Having trouble rendering ${engine} template ${this.inputPath}`,

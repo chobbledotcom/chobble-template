@@ -8,50 +8,17 @@ export default class TemplateRender {
 		this.inputPath = inputPath;
 		this.extensionMap = extensionMap;
 		this.extension = extensionMap.getKey(inputPath);
+		if (!this.extension) throw new TemplateRenderUnknownEngineError(`Unknown template extension: ${inputPath}`);
 		this.compiler = extensionMap.compilers.get(this.extension);
 		this.outputFileExtension = this.compiler?.outputFileExtension ?? "html";
 		this.useLayouts = this.compiler?.useLayouts ?? true;
+		this.syntax = this.compiler ? this.extension : this.extension === "md" ? "liquid,md" : "liquid";
 	}
 
-	getEnginesList(override) {
-		if (override === undefined) {
-			if (this.compiler) return this.extension;
-			if (this.extension === "md") return "liquid,md";
-			if (this.extension === "html" || this.extension === "liquid") return "liquid";
-			throw new TemplateRenderUnknownEngineError(`Unknown template extension: ${this.inputPath}`);
-		}
-
-		if (override === false || override === "") return "html";
-		if (override === "md" || override === "liquid" || override === "html") return override;
-		if (typeof override !== "string") {
-			throw new TypeError(`Expected a template syntax string for ${this.inputPath}`);
-		}
-		const names = override.toLowerCase().split(",").map((name) => name.trim());
-		for (const name of names) {
-			if (name !== "md" && name !== "liquid" && name !== "html") {
-				throw new TemplateRenderUnknownEngineError(`Unknown template syntax: ${name}`);
-			}
-		}
-		if (names.includes("md")) return names.includes("liquid") ? "liquid,md" : "md";
-		return names.includes("liquid") ? "liquid" : "html";
-	}
-
-	getReadableEnginesListDifferingFromFileExtension() {
-		if (this.extension === "md" || this.extension === "html") return "liquid";
-	}
-
-	async compile(source, syntax, bypassMarkdown = false) {
-		if (this.compiler && syntax === this.extension) {
-			return this.compiler.compile(source, this.inputPath);
-		}
-
-		const liquid = syntax === "liquid" || syntax === "liquid,md";
-		const markdown = !bypassMarkdown && (syntax === "md" || syntax === "liquid,md");
-		const render = liquid ? this.extensionMap.liquid.compile(source, this.inputPath) : null;
-		if (!markdown) return render ?? (() => source);
-
-		return render
-			? async (data) => renderMarkdown(await render(data))
-			: () => renderMarkdown(source);
+	compile(source, bypassMarkdown) {
+		if (this.compiler) return this.compiler.compile(source, this.inputPath);
+		const render = this.extensionMap.liquid.compile(source, this.inputPath);
+		if (this.extension !== "md" || bypassMarkdown) return render;
+		return async (data) => renderMarkdown(await render(data));
 	}
 }

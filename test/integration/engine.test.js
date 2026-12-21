@@ -71,6 +71,26 @@ describe("front matter", () => {
     });
   });
 
+  test.each([
+    ["page: null", /reserved template data: page .*post\.md/],
+    ["page: { url: /other/ }", /reserved template data: page\.url .*post\.md/],
+    [
+      "eleventy: { version: fake }",
+      /reserved template data: eleventy .*post\.md/,
+    ],
+    [
+      "templateEngineOverride: false",
+      /Unsupported templateEngineOverride .*post\.md/,
+    ],
+  ])("rejects conflicting template metadata: %s", (header, message) => {
+    withTempDir("page-metadata", (dir) => {
+      createTempFile(dir, "post.md", `---\n${header}\n---\n{{ title }}`);
+      expect(() => buildWithConfig(dir, "export default () => {};")).toThrow(
+        message,
+      );
+    });
+  });
+
   test("reports an unclosed header with the template path", () => {
     withTempDir("open-header", (dir) => {
       createTempFile(dir, "post.md", "---\ntitle: Lost\n");

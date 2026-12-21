@@ -13,7 +13,7 @@ import ComputedData from "./Data/ComputedData.js";
 import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
-import ReservedData from "./Util/ReservedData.js";
+import { checkReservedData } from "./Util/ReservedData.js";
 import { runTransforms } from "./Util/TransformsUtil.js";
 
 const debug = createDebug("Template");
@@ -62,29 +62,17 @@ class Template extends TemplateContent {
 		const layout = this.templateRender.useLayouts && (frontMatterData.layout || localData.layout || globalData.layout);
 		const mergedLayoutData = layout ? this.getLayout(layout).getData() : {};
 
-		try {
-			const mergedData = mergeData({}, globalData, mergedLayoutData, localData, frontMatterData);
-
-			ReservedData.checkSubset(mergedData);
-
-			mergeData(mergedData, { page: {
-				inputPath: this.inputPath,
-				fileSlug: this.file.fileSlug,
-				filePathStem: this.file.filePathStem,
-				outputFileExtension: this.templateRender.outputFileExtension,
-				templateSyntax: this.templateRender.getEnginesList(mergedData.templateEngineOverride),
-				date: this.getMappedDate(mergedData.date),
-				rawInput: content,
-			} });
-
-			return mergedData;
-		} catch (e) {
-			// if ReservedDataError, defer to that (from ReservedData.checkSubset above)
-			if (!ReservedData.isReservedDataError(e) && ReservedData.isFrozenError(e)) {
-				throw ReservedData.getError({ cause: e });
-			}
-			throw e;
-		}
+		const mergedData = mergeData({}, globalData, mergedLayoutData, localData, frontMatterData);
+		checkReservedData(mergedData, this.inputPath, globalData.eleventy);
+		return mergeData(mergedData, { page: {
+			inputPath: this.inputPath,
+			fileSlug: this.file.fileSlug,
+			filePathStem: this.file.filePathStem,
+			outputFileExtension: this.templateRender.outputFileExtension,
+			templateSyntax: this.templateRender.syntax,
+			date: this.getMappedDate(mergedData.date),
+			rawInput: content,
+		} });
 	}
 
 	// Resolve nested strings into fresh values: pagination variants share the
@@ -129,7 +117,7 @@ class Template extends TemplateContent {
 			return;
 		}
 
-		ReservedData.checkSubset(fields);
+		checkReservedData(fields, this.inputPath);
 		const computed = new ComputedData();
 		// A function-valued permalink must run only once for both fields.
 		let locations;
@@ -193,8 +181,8 @@ class Template extends TemplateContent {
 		mkdirSync(dirname(outputPath), { recursive: true });
 		writeFileSync(outputPath, finalContent);
 		if (this.logger.logsFiles) {
-			const engine = this.templateRender.getReadableEnginesListDifferingFromFileExtension();
-			const suffix = engine ? ` (${engine})` : "";
+			const { extension } = this.templateRender;
+			const suffix = extension === "md" || extension === "html" ? " (liquid)" : "";
 			this.logger.logWithOptions({
 				message: `Writing ${outputPath} ${kleur.gray(`from ${this.inputPath}${suffix}`)}`,
 			});

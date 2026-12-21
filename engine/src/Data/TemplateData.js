@@ -8,7 +8,7 @@ import pkg from "../../package.json" with { type: "json" };
 import { CONFIG_FILE } from "../TemplateConfig.js";
 import { importProjectModule } from "../Util/ProjectModules.js";
 import { fileKey } from "../Util/PathNormalizer.js";
-import ReservedData from "../Util/ReservedData.js";
+import { checkReservedData } from "../Util/ReservedData.js";
 
 export const LOCAL_DATA_SUFFIX = ".11tydata.js";
 const [version] = pkg.version.split("-", 1);
@@ -35,7 +35,7 @@ class TemplateData {
 		for (const [key, value] of Object.entries(this.config.globalData)) {
 			setData(data, key, typeof value === "function" ? await value() : value);
 		}
-		ReservedData.check(data, CONFIG_FILE);
+		checkReservedData(data, CONFIG_FILE);
 
 		data.eleventy = Object.freeze({
 			version,
@@ -84,7 +84,7 @@ class TemplateData {
 				const value = await this.#loadModule(file);
 				setData(data, keys, defaults.has(stem) ? mergeData(getData(data, keys), value) : value);
 			}
-			ReservedData.check(data, file);
+			checkReservedData(data, file);
 		}
 		return mergeData(data, configured);
 	}
@@ -154,6 +154,7 @@ class TemplateData {
 	}
 
 	static cleanupData(data, options = {}) {
+		checkReservedData(data, options.file);
 		if (isPlainObject(data) && "tags" in data) {
 			data.tags = this.getCleanedTagsImmutable(data, options);
 		}
