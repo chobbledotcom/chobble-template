@@ -74,7 +74,7 @@ const computedLeaves = (root, prefix = []) =>
   });
 
 /** getData and setData prefer an existing literal page key, even if it
- * contains dots or brackets. Pagination aliases are set on fresh overrides.
+ * contains dots or brackets. Pagination writes into a copy of the page.
  * @param {Fields} data @param {string} key */
 const pagePath = (data, key) =>
   Object.hasOwn(data, key) ? [key] : pathParts(key);
@@ -103,7 +103,7 @@ const paginationPaths = (data) => {
   const [start, end] = node.range;
   return {
     source: pagePath(data, node.value),
-    alias: isText(alias) && alias.value ? pathParts(alias.value) : [],
+    alias: isText(alias) && alias.value ? pagePath(data, alias.value) : [],
     start,
     length: end - start,
   };

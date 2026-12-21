@@ -149,20 +149,24 @@ type PageData<F> = Overlay<Globals, {
   [K in keyof F]: K extends "pagination" ? F[K] : Authored<F[K]>;
 }>;
 
-type WriteIndex<Base, Key extends string, Rest extends Path, Value> =
-  Base extends readonly unknown[] ? Key extends keyof Base
+type WriteIndex<Base extends readonly unknown[], Key extends string, Rest extends Path, Value> =
+  Key extends keyof Base
     ? { [I in keyof Base]: I extends Key ? WritePath<Rest, Value, Base[I]> : Base[I] }
-    : WritePath<Rest, Value, Base[number]>[]
-  : WritePath<Rest, Value>[];
+    : WritePath<Rest, Value, Base[number]>[];
+
+type WriteProperty<Base, Key extends string, Rest extends Path, Value> =
+  (Base extends object ? Omit<Base, Key> : unknown) &
+  { [K in Key]: WritePath<Rest, Value, Lookup<Base, K>> };
 
 // An indexed write changes a field of the existing element. Only assigning
 // an array to the leaf itself replaces the entire array.
 type WritePath<Parts extends Path, Value, Base = unknown> =
   Parts extends readonly [infer Key extends string, ...infer Rest extends Path]
-    ? Key extends `${number}`
-      ? WriteIndex<Base, Key, Rest, Value>
-      : (Base extends object ? Omit<Base, Key> : unknown) &
-        { [K in Key]: WritePath<Rest, Value, Lookup<Base, K>> }
+    ? Base extends readonly unknown[] ? WriteIndex<Base, Key, Rest, Value>
+      : Base extends object ? WriteProperty<Base, Key, Rest, Value>
+      : Key extends `-${string}` ? WriteProperty<Base, Key, Rest, Value>
+      : Key extends `${bigint}` ? WritePath<Rest, Value>[]
+      : WriteProperty<Base, Key, Rest, Value>
     : Value;
 
 // getData checks for a literal own key before traversing the path. Pagination
@@ -177,13 +181,13 @@ export type PaginationSource<FrontMatter, SourcePath extends Path> =
 type PageItem<Data, Parts extends Path> =
   Source<Data, Parts> extends readonly (infer Item)[] ? Item : unknown;
 
-type Pagination<Item, Size, Alias extends Path, Page = Size extends 1 ? Item : Item[]> = {
-  pagination: { items: Item[]; pages: Page[]; pageNumber: number };
-} & (Alias extends readonly [] ? unknown : WritePath<Alias, Page>);
+type Pagination<Data, Item, Size, Alias extends Path, Page = Size extends 1 ? Item : Item[],
+  Variant = Overlay<Data, { pagination: { items: Item[]; pages: Page[]; pageNumber: number } }>
+> = Alias extends readonly [] ? Variant : WritePath<Alias, Page, Variant>;
 
 type Paginated<Data, SourcePath extends Path, AliasPath extends Path> =
   Data extends { pagination: { size: infer Size } }
-    ? Overlay<Data, Pagination<PageItem<Data, SourcePath>, Size, AliasPath>>
+    ? Pagination<Data, PageItem<Data, SourcePath>, Size, AliasPath>
     : Data;
 
 // Keep the YAML key path distinct from the output path parsed by setData.

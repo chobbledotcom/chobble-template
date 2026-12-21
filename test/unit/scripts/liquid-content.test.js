@@ -28,6 +28,24 @@ override:eleventyComputed:
   override:heading: '{{ doc.slug }}'
 ---
 {{ heading | strip }}`,
+    "src/pages/lookup.md": `---
+lookup: { '2026': { title: [Before], label: Label }, other: Other }
+eleventyComputed:
+  lookup.2026.title: After
+---
+{{ lookup.other }} {{ lookup['2026'].label }} {{ lookup['2026'].title | strip }}`,
+    "src/pages/alias.md": `---
+entries: [{ title: New }]
+container: { current: { stale: Old }, sibling: OK }
+pagination: { data: entries, size: 1, alias: container.current }
+---
+{{ container.sibling }} {{ container.current.title }}`,
+    "src/pages/literal-alias.md": `---
+entries: [{ title: New }]
+'container.current': Old
+pagination: { data: entries, size: 1, alias: container.current }
+---
+{{ ['container.current'].title }}`,
     "src/pages/literal-key.md": `---
 "summary.heading": [A, B]
 summary: { heading: [C, D] }
@@ -149,6 +167,12 @@ eleventyComputed:
 ---
 {{ groups.first.title | join: ", " }}
 {{ other.first.label }}`,
+    "src/pages/alias.md": `---
+entries: [{ title: New }]
+current: { stale: Old }
+pagination: { data: entries, size: 1, alias: current }
+---
+{{ current.stale }}`,
     "src/pages/own.md": `---
 "summary.heading": [A, B]
 eleventyComputed:
@@ -222,6 +246,7 @@ test.each([
   ["override computed value", /cascade\.md\(6,\d+\).*'labl'/],
   ["updated array element", /indexed\.md\(8,\d+\).*not assignable/],
   ["whole array replacement", /indexed\.md\(9,\d+\).*'label'/],
+  ["replaced pagination leaf", /alias\.md\(6,\d+\).*'stale'/],
   ["no fabricated nested key", /own\.md\(6,\d+\).*'summary'/],
   ["literal key consumer", /own\.md\(7,\d+\).*not assignable/],
   [
