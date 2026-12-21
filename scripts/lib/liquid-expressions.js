@@ -23,30 +23,37 @@ export const span = (token, text = token.getText()) => ({
   kind: text === token.getText() ? 0 : 1,
 });
 
-/** @param {Part} parts @param {number[][]} [mappings] */
-export const flatten = (parts, mappings = []) => {
-  let text = "";
-  /** @param {Part} part */
-  const append = (part) => {
-    if (Array.isArray(part)) {
-      for (const child of part) append(child);
-      return;
-    }
-    if (typeof part === "string") {
-      text += part;
-      return;
-    }
-    mappings.push([
-      text.length,
-      part.text.length,
-      part.start,
-      part.length,
-      part.kind,
-    ]);
-    text += part.text;
-  };
-  append(parts);
-  return { text, mappings, extension: ".ts" };
+/** @param {Span} part @param {import("#scripts/lib/liquid-parts.js").Offset} offset
+ * @param {number} position */
+const sourceMapping = (part, offset, position) => {
+  const start = offset(part.start);
+  const length = offset(part.start + part.length) - start;
+  // YAML escapes or folding can change the token's source width.
+  const kind = length === part.length ? part.kind : 1;
+  return [position, part.text.length, start, length, kind];
+};
+
+/** @param {{ text: string, mappings: number[][] }} output
+ * @param {Part} part @param {import("#scripts/lib/liquid-parts.js").Offset} offset @returns {void} */
+const appendPart = (output, part, offset) => {
+  if (Array.isArray(part)) {
+    for (const child of part) appendPart(output, child, offset);
+    return;
+  }
+  if (typeof part === "string") {
+    output.text += part;
+    return;
+  }
+  if ("parts" in part) return appendPart(output, part.parts, part.offset);
+  output.mappings.push(sourceMapping(part, offset, output.text.length));
+  output.text += part.text;
+};
+
+/** @param {Part} parts */
+export const flatten = (parts) => {
+  const output = { text: "", mappings: [], extension: ".ts" };
+  appendPart(output, parts, (index) => index);
+  return output;
 };
 
 /** @param {Token} prop */

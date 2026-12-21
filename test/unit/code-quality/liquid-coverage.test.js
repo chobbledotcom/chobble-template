@@ -6,12 +6,12 @@ import { frozenSet } from "#utils/fp/set.js";
 
 // Ask the compiler, not just tsconfig: both registration and glob expansion
 // must succeed for a new template to appear in the program.
-test("every standalone Liquid template is in the strict TypeScript project", () => {
+test("the strict project includes standalone templates, Markdown and YAML content", () => {
   const result = runTypeScript("-p", "tsconfig.strict.json", "--listFilesOnly");
   expect(result.status, result.output).toBe(0);
   const checked = frozenSet(
     result.output.split(/\r?\n/).map((file) => relative(rootDir, file)),
   );
-  const templates = getFiles(/^src\/.*\.(html|liquid)$/);
+  const templates = getFiles(/^src\/.*\.(html|liquid|md|ya?ml)$/);
   expect(templates.filter((file) => !checked.has(file))).toEqual([]);
 }, 15000);

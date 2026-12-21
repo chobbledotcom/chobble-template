@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
-import { parseFrontMatter } from "@chobble/engine/front-matter";
+import { join, relative } from "node:path";
 import { LiquidError } from "liquidjs";
+import { YAMLError } from "yaml";
 import { ROOT_DIR } from "#lib/paths.js";
-import { projectTemplate } from "#scripts/lib/liquid-templates.js";
+import { liquidContent } from "#scripts/lib/liquid-content.js";
+import { flatten } from "#scripts/lib/liquid-expressions.js";
+import { prelude, projectTemplate } from "#scripts/lib/liquid-templates.js";
 
 // openProject can run repeatedly in one editor session. Read the schema graph
 // in a fresh module cache so edits to imported field factories take effect.
@@ -23,45 +25,91 @@ export const liquidProject = () => {
 
 /** @typedef {{ inputs: string, blocks: Record<string, string> }} Scopes */
 
-/** Includes are parsed as Liquid directly. Pages and layouts have front matter;
- * pad its source range so all subsequent offsets still refer to the input.
- * @param {string} source @param {string} file @param {Scopes} scopes */
-const projectFile = async (source, file, scopes) => {
-  const partial = file.startsWith("_includes/");
-  const name = partial ? file.slice("_includes/".length) : file;
-  const block = partial && scopes.blocks[name];
-  if (!block && name.startsWith("design-system/blocks/")) {
-    return diagnostic(`No block schema for ${name}`, 0, 0);
-  }
-  const { data, content } = partial
-    ? { data: {}, content: source }
-    : parseFrontMatter(source);
-  const scope = `
-    import type { Scope, Includes, PipeDelimited } from "#lib/types/liquid-scope.js";
+/**
+ * @typedef {Awaited<ReturnType<typeof liquidContent>>} Page
+ * @typedef {import("#scripts/lib/liquid-parts.js").Part} Part
+ */
+
+/** The engine expects an array at pagination.data. Map that constraint
+ * directly to the source, even if no expression reads the alias.
+ * @param {Page["pagination"]} pagination @returns {Part} */
+const checkPagination = (pagination) => {
+  if (!pagination) return "";
+  const { start, length } = pagination;
+  return [
+    "declare const $source: PaginationSource<typeof $front, SourcePath>;\nconst ",
+    { text: "$items", start, length, kind: 1 },
+    ": readonly unknown[] = $source;\n",
+  ];
+};
+
+/** @param {string} file @param {Scopes} scopes @param {Page} page @param {string | undefined} block */
+const pageScope = (file, scopes, { data, pagination }, block) => {
+  const { pagination: options, ...fields } = data;
+  const front = options
+    ? `{...${JSON.stringify(fields)}, pagination: ${JSON.stringify(options)} as const}`
+    : JSON.stringify(fields);
+  return `
+    import type { Scope, Includes, PaginationSource, PipeDelimited } from "#lib/types/liquid-scope.js";
     type Inputs = ${scopes.inputs};
-    const $front = ${JSON.stringify(data)};
-    declare const $scope: Scope<${JSON.stringify(name)}, Inputs, ${block || "never"}, typeof $front>;
+    const $front = ${front};
+    type SourcePath = ${JSON.stringify(pagination ? pagination.source : [])};
+    type AliasPath = ${JSON.stringify(pagination ? pagination.alias : [])};
+    declare const $scope: Scope<${JSON.stringify(file)}, Inputs, ${block || "never"}, typeof $front, SourcePath, AliasPath>;
   `;
-  return projectTemplate(
-    content.padStart(source.length),
-    scope,
-    Boolean(block),
-  );
+};
+
+/** @param {string} file @param {Scopes} scopes @param {Page} page @param {string} [block] */
+const projectFile = async (file, scopes, page, block) => {
+  const { fragments, pagination } = page;
+  if (!fragments.length && !pagination) return flatten("export {};");
+  const scope = pageScope(file, scopes, page, block);
+  const parts = [];
+  for (const fragment of fragments) {
+    const body = await projectTemplate(fragment, Boolean(block)).catch(
+      (error) => {
+        if (!LiquidError.is(error)) throw error;
+        const { offset, content } = fragment;
+        const start = offset(error.token.begin);
+        const end = offset(Math.min(error.token.end, content.length));
+        return diagnostic(error.message, start, end - start);
+      },
+    );
+    if (typeof body === "object" && "diagnostics" in body) return body;
+    parts.push(body);
+  }
+  return flatten([scope, prelude, checkPagination(pagination), parts]);
 };
 
 /** @param {string} fileName @param {string} content @param {Scopes} scopes */
-export const transformLiquid = (fileName, content, scopes) => {
-  const path = fileName.replaceAll("\\", "/");
-  const file = path.slice(path.lastIndexOf("/src/") + "/src/".length);
-  return projectFile(content, file, scopes).catch((error) => {
-    if (!LiquidError.is(error)) throw error;
-    const { begin, end } = error.token;
+export const transformLiquid = async (fileName, content, scopes) => {
+  const path = relative(ROOT_DIR, fileName).replaceAll("\\", "/");
+  const file = path.slice(path.indexOf("src/") + "src/".length);
+  if (/^(assets|files|images)\//.test(file)) return flatten("export {};");
+  if (file.startsWith("_includes/")) {
+    const name = file.slice("_includes/".length);
+    const block = scopes.blocks[name];
+    if (!block && name.startsWith("design-system/blocks/")) {
+      return diagnostic(`No block schema for ${name}`, 0, 0);
+    }
+    const fragments = [{ content, block: false, offset: Number }];
+    return projectFile(
+      file,
+      scopes,
+      { data: {}, fragments, pagination: undefined },
+      block,
+    );
+  }
+  const page = await liquidContent(file, content).catch((error) => {
+    const [start, end] = error instanceof YAMLError ? error.pos : [0, 0];
     return diagnostic(
       error.message,
-      begin,
-      Math.min(content.length, end) - begin,
+      start,
+      Math.min(content.length, end) - start,
     );
   });
+  if ("diagnostics" in page) return page;
+  return projectFile(file, scopes, page);
 };
 
 /** @param {string} messageText @param {number} start @param {number} length */

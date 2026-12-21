@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { basename } from "node:path";
 import { createMessageConnection } from "vscode-jsonrpc/node.js";
 import { liquidProject, transformLiquid } from "#scripts/lib/liquid.js";
 import { transformPages } from "#scripts/lib/pages-cms.js";
@@ -23,7 +24,7 @@ connection.onRequest(
   "transform",
   (/** @type {Project & { fileName: string, content: string }} */ request) => {
     const { fileName, content, projectHandle } = request;
-    if (fileName.endsWith(".yml")) return transformPages(content);
+    if (basename(fileName) === ".pages.yml") return transformPages(content);
     const project = scopes.get(projectHandle);
     if (!project) throw new Error(`Unknown mapper project ${projectHandle}`);
     return transformLiquid(fileName, content, project);

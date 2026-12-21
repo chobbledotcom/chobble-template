@@ -37,6 +37,13 @@ type BreadcrumbArgs = [
 /** Liquid passes the resolved result of each filter to the next one. */
 export type Filters = {
   append(value: Scalar, suffix: Scalar): string;
+  capitalize(value: Scalar): string;
+  downcase(value: Scalar): string;
+  join(items: readonly Scalar[], separator?: string): string;
+  minus(value: number, amount: number): number;
+  plus(value: number, amount: number): number;
+  prepend(value: Scalar, prefix: Scalar): string;
+  slugify(value: Scalar, mode?: string, preserveCase?: boolean): string;
   date<T extends Date | string | number | Nil>(
     value: T,
     format?: string,

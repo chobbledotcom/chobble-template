@@ -5,4 +5,6 @@ export type Span = {
   kind: 0 | 1;
 };
 
-export type Part = string | Span | Part[];
+export type Offset = (index: number) => number;
+export type Fragment = { content: string; offset: Offset; block: boolean };
+export type Part = string | Span | Part[] | { parts: Part; offset: Offset };

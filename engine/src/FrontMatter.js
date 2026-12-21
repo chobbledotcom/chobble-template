@@ -2,7 +2,7 @@
 import { dump, load } from "js-yaml";
 import { isPlainObject } from "./Data/Merge.js";
 
-function split(source) {
+export function splitFrontMatter(source) {
 	if (source.charCodeAt(0) === 0xfeff) source = source.slice(1);
 	if (!source.startsWith("---") || source[3] === "-") return { content: source };
 
@@ -35,7 +35,7 @@ function parseData(language, header) {
 }
 
 export function parseFrontMatter(source) {
-	const { content, language, header } = split(source);
+	const { content, language, header } = splitFrontMatter(source);
 	return { content, data: parseData(language, header) };
 }
 

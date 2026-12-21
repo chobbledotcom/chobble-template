@@ -118,9 +118,76 @@ type PageInputs = {
   "utils/redirects.html": { redirect: { from: string; to: string } };
 };
 
-export type Scope<P extends string, I, B, FrontMatter> =
-  Omit<Globals, keyof FrontMatter> & FrontMatter & (
-    [B] extends [never]
-      ? P extends keyof I ? I[P] : P extends keyof PageInputs ? PageInputs[P] : unknown
-      : BlockScope<B>
-  );
+// Only object branches inherit sibling fields. A page, alias or computed
+// value can replace a leaf without intersecting it with its previous type.
+type Overlay<Base, Value> =
+  Base extends readonly unknown[] ? Value :
+  Value extends readonly unknown[] ? Value :
+  [Base, Value] extends [object, object] ? Omit<Base, keyof Value> & {
+    [K in keyof Value]: K extends keyof Base ? Overlay<NonNullable<Base[K]>, Value[K]> : Value[K];
+  } : Value;
+
+// The mapper passes the engine's pathParts, including quoted keys and indices.
+type Path = readonly string[];
+type Lookup<Data, Key extends string> =
+  Key extends keyof Data ? Data[Key] :
+  Key extends `${infer Index extends number}` ? Index extends keyof Data ? Data[Index] : unknown :
+  unknown;
+
+type ReadPath<Data, Parts extends Path> =
+  Parts extends readonly [infer Key extends string, ...infer Rest extends Path]
+    ? ReadPath<Lookup<Data, Key>, Rest>
+    : Data;
+
+type WritePath<Parts extends Path, Value> =
+  Parts extends readonly [infer Key extends string, ...infer Rest extends Path]
+    ? Key extends `${number}` ? WritePath<Rest, Value>[] : { [K in Key]: WritePath<Rest, Value> }
+    : Value;
+
+// getData checks for a literal own key before traversing the path. Pagination
+// precedes computed fields, so neither an alias nor a computed result is a source.
+type Source<Data, Parts extends Path> = (
+  Data extends { pagination: { data: infer Key extends keyof Data } } ? Data[Key] : ReadPath<Data, Parts>
+) extends infer Items extends readonly unknown[] ? Items : unknown;
+
+export type PaginationSource<FrontMatter, SourcePath extends Path> =
+  Source<Overlay<Globals, FrontMatter>, SourcePath>;
+
+type PageItem<Data, Parts extends Path> =
+  Source<Data, Parts> extends readonly (infer Item)[] ? Item : unknown;
+
+type Pagination<Item, Size, Alias extends Path, Page = Size extends 1 ? Item : Item[]> = {
+  pagination: { items: Item[]; pages: Page[]; pageNumber: number };
+} & (Alias extends readonly [] ? unknown : WritePath<Alias, Page>);
+
+type Paginated<Data, SourcePath extends Path, AliasPath extends Path> =
+  Data extends { pagination: { size: infer Size } }
+    ? Overlay<Data, Pagination<PageItem<Data, SourcePath>, Size, AliasPath>>
+    : Data;
+
+// Template adds computed leaves by dotted path. Merge sibling definitions
+// sharing a prefix, but keep arrays (including their object elements) intact.
+type Split<Key extends string> =
+  Key extends `${infer Head}.${infer Rest}` ? [Head, ...Split<Rest>] : [Key];
+
+type Intersect<T> =
+  (T extends unknown ? (value: T) => void : never) extends (value: infer Result) => void ? Result : never;
+
+type Computed<T> =
+  T extends readonly unknown[] ? T :
+  T extends object ? Intersect<{
+    [K in keyof T & string]: WritePath<Split<K>, Computed<T[K]>>;
+  }[keyof T & string]> : T;
+
+type WithComputed<Data> =
+  Data extends { eleventyComputed: infer Fields extends object } ? Overlay<Data, Computed<Fields>> : Data;
+
+type TemplateInputs<P extends string, I> =
+  P extends `_includes/${infer Name extends keyof I & string}` ? I[Name] :
+  P extends keyof PageInputs ? PageInputs[P] : unknown;
+
+export type Scope<
+  P extends string, I, B, FrontMatter,
+  SourcePath extends Path = [], AliasPath extends Path = [],
+> = WithComputed<Paginated<Overlay<Globals, FrontMatter>, SourcePath, AliasPath>> &
+  ([B] extends [never] ? TemplateInputs<P, I> : BlockScope<B>);

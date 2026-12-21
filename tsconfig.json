@@ -62,13 +62,16 @@
   "contentMappers": [
     {
       "package": "@chobble/content-mapper",
-      "include": ["**/.pages.yml", "**/*.html", "**/*.liquid"]
+      "include": ["**/.pages.yml", "**/*.html", "**/*.liquid", "**/*.md", "**/*.yaml", "**/*.yml"]
     }
   ],
   "include": [
     ".pages.yml",
     "src/**/*.html",
     "src/**/*.liquid",
+    "src/**/*.md",
+    "src/**/*.yaml",
+    "src/**/*.yml",
     "src/**/*.js",
     "src/_lib/types/**/*.d.ts",
     ".eleventy.js",

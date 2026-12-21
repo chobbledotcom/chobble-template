@@ -1,0 +1,145 @@
+import { beforeAll, expect, test } from "vitest";
+import { checkMappedFiles } from "#test/test-utils/check-mapped-files.js";
+
+// Group files by compiler phase. Each project starts the real compiler and
+// mapper processes, which can exceed the normal 1.5s test timeout.
+const checkContent = (files) => checkMappedFiles(files, { checkJs: false });
+
+test("checks each render with its own page data, pagination, tags and local bindings", () => {
+  const result = checkContent({
+    "src/pages/editor.md": `---
+name: Editor
+pagination:
+  data: collections.docsReferences
+  size: 1
+  alias: doc
+permalink: /{{ doc.category }}/{{ doc.slug }}/
+eleventyComputed:
+  summary:
+    heading: '{{ doc.name | upcase }}'
+    parts: ['{{ page.url | canonicalUrl }}']
+blocks:
+  - type: html
+    content: |
+      {% capture field %}form/field.html{% endcapture %}
+      {% include field, id: 'font', label: summary.heading, options: fonts %}
+      {{ themeScssContent }} {{ doc.slug }}
+  - type: markdown
+    content: '{{ summary.parts.first | escape }}'
+---
+# {{ summary.heading }}
+{% for item in pagination.items %}{{ item.slug }}{% endfor %}
+{% include 'hashtag-text.html', text: doc.subtitle %}`,
+    "src/pages/list.md": `---
+catalog:
+  'regional.items': [{ title: East }, { title: West }]
+pagination: { data: "catalog['regional.items']", size: 2, alias: batch.list }
+---
+{% for entry in batch.list %}{{ entry.title }}{% endfor %}
+{{ pagination.pages.first.first.title }} {{ pagination.pageNumber }}`,
+    "src/pages/literal.md": `---
+name: '{{ literal.name }}'
+templateEngineOverride: md
+permalink: /{{ literal.path }}/
+eleventyComputed: { example: '{{ literal.field }}' }
+---
+{{ literal.body }}`,
+    "src/pages/example.md": "{% raw %}{{ literal.example }}{% endraw %}",
+    "src/snippets/notice.md": "{{ notLiquid }}",
+    "src/files/readme.md": "{{ notATemplate }}",
+    "src/content.yaml": "label: '{{ doNotRender }}'\n# {% unknown %}",
+  });
+  expect(result.status, result.output).toBe(0);
+}, 15000);
+
+test("maps syntax errors inside block values and distinguishes site tags from plain Liquid", () => {
+  const result = checkContent({
+    "src/pages/unclosed.md": `---
+blocks:
+  - content: |
+      Loading
+      {% if site.name %}
+---`,
+    "src/pages/shortcode.md": `---
+blocks:
+  - content: '{% image "photo.jpg", "alt" %}'
+---`,
+    "src/filters.yaml": "blocks:\n  - content: '{{ page.url | canonicalUrl }}'",
+    "src/pages/invalid.md": "---\nname: [broken\n---\n# Text",
+  });
+  expect(result.status).not.toBe(0);
+  expect(result.output).toMatch(/unclosed\.md\(5,7\).*not closed/);
+  expect(result.output).toMatch(/shortcode\.md\(3,15\).*image/);
+  expect(result.output).toMatch(/filters\.yaml\(2,\d+\).*canonicalUrl/);
+  expect(result.output).toMatch(/invalid\.md.*flow sequence/i);
+}, 15000);
+
+let diagnostics = null;
+beforeAll(() => {
+  diagnostics = checkContent({
+    "src/pages/paged.md": `---
+pagination:
+  data: collections.docsReferences
+  alias: doc
+  size: 1
+permalink: /{{ doc.categry }}/{{ doc.slug }}/
+eleventyComputed:
+  nav:
+    titles: ['{{ doc.nmae }}']
+---
+# {{ doc.slugg }}
+{{ nav.titels }}
+{{ pagination.items.first.unknown }}`,
+    "src/pages/missing.md":
+      "---\npagination:\n  data: collections.nonexistent\n  size: 1\n---",
+    "src/pages/group.md":
+      "---\npagination: { data: collections.news, size: 3, alias: posts }\n---\n{{ posts.url }}",
+    "src/pages/literal.md":
+      "\uFEFF---\r\nblocks:\r\n  - items:\r\n      - answer: |-\r\n          Intro\r\n          {{ site.nmae }}\r\n---\r\n{{ site.nmae }}",
+    "src/pages/editor.md": `---
+blocks:
+  - content: >-
+      {% capture field %}form/field.html{% endcapture %}
+      {% include field, id: 'bg',
+      lable: 'Background' %}
+  - content: '{{ field }}'
+---
+{{ field }}`,
+    "src/content.yml": `blocks:
+  - content: 'It''s {{ site.typo }}'
+  - content: "line\\n{{ site.typo }}"
+  - content: "\\U0001F600 {{ site.typo }}"
+  - content: "{{ site.\\u0074ypo }}"`,
+    "src/content.yaml": `example: &value "{{ site.typo }}"
+blocks: [{ content: *value }]`,
+    "src/snippets/form.md":
+      "---\nblocks: [{ content: '{{ pageLanguage.labl }}' }]\n---",
+    "src/pages/no-liquid.md":
+      "---\ntemplateEngineOverride: false\nblocks: [{ content: '{{ site.typo }}' }]\n---",
+  });
+}, 15000);
+
+test.each([
+  ["permalink alias", /paged\.md\(6,20\).*'categry'/],
+  ["nested computed string", /paged\.md\(9,22\).*'nmae'/],
+  ["Markdown body", /paged\.md\(11,10\).*'slugg'/],
+  ["computed output", /paged\.md\(12,8\).*'titels'/],
+  ["pagination item", /paged\.md\(13,27\).*'unknown'/],
+  ["invalid pagination source", /missing\.md\(3,9\).*not assignable/],
+  ["multi-item alias", /group\.md\(4,10\).*'url'/],
+  ["nested CRLF literal", /literal\.md\(6,19\).*'nmae'/],
+  ["body after the same expression", /literal\.md\(8,9\).*'nmae'/],
+  ["folded include argument", /editor\.md\(6,7\).*'lable'/],
+  ["capture leaking to a sibling", /editor\.md\(7,18\).*'field'/],
+  ["capture leaking to the body", /editor\.md\(9,4\).*'field'/],
+  ["doubled quote", /content\.yml\(2,29\).*'typo'/],
+  ["escaped newline", /content\.yml\(3,29\).*'typo'/],
+  ["escaped Unicode prefix", /content\.yml\(4,34\).*'typo'/],
+  ["escape in property name", /content\.yml\(5,23\).*'typo'/],
+  ["aliased scalar", /content\.yaml\(1,26\).*'typo'/],
+  ["snippet block", /form\.md\(2,\d+\).*'labl'/],
+  ["block independent of body syntax", /no-liquid\.md\(3,\d+\).*'typo'/],
+])("locates %s at its authored position", (_, diagnostic) => {
+  expect(diagnostics.status).not.toBe(0);
+  expect(diagnostics.output).toMatch(diagnostic);
+});

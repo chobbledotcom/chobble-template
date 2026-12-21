@@ -1,7 +1,6 @@
 import * as L from "liquidjs";
 import {
   expression,
-  flatten,
   member,
   operand,
   span,
@@ -15,7 +14,7 @@ import {
  * @typedef {{ locals: Locals, assigned: Map<string, string>, bindings: Map<string, string> }} Context
  */
 
-const prelude = `
+export const prelude = `
 import type { Filters, Shortcodes } from "#lib/types/liquid-calls.js";
 declare const $filters: Filters, $shortcodes: Shortcodes;
 declare const $empty: unknown;
@@ -46,6 +45,9 @@ class Shortcode extends L.Tag {
     throw new Error("Analysis-only Liquid tag cannot be rendered");
   }
 }
+// processLiquidStrings uses plain LiquidJS, without the site's shortcodes
+// or filters. Report missing filters instead of silently ignoring them.
+const blockParser = new L.Liquid({ strictFilters: true });
 const parser = new L.Liquid({ jsTruthy: true });
 parser.registerTag("image", Shortcode);
 parser.registerTag("render_snippet", Shortcode);
@@ -253,18 +255,20 @@ const project = (nodes, context) =>
     )
     .map((node) => statement(node, context));
 
-/** @param {string} content @param {string} scope @param {boolean} isBlock */
-export const projectTemplate = async (content, scope, isBlock) => {
+/** Each runtime render gets fresh locals, including sibling block fields.
+ * @param {import("#scripts/lib/liquid-parts.js").Fragment} fragment
+ * @param {boolean} isBlock @returns {Promise<Part>} */
+export const projectTemplate = async ({ content, block, offset }, isBlock) => {
   const context = newContext();
   // A whole-object spread loses the narrower block type inside a split case.
   if (isBlock) context.bindings.set("block", "$scope.block");
-  const body = project(parser.parse(content), context);
+  const body = project((block ? blockParser : parser).parse(content), context);
   const declarations = Array.from(
     context.assigned,
     ([key, name]) =>
       `let ${name}; ${name} = $initial(${JSON.stringify(key)});\n`,
   );
-  return flatten([scope, prelude, declarations, body]);
+  return { parts: ["{\n", declarations, body, "}\n"], offset };
 };
 
 /** @param {Map<string, string>} [assigned] @param {Map<string, string>} [bindings] @returns {Context} */

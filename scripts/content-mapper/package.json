@@ -6,7 +6,7 @@
 	"typescript": {
 		"contentMapper": {
 			"exec": ["node", "../content-mapper.js"],
-			"extensions": [".yml", ".html", ".liquid"],
+			"extensions": [".yml", ".yaml", ".md", ".html", ".liquid"],
 			"dynamicConfig": true
 		}
 	}
