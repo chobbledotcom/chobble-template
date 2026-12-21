@@ -1,3 +1,5 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import Template from "./Template.js";
 import TemplateMap from "./TemplateMap.js";
 import { BuildError } from "./Errors.js";
@@ -11,27 +13,21 @@ export default class TemplateWriter {
 		this.files = files;
 	}
 
-	#changedInputs(paths) {
-		const { incrementalFiles, extensionMap } = this.build;
-		if (!incrementalFiles.length) return;
-		const inputs = new Set(paths);
-		const changed = new Set(incrementalFiles);
-		for (const path of incrementalFiles) {
-			// Deletions, sidecars and other untracked inputs need a full render.
-			if (!inputs.has(path)) return;
-			const extension = extensionMap.getKey(path);
-			if (extensionMap.compilers.has(extension)) {
-				// An SCSS partial can affect every output of the same compiler.
-				for (const input of paths) {
-					if (input.endsWith(`.${extension}`)) changed.add(input);
-				}
-			}
+	async #stylesheet() {
+		const { inputPath, outputPath, compile } = this.build.config.stylesheet;
+		try {
+			const css = await compile(readFileSync(inputPath, "utf8"), inputPath);
+			if (this.build.dryRun) return 0;
+			mkdirSync(dirname(outputPath), { recursive: true });
+			writeFileSync(outputPath, css);
+			return 1;
+		} catch (error) {
+			throw new TemplateError(`Having trouble building stylesheet ${inputPath}`, error);
 		}
-		return changed;
 	}
 
-	async #entry(inputPath) {
-		const template = new Template(inputPath, this.build.extensionMap);
+	async #entry(inputPath, renderers) {
+		const template = new Template(inputPath, renderers);
 		const data = await template.getData(this.build.templateData);
 		return { inputPath, template, data };
 	}
@@ -46,28 +42,34 @@ export default class TemplateWriter {
 	}
 
 	async #render(paths) {
-		const { config, extensionMap } = this.build;
-		const inputs = paths.filter((path) => extensionMap.hasEngine(path));
-		const changed = this.#changedInputs(inputs);
-		const entries = await Promise.all(inputs.map((path) => this.#entry(path)));
+		const { config, incrementalFiles } = this.build;
+		if (config.stylesheet && incrementalFiles.length && incrementalFiles.every((file) => file.endsWith(".scss"))) {
+			return { graph: config.usesGraph, skipCount: paths.length, writeCount: await this.#stylesheet() };
+		}
+
+		const renderers = { config, layouts: new Map() };
+		const entries = await Promise.all(paths.map((path) => this.#entry(path, renderers)));
 		const graph = new TemplateDepGraph(entries, config.collections);
+		const map = new TemplateMap(entries, config, this.build.trackCollections ? graph : null);
+		// Deletions, sidecars and other untracked inputs need a full render.
+		const incremental = incrementalFiles.length && incrementalFiles.every((file) => map.inputPathMap.has(file));
 		let skipCount = 0;
-		if (changed) {
-			const write = graph.select(changed, config.usesGraph);
+		if (incremental) {
+			const write = graph.select(incrementalFiles, config.usesGraph);
 			for (const { template, inputPath, data } of entries) {
 				if (write.has(inputPath)) continue;
 				// A newly edited consumer can request any member's body, even if it
 				// didn't use that collection last time. Skip layouts and disk writes.
-				const member = data.eleventyExcludeFromCollections !== true && !template.templateRender.compiler;
+				const member = data.eleventyExcludeFromCollections !== true;
 				template.renderMode = member ? "content" : "skip";
 				skipCount++;
 			}
 		}
 
-		const map = new TemplateMap(entries, config, this.build.trackCollections ? graph : null);
 		await map.cache(graph);
+		const styles = config.stylesheet && !incremental ? await this.#stylesheet() : 0;
 		const counts = await Promise.all(entries.map((entry) => this.#generate(entry)));
-		return { graph, skipCount, writeCount: counts.reduce((sum, count) => sum + count, 0) };
+		return { graph, skipCount, writeCount: counts.reduce((sum, count) => sum + count, styles) };
 	}
 
 	async write() {

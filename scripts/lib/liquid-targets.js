@@ -7,7 +7,10 @@ import {
   buildRegisteredNames,
   collectionConfigPath,
 } from "#eleventy/validate-collections.js";
-import { getIncludedCollectionNames } from "#engine/Data/CollectionNames.js";
+import {
+  getIncludedCollectionNames,
+  validPageTags,
+} from "#engine/Data/CollectionNames.js";
 import { mergeData } from "#engine/Data/Merge.js";
 import { join } from "#lib/paths.js";
 
@@ -82,22 +85,45 @@ const imageTargets = (files) => {
 };
 
 /** @param {string} file */
-const liquidNames = (file) =>
-  file.endsWith(".liquid") ? withStem(file) : [file];
+const liquidNames = (file) => {
+  if (!file.endsWith(".liquid")) return [file];
+  const names = withStem(file);
+  return posix.extname(names[1]) ? [file] : names;
+};
+
+/** @param {string} name */
+const rooted = (name) => [name, `./${name}`];
+
+/** Only the include block has a fixed caller. renderFile has none, and
+ * processLiquidStrings uses just _includes with no default extension.
+ * @param {string[]} files */
+const includeTargets = (files) => {
+  const includes = beneath(files, "_includes/");
+  const paths = files.flatMap(liquidNames);
+  const roots = alternatives([
+    ...includes.flatMap(liquidNames).flatMap(rooted),
+    ...paths.flatMap(rooted),
+    ...paths.map((name) => `../${name}`),
+  ]);
+  const local = paths.map((name) => {
+    const path = posix.relative("_includes/design-system/blocks", name);
+    return path.startsWith("../") ? path : `./${path}`;
+  });
+  return {
+    paths: new Set(paths),
+    embedded: alternatives(includes.flatMap(rooted)),
+    RenderFile: roots,
+    Include: `${roots} | ${alternatives(local)}`,
+  };
+};
 
 /** @param {string[]} files @param {string[]} sources @param {string[]} templates @returns {Omit<Targets, "Collection">} */
 const pathTargets = (files, sources, templates) => {
   const pages = sources.filter((name) => name.endsWith(".md"));
-  const includes = beneath(files, "_includes/").flatMap(liquidNames);
   return {
     ...imageTargets(files),
+    ...includeTargets(files),
     Download: alternatives(files.flatMap((name) => [name, `/${name}`])),
-    Include: alternatives(
-      [...includes, ...files.flatMap(liquidNames)].flatMap((name) => [
-        name,
-        `./${name}`,
-      ]),
-    ),
     Snippet: alternatives(contentNames(pages, "snippets/")),
     Category: alternatives(contentNames(pages, "guide-categories/")),
     Item: alternatives(itemPaths(pages, sources)),
@@ -116,8 +142,7 @@ const pageCollections = async (file) => {
   const page = await parseHeader().catch(() => undefined);
   if (!page) return [];
   const data = mergeData({}, page.data);
-  const { tags } = data;
-  if (tags && typeof tags !== "string" && !Array.isArray(tags)) return [];
+  if (!validPageTags(data.tags)) return [];
   return Array.from(getIncludedCollectionNames(data));
 };
 

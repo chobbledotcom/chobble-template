@@ -18,7 +18,7 @@ import { configureBreadcrumbs } from "#eleventy/breadcrumbs.js";
 import { configureCollectionLookup } from "#eleventy/collection-lookup.js";
 import { configureFileUtils } from "#eleventy/file-utils.js";
 import { configureFilters } from "#eleventy/filters.js";
-import { configureHtmlTransform } from "#eleventy/html-transform.js";
+import { createHtmlTransform } from "#eleventy/html-transform.js";
 import { configureScreenshots } from "#eleventy/screenshots.js";
 import { configureStyleBundle } from "#eleventy/style-bundle.js";
 import { configureCollectionValidation } from "#eleventy/validate-collections.js";
@@ -36,9 +36,6 @@ const CONFIGURATORS = [
   configureFileUtils,
   configureGuides,
   configureDocsReferences,
-  /** @param {*} eleventyConfig */
-  (eleventyConfig) =>
-    configureHtmlTransform(eleventyConfig, processAndWrapImage),
   configureImages,
   configureIconify,
   configureNavigation,
@@ -57,6 +54,7 @@ const CONFIGURATORS = [
 export default async function (eleventyConfig) {
   eleventyConfig.addWatchTarget("./src/**/*");
   eleventyConfig.liquidCache = !getConfig().disable_liquid_cache;
+  eleventyConfig.transformHtml = createHtmlTransform(processAndWrapImage);
   eleventyConfig
     .addPassthroughCopy("src/assets")
     .addPassthroughCopy("src/files")

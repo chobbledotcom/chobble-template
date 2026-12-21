@@ -53,7 +53,8 @@ const checkPagination = (pagination) => {
 const pageScope = (file, scopes, { data, pagination, computed }, block) => {
   return `
     import type { Scope, Includes, PaginationSource, PipeDelimited } from "#lib/types/liquid-scope.js";
-    type Inputs = Includes<${scopes.shared}, ${scopes.targets.Include}>;
+    type Inputs = Includes<${scopes.shared}, ${scopes.targets.RenderFile}>;
+    type Embedded = ${scopes.targets.embedded};
     const $front = ${JSON.stringify(data)} as const;
     type SourcePath = ${JSON.stringify(pagination ? pagination.source : [])};
     type AliasPath = ${JSON.stringify(pagination ? pagination.alias : [])};
@@ -72,15 +73,18 @@ const projectFile = async (file, scopes, page, block) => {
   const scope = pageScope(file, scopes, page, block);
   const parts = [];
   for (const fragment of fragments) {
-    const body = await projectTemplate(fragment, Boolean(block)).catch(
-      (error) => {
-        if (!LiquidError.is(error)) throw error;
-        const { offset, content } = fragment;
-        const start = offset(error.token.begin);
-        const end = offset(Math.min(error.token.end, content.length));
-        return diagnostic(error.message, start, end - start);
-      },
-    );
+    const body = await projectTemplate(
+      fragment,
+      block,
+      file,
+      scopes.targets.paths,
+    ).catch((error) => {
+      if (!LiquidError.is(error)) throw error;
+      const { offset, content } = fragment;
+      const start = offset(error.token.begin);
+      const end = offset(Math.min(error.token.end, content.length));
+      return diagnostic(error.message, start, end - start);
+    });
     if (typeof body === "object" && "diagnostics" in body) return body;
     parts.push(body);
   }

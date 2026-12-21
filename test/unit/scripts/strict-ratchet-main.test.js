@@ -17,6 +17,7 @@ const {
 const { captureCliFailure, noop } = await import("#test/test-utils.js");
 const A_ERROR =
   "src/a.js(3,1): error TS7006: Parameter 'x' implicitly has an 'any' type.";
+const MAPPER_ERROR = ".pages.yml(1,1): error pages-cms1: Unsupported field.";
 
 describe("runStrictTsc", () => {
   test("returns the tsc output when diagnostics were reported", () => {
@@ -86,12 +87,20 @@ describe("main", () => {
     logSpy.mockRestore();
   });
 
-  test("exits 1 and reports when the baseline mismatches", async () => {
-    runToolCapture.mockReturnValueOnce({ status: 2, output: A_ERROR });
+  test.each([
+    A_ERROR,
+    MAPPER_ERROR,
+    `${A_ERROR}\n${MAPPER_ERROR}`,
+  ])("reports all regressions for compiler output: %s", async (output) => {
+    runToolCapture.mockReturnValueOnce({ status: 2, output });
 
     const { errors, exitError } = await captureCliFailure(() => main({}));
 
     expect(exitError).toBe("exit:1");
-    expect(errors.join("\n")).toContain("above baseline");
+    const report = errors.join("\n");
+    expect(report).toContain("above baseline");
+    for (const diagnostic of output.split("\n")) {
+      expect(report).toContain(diagnostic);
+    }
   });
 });

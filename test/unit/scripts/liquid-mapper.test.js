@@ -32,6 +32,8 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
       {% assign final = block.buttons | last %}{{ final.href }}
       {% include "design-system/hero-content.html", block: block %}`,
     "blocks/markdown": "{{ block.compact | default: true, allow_false: true }}",
+    "blocks/faqs": `{% for faq in block.items %}{% if faq.question and faq.answer %}
+      {{ faq.answer | renderContent: "md" }}{% endif %}{% endfor %}`,
     "blocks/include": "{% include block.file %}",
     "blocks/features": `{% for item in block.items %}
       {% assign last_item = item %}{% capture label %}{{ item.name }}{% endcapture %}
@@ -75,7 +77,10 @@ beforeAll(() => {
 {{ block.content | renderContent: "html" }}
 {{ block.content | renderContent: "liquid" }}
 {{ block.content | renderContent: "liquid,md" }}
-{{ block.compact | default: true, allow_false: "yes" }}`,
+{{ block.compact | default: true, allow_false: "yes" }}
+{% assign both = block.content and block.content %}{{ both | renderContent: "md" }}
+{% assign either = block.content or block.content %}{{ either | renderContent: "md" }}`,
+    "blocks/faqs": `{% for faq in block.items %}{{ faq.answer | renderContent: "md" }}{% endfor %}`,
     "blocks/stats": `{{ block.items['first'].tyop }}
 {% for item in block.items offset: contnue %}{{ item }}{% endfor %}`,
     "blocks/cta": `{% include "design-system/button.html", text: "a", href: "/", variant: "primary", typo: true %}`,
@@ -104,6 +109,9 @@ test.each([
   ["HTML render language", /markdown\.html\(4,\d+\).*not assignable/],
   ["Liquid render language", /markdown\.html\(5,\d+\).*not assignable/],
   ["compound render language", /markdown\.html\(6,\d+\).*not assignable/],
+  ["and result as markdown", /markdown\.html\(8,\d+\).*boolean/],
+  ["or result as markdown", /markdown\.html\(9,\d+\).*boolean/],
+  ["optional FAQ answer as markdown", /faqs\.html\(1,\d+\).*undefined/],
   ["quoted first property", /stats\.html\(1,\d+\).*'tyop'/],
   ["unknown offset", /stats\.html\(2,\d+\).*'contnue'/],
   ["include argument", /cta\.html\(1,\d+\).*'typo'/],

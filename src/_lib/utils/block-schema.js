@@ -57,7 +57,7 @@ import * as pullQuote from "#utils/block-schema/pull-quote.js";
 import * as quoteForm from "#utils/block-schema/quote-form.js";
 import * as reviews from "#utils/block-schema/reviews.js";
 import * as sectionHeader from "#utils/block-schema/section-header.js";
-import { CONTAINER_FIELDS } from "#utils/block-schema/shared.js";
+import { CONTAINER_FIELDS, isPipeItem } from "#utils/block-schema/shared.js";
 import * as snippet from "#utils/block-schema/snippet.js";
 import * as splitCallout from "#utils/block-schema/split-callout.js";
 import * as splitCode from "#utils/block-schema/split-code.js";
@@ -332,15 +332,6 @@ const collectNestedRequiredErrors = (
   const nestedPathFor = (index) =>
     field.list ? `${childPath}[${index}]` : childPath;
 
-  /** @param {unknown} item */
-  const allowsPipeDelimitedItem = (item) => {
-    if (!field.allowPipeDelimitedItems || typeof item !== "string") {
-      return false;
-    }
-    const parts = item.split("|");
-    return parts.length === 2 && parts.every((part) => part.trim().length > 0);
-  };
-
   const expectedItemType = () =>
     field.allowPipeDelimitedItems
       ? "an object or pipe-delimited string"
@@ -359,7 +350,7 @@ const collectNestedRequiredErrors = (
       );
     }
     if (!field.list) return [];
-    if (allowsPipeDelimitedItem(item)) return [];
+    if (field.allowPipeDelimitedItems && isPipeItem(item)) return [];
 
     return [
       `Block "${blockType}" field "${nestedPath}" must be ${expectedItemType()}${ctx}`,
@@ -507,7 +498,8 @@ const fillDefaults = (fields, owner) => ({
   ...Object.fromEntries(
     Object.entries(fields).flatMap(([key, field]) => {
       const value = owner[key];
-      if (value !== undefined) return [[key, fillValue(field, value)]];
+      // A blank YAML field is null. Preserve explicit false, zero and "".
+      if (value != null) return [[key, fillValue(field, value)]];
       if (!("default" in field)) return [];
       return [
         [

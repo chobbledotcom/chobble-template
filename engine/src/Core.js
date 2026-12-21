@@ -2,7 +2,6 @@ import { styleText } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import TemplateData from "./Data/TemplateData.js";
 import { BuildError, formatError } from "./Errors.js";
-import ExtensionMap from "./ExtensionMap.js";
 import { Files } from "./Files.js";
 import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
 import TemplateWriter from "./TemplateWriter.js";
@@ -34,13 +33,12 @@ export default class Core {
 		// Site modules read the run mode at import time.
 		process.env.ELEVENTY_RUN_MODE = this.options.runMode ?? "build";
 		this.config = await loadConfig(this.options, this.#logger);
-		this.#logger.isVerbose = !process.env.DEBUG && !this.options.quietMode;
+		this.#logger.isVerbose = !this.options.quietMode;
 	}
 
 	#createWriter(changes) {
 		const { config } = this;
-		const extensionMap = new ExtensionMap(config);
-		if (!this.files || !changes.length) this.files = new Files(config, extensionMap);
+		if (!this.files || !changes.length) this.files = new Files(config);
 		const templateData = new TemplateData(config, this.files);
 
 		// A layout, include or global data change requires a full build.
@@ -49,7 +47,6 @@ export default class Core {
 		const build = {
 			config,
 			templateData,
-			extensionMap,
 			dryRun: this.options.dryRun ?? false,
 			trackCollections: this.incremental,
 			incrementalFiles: incremental ? changes : [],
@@ -132,7 +129,7 @@ export default class Core {
 					await this.#rebuild(batch);
 					await this.config.emit("eleventy.afterwatch");
 				} catch (error) {
-					if (this.options.source === "cli" || !(error instanceof BuildError)) throw error;
+					if (!(error instanceof BuildError)) throw error;
 					const message = formatError(error);
 					this.#logger.error(`Watch build failed:\n${message}`);
 					this.#server?.sendError(message);

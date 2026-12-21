@@ -1,5 +1,5 @@
 import { causes } from "../Errors.js";
-import { computedInput, PendingRead } from "./ComputedDataProxy.js";
+import { evaluateField, PendingRead } from "./ComputedDataProxy.js";
 import { isDirect, pathParts, setPageData } from "./DataPath.js";
 
 // Match the writer's literal keys and path segments. A proxy sees "0" for
@@ -43,8 +43,8 @@ export default class ComputedData {
 					const field = this.#fields.get(key);
 					try {
 						if (typeof field === "function") {
-							const input = computedInput(data, pending, paths, key, collectionsReady);
-							setPageData(data, key, await field(input));
+							const result = await evaluateField(field, data, pending, paths, key, collectionsReady);
+							setPageData(data, key, result);
 						} else if (field !== undefined) {
 							setPageData(data, key, field);
 						}

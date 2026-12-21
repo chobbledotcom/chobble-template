@@ -63,9 +63,9 @@ keys do not make templates consume a new label.
 
 ## Choose Collections And CMS Features
 
-The CMS customizer controls what editors see; it also regenerates `.pages.yml`
-and the matching TypeScript declarations. Inspect the live choices rather than
-copying a stale list:
+The CMS customizer controls what editors see by regenerating `.pages.yml`.
+TypeScript derives types directly from that file. Inspect the live choices
+rather than copying a stale list:
 
 ```bash
 npm run customise-cms -- --list-collections
@@ -84,7 +84,7 @@ npm run customise-cms -- --collections news,guide-categories,guide-pages --enabl
 # Enable everything except page-level FAQs
 npm run customise-cms -- --all --disable faqs --quiet
 
-# Rebuild artifacts from the saved cms_config
+# Rebuild .pages.yml from the saved cms_config
 npm run customise-cms -- --regenerate --quiet
 ```
 

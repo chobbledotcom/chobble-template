@@ -7,7 +7,9 @@ Expects:
   - block.content: Markdown content rendered as .prose
   - block.button: Optional button object { text, href, variant, size }
 {%- endcomment -%}
-<div class="prose">{{ block.content | renderContent: "md" }}</div>
+{%- if block.content -%}
+  {%- include "design-system/blocks/markdown.html" -%}
+{%- endif -%}
 {%- if block.button -%}
   {%- include "design-system/button.html", text: block.button.text, href: block.button.href, variant: block.button.variant, btn_size: block.button.size -%}
 {%- endif -%}

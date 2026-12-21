@@ -138,6 +138,7 @@ eleventyComputed:
 ---
 {{ categories | downcase }} {{ summary.labels | strip }}
 {{ summary.heading }} {{ groups.first.title }}`,
+    "src/pages/tags.md": "---\ntags: news\n---\n{{ tags | join: ', ' }}",
     "src/pages/empty.md": `---
 name: Example
 eleventyComputed: {}
@@ -203,6 +204,9 @@ blocks:
   - content: '{% image "photo.jpg", "alt" %}'
 ---`,
     "src/filters.yaml": "blocks:\n  - content: '{{ page.url | canonicalUrl }}'",
+    "src/pages/list.md": "---\n- type: markdown\n---",
+    "src/pages/scalar.md": "---yml\nnews\n---",
+    "src/pages/loose.md": "---json\n{title: 'News'}\n---",
     "src/pages/invalid.md": "---\nname: [broken\n---\n# Text",
     "src/pages/unfinished.html": "---\ntags: [news]\n",
   });
@@ -210,6 +214,9 @@ blocks:
   expect(result.output).toMatch(/unclosed\.md\(5,7\).*not closed/);
   expect(result.output).toMatch(/shortcode\.md\(3,15\).*image/);
   expect(result.output).toMatch(/filters\.yaml\(2,\d+\).*canonicalUrl/);
+  expect(result.output).toMatch(/list\.md.*front matter must be a mapping/i);
+  expect(result.output).toMatch(/scalar\.md.*front matter must be a mapping/i);
+  expect(result.output).toMatch(/loose\.md.*JSON/);
   expect(result.output).toMatch(/invalid\.md.*flow sequence/i);
   expect(result.output).toMatch(/unfinished\.html\(1,1\).*Missing closing/);
 }, 15000);
@@ -261,7 +268,10 @@ override:blocks:
     <<: *details`,
     "src/stats.yml": `blocks:
   - type: stats
-    items: [invalid]`,
+    items:
+      - invalid
+      - '3|Pages|Ignored'
+      - '3|  '`,
     "src/pages/cascade.md": `---
 override:blocks:
   - content: '{{ site.badd }}'
@@ -337,6 +347,8 @@ blocks:
   - content: '{{ field }}'
 ---
 {{ field }}`,
+    "src/pages/json.md": '---json\n{"permalink": "/{{ site.typo }}/"}\n---',
+    "src/blocks.yml": "- type: markdown\n  content: '{{ site.typo }}'",
     "src/content.yml": `blocks:
   - content: 'It''s {{ site.typo }}'
   - content: "line\\n{{ site.typo }}"
@@ -406,7 +418,9 @@ test.each([
   ["non-array blocks", /shape\.yml\(1,\d+\).*'type'/],
   ["null required field", /null-field\.yml\(1,\d+\).*'null'.*not assignable/],
   ["merged field at its anchor", /alias\.yml\(2,3\).*'contnet'/],
-  ["stat without a delimiter", /stats\.yml\(3,13\).*not assignable/],
+  ["stat without a delimiter", /stats\.yml\(4,9\).*not assignable/],
+  ["stat with extra fields", /stats\.yml\(5,9\).*not assignable/],
+  ["stat with a blank label", /stats\.yml\(6,9\).*not assignable/],
   ["override block", /cascade\.md\(3,\d+\).*'badd'/],
   ["override permalink", /cascade\.md\(4,\d+\).*'nmae'/],
   ["override computed value", /cascade\.md\(6,\d+\).*'labl'/],
@@ -439,6 +453,8 @@ test.each([
   ["folded include argument", /editor\.md\(6,7\).*'lable'/],
   ["capture leaking to a sibling", /editor\.md\(7,18\).*'field'/],
   ["capture leaking to the body", /editor\.md\(9,4\).*'field'/],
+  ["JSON permalink", /json\.md\(2,25\).*'typo'/],
+  ["standalone block list", /blocks\.yml\(2,21\).*'typo'/],
   ["doubled quote", /content\.yml\(2,29\).*'typo'/],
   ["escaped newline", /content\.yml\(3,29\).*'typo'/],
   ["escaped Unicode prefix", /content\.yml\(4,34\).*'typo'/],

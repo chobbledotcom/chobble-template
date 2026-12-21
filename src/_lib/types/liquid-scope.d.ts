@@ -101,7 +101,9 @@ type Inputs<S extends Shared> = {
   "design-system/video-iframe.html": Video & { mode?: "click" | "autoplay" | "background" };
 };
 
-type IncludeName<P> = P extends `./${infer Name}` ? Name : P;
+type IncludeName<P> =
+  P extends `./${infer Name}` ? IncludeName<Name> :
+  P extends `_includes/${infer Name}` | `../_includes/${infer Name}` ? Name : P;
 
 export type Includes<S extends Shared, Paths extends string> = {
   [P in Paths]: IncludeName<P> extends keyof Inputs<S> ? Inputs<S>[IncludeName<P>] : unknown;

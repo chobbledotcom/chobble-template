@@ -93,10 +93,13 @@ describe("configureCollectionValidation", () => {
     });
   });
 
-  test("detects bracket notation references", () => {
+  test.each([
+    "'",
+    '"',
+  ])("detects bracket references quoted with %s", (quote) => {
     withPageHandler(
       "bracket-notation",
-      '{{ collections["missing"] }}',
+      `{{ collections[${quote}missing${quote}] }}`,
       (handler) => {
         expect(() => handler()).toThrow(/collections\.missing/);
       },

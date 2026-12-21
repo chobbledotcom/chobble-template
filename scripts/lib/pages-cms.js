@@ -12,6 +12,7 @@ import YAML from "yaml";
  * @property {string} [component]
  */
 
+/** @typedef {YmlField & { type: "object", fields: YmlField[] }} ObjectField */
 /** @typedef {{ code: number, messageText: string, start: number, length: number }} Diagnostic */
 /** @typedef {{ interfaces: string[], generatedNames: Set<string>, diagnostics: Diagnostic[] }} TypeOutput */
 
@@ -73,10 +74,10 @@ const generateInterfaceName = (fieldName) => {
 };
 
 /**
- * Check if a field is a nested object type
  * @param {YmlField} field
+ * @returns {field is ObjectField}
  */
-const isNestedObjectType = (field) => field.type === "object" && field.fields;
+const isNestedObjectType = (field) => field.type === "object" && !!field.fields;
 
 /**
  * Generate interface name for a nested type
@@ -90,13 +91,13 @@ const generateNestedInterfaceName = (parentName, fieldName) => {
 };
 
 /**
- * Get the TypeScript type for a subfield, processing nested objects if needed
+ * Get the type of one value, registering nested objects if needed.
  * @param {YmlField} subField
  * @param {string} parentInterfaceName
  * @param {TypeOutput} output
  * @returns {string}
  */
-const getSubfieldType = (subField, parentInterfaceName, output) => {
+const getElementType = (subField, parentInterfaceName, output) => {
   if (!isNestedObjectType(subField)) {
     return mapFieldType(subField, output);
   }
@@ -108,89 +109,66 @@ const getSubfieldType = (subField, parentInterfaceName, output) => {
   if (!output.generatedNames.has(nestedName)) {
     registerType(subField, nestedName, output);
   }
-  return subField.list ? `${nestedName}[]` : nestedName;
-};
-
-/**
- * Extract the properties for a single object-type field
- * @param {YmlField} field
- * @param {string} interfaceName
- * @param {TypeOutput} output
- */
-const extractObjectFields = (field, interfaceName, output) => {
-  if (!field.fields) {
-    throw new Error(`Object field "${field.name}" has no fields to type`);
-  }
-  return field.fields.map((subField) => ({
-    name: subField.name,
-    type: getSubfieldType(subField, interfaceName, output),
-    required: subField.required === true,
-    label: subField.label,
-  }));
-};
-
-/**
- * Generate the TypeScript source for one interface
- * @param {string} interfaceName
- * @param {Array<{ name: string, type: string, required: boolean, label?: string }>} properties
- */
-const generateObjectTypeCode = (interfaceName, properties) => {
-  const lines = [`export interface ${interfaceName} {`];
-
-  for (const prop of properties) {
-    if (prop.label) lines.push(`  /** ${prop.label} */`);
-    lines.push(`  ${prop.name}${prop.required ? "" : "?"}: ${prop.type};`);
-  }
-
-  lines.push("}");
-  return lines.join("\n");
+  return nestedName;
 };
 
 /**
  * Generate an interface for an object field and record it in the output.
  * The name is claimed before descending into subfields so re-entrant
  * nesting can never recurse forever.
- * @param {YmlField} field
+ * @param {ObjectField} field
  * @param {string} interfaceName
  * @param {TypeOutput} output
  */
 const registerType = (field, interfaceName, output) => {
   output.generatedNames.add(interfaceName);
-  const properties = extractObjectFields(field, interfaceName, output);
-  output.interfaces.push(generateObjectTypeCode(interfaceName, properties));
+  const lines = [`export interface ${interfaceName} {`];
+  for (const prop of field.fields) {
+    const type = getElementType(prop, interfaceName, output);
+    const optional = prop.required === true ? "" : "?";
+    if (prop.label) lines.push(`  /** ${prop.label} */`);
+    lines.push(`  ${prop.name}${optional}: ${type}${prop.list ? "[]" : ""};`);
+  }
+  lines.push("}");
+  output.interfaces.push(lines.join("\n"));
 };
 
 /**
- * Resolve a component reference in a field using the components map
- * @param {YmlField} field
- * @param {Record<string, object>} components
- * @returns {YmlField}
- */
-const resolveComponentRef = (field, components) => {
-  if (!field.component) return field;
-  const componentDef = components[field.component];
-  if (!componentDef) return field;
-  const { component: _c, ...fieldProps } = field;
-  return { ...componentDef, ...fieldProps };
-};
-
-/**
- * Resolve all component references in a fields array, recursively
+ * Resolve components before emitting interfaces. Malformed nested fields
+ * must surface as schema diagnostics, not internal mapper errors.
  * @param {YmlField[]} fields
- * @param {Record<string, object>} components
+ * @param {Record<string, object> | undefined} components
+ * @param {TypeOutput} output
  * @returns {YmlField[]}
  */
-const resolveFields = (fields, components) =>
-  fields.map((field) => {
-    const resolved = resolveComponentRef(field, components);
-    if (resolved.fields) {
-      return {
+const resolveFields = (fields, components, output) => {
+  /** @param {string} messageText */
+  const invalid = (messageText) => {
+    output.diagnostics.push({ code: 4, messageText, start: 0, length: 0 });
+    return [];
+  };
+  if (!Array.isArray(fields)) return invalid("Expected a list of CMS fields");
+  if (fields.some((field) => typeof field?.name !== "string"))
+    return invalid("Expected a field name");
+  /** @param {YmlField} field */
+  const resolve = (field) => {
+    const { component } = field;
+    if (!component) return field;
+    if (components && Object.hasOwn(components, component))
+      return { ...components[component], ...field };
+  };
+  return fields.flatMap((field) => {
+    const resolved = resolve(field);
+    if (!resolved) return invalid(`Unknown CMS component "${field.component}"`);
+    if (resolved.fields === undefined) return [resolved];
+    return [
+      {
         ...resolved,
-        fields: resolveFields(resolved.fields, components),
-      };
-    }
-    return resolved;
+        fields: resolveFields(resolved.fields, components, output),
+      },
+    ];
   });
+};
 
 /**
  * Generate an interface for a top-level object field, once per field name
@@ -221,10 +199,10 @@ const extractAllTypes = (config) => {
     });
     return output;
   }
-  const components = "components" in config ? config.components : {};
 
   for (const item of config.content) {
-    const fields = item.fields ? resolveFields(item.fields, components) : [];
+    if (item?.fields === undefined) continue;
+    const fields = resolveFields(item.fields, config.components, output);
     for (const field of fields) {
       registerTopLevelField(field, output);
     }

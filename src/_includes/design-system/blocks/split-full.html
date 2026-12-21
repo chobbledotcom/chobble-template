@@ -12,7 +12,9 @@ Parameters (via block object):
 <div class="split-full{% if block.variant %} {{ block.variant }}{% endif %}">
   <div class="left">
     <div class="stack">
-      <div class="prose">{{ block.left_content | renderContent: "md" }}</div>
+      {%- if block.left_content -%}
+        <div class="prose">{{ block.left_content | renderContent: "md" }}</div>
+      {%- endif -%}
       {%- if block.left_button -%}
         {%- include "design-system/button.html", text: block.left_button.text, href: block.left_button.href, variant: block.left_button.variant, btn_size: block.left_button.size -%}
       {%- endif -%}
@@ -20,7 +22,9 @@ Parameters (via block object):
   </div>
   <div class="right">
     <div class="stack">
-      <div class="prose">{{ block.right_content | renderContent: "md" }}</div>
+      {%- if block.right_content -%}
+        <div class="prose">{{ block.right_content | renderContent: "md" }}</div>
+      {%- endif -%}
       {%- if block.right_button -%}
         {%- include "design-system/button.html", text: block.right_button.text, href: block.right_button.href, variant: block.right_button.variant, btn_size: block.right_button.size -%}
       {%- endif -%}
