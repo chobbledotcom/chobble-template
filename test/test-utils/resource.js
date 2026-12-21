@@ -137,7 +137,6 @@ const mockCwdTeardown = (original) => {
 };
 
 const withMockedCwd = bracket(mockCwdSetup, mockCwdTeardown, false);
-const withMockedCwdAsync = bracketAsync(mockCwdSetup, mockCwdTeardown, false);
 
 /**
  * Run a callback with the process's REAL working directory changed.
@@ -212,16 +211,13 @@ const withSubDirAsync = async (testName, subPath, callback) => {
 };
 
 export {
-  bracket,
   bracketAsync,
   cleanupTempDir,
   createTempDir,
   createTempFile,
   withChdirAsync,
   withMockedCwd,
-  withMockedCwdAsync,
   withMockedProcessExit,
-  withSubDir,
   withSubDirAsync,
   withTempDir,
   withTempDirAsync,

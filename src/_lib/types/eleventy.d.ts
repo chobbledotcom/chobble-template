@@ -15,7 +15,7 @@ import type {
   PagesCMSFaq,
   PagesCMSFilterAttribute,
   PagesCMSOpeningTime,
-} from './pages-cms-generated.d.ts';
+} from '../../../.pages.yml';
 import type { EleventyNav } from './content.d.ts';
 
 /**

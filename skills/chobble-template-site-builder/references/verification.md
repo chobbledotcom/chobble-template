@@ -40,14 +40,14 @@ npm test
 ## Generated Artifacts
 
 After changing schemas or other generated-reference inputs, regenerate all
-references and CMS artifacts:
+references and `.pages.yml`:
 
 ```bash
 npm run generate-references
 ```
 
-Its three steps generate the block reference, PagesCMS config plus CMS types,
-and Site Builder Reference in order, stopping on failure. CMS artifacts use the saved
+Its three steps generate the block reference, PagesCMS config,
+and Site Builder Reference in order, stopping on failure. PagesCMS uses the saved
 `cms_config`; the command does not change the selected collections or features.
 Individual generator commands remain available for focused work.
 

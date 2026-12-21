@@ -1,7 +1,6 @@
 import { writeFileSync } from "node:fs";
 /* jscpd:ignore-start -- shared browser automation import block */
 import {
-  buildUrl,
   createBatchRunner,
   createPathContext,
   DEFAULT_BASE_URL,
@@ -12,8 +11,6 @@ import {
   launchChromeHeadless,
   log,
   prepareOutputDir,
-  sanitizePagePath,
-  startServer,
 } from "#media/browser-utils.js";
 
 /* jscpd:ignore-end */
@@ -160,6 +157,3 @@ export const lighthouse = async (pagePath, options = {}) => {
 export const lighthouseMultiple = createBatchRunner(lighthouse);
 
 export const getCategories = () => ({ ...CATEGORIES });
-
-// Re-export shared utilities
-export { buildUrl, sanitizePagePath, startServer };

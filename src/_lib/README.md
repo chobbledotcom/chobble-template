@@ -29,7 +29,7 @@ details, read [package.json](../../package.json) for scripts and import aliases,
 | `public/` | Browser code bundled through `bundle.js` |
 | `transforms/` | HTML output transforms applied by `eleventy/html-transform.js` |
 | `utils/` | Shared utilities, block schemas, i18n, structured data, generic `fp/` helpers |
-| `types/` | Shared JSDoc/TypeScript definitions, including generated CMS types |
+| `types/` | Shared JSDoc/TypeScript definitions, including types imported from `.pages.yml` |
 
 ## Integration Points
 

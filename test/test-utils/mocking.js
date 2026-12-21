@@ -151,7 +151,6 @@ const mockTemplateConfig = (overrides = {}) => ({
 export {
   captureConsole,
   captureConsoleLogAsync,
-  createConsoleCapture,
   mockFetch,
   mockTemplateConfig,
   withMockFetch,

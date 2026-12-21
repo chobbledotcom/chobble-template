@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { stringifyFrontMatter } from "@chobble/engine/front-matter";
-import { expect, vi } from "vitest";
+import { vi } from "vitest";
 import { ROOT_DIR, SRC_DIR } from "#lib/paths.js";
 
 // Test fixture helpers for creating Eleventy-style collection items
@@ -48,7 +48,6 @@ const data =
     toData(defaults)(...fields)(rows);
 
 import {
-  expectArrayProp,
   expectAsyncThrows,
   expectDataArray,
   expectErrorsInclude,
@@ -56,7 +55,6 @@ import {
   expectProp,
 } from "#test/test-utils/assertions.js";
 import {
-  ALWAYS_SKIP,
   createExtractor,
   extractFunctions,
   findFiles as getFilesRaw,
@@ -65,23 +63,18 @@ import {
 import {
   captureConsole,
   captureConsoleLogAsync,
-  createConsoleCapture,
-  mockFetch,
   mockTemplateConfig,
   withMockFetch,
 } from "#test/test-utils/mocking.js";
 // Import for internal use and re-export
 import {
-  bracket,
   bracketAsync,
   cleanupTempDir,
   createTempDir,
   createTempFile,
   withChdirAsync,
   withMockedCwd,
-  withMockedCwdAsync,
   withMockedProcessExit,
-  withSubDir,
   withSubDirAsync,
   withTempDir,
   withTempDirAsync,
@@ -309,10 +302,7 @@ export {
 
 export {
   ALL_JS_FILES,
-  // Code analysis
-  ALWAYS_SKIP,
   // Resource management
-  bracket,
   bracketAsync,
   captureCliFailure,
   // Mocking
@@ -322,7 +312,6 @@ export {
   // Collection API mocks
   collectionApi,
   compileScss,
-  createConsoleCapture,
   createExtractor,
   createFrontmatter,
   // Temp file management
@@ -333,9 +322,7 @@ export {
   // Data transforms
   data,
   everyEntry,
-  expect,
   // Assertions
-  expectArrayProp,
   expectAsyncThrows,
   expectDataArray,
   expectErrorsInclude,
@@ -352,7 +339,6 @@ export {
   // Fixture factories
   item,
   mockExitThrow,
-  mockFetch,
   mockTemplateConfig,
   noop,
   path,
@@ -369,10 +355,8 @@ export {
   withChdirAsync,
   withConfiguredMock,
   withMockedCwd,
-  withMockedCwdAsync,
   withMockedProcessExit,
   withMockFetch,
-  withSubDir,
   withSubDirAsync,
   withTempDir,
   withTempDirAsync,

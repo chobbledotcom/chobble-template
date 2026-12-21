@@ -16,7 +16,7 @@
     ],
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "baseUrl": ".",
+    "strict": false,
     "paths": {
       "#data/*": [
         "./src/_data/*"
@@ -56,13 +56,17 @@
       ],
       "#scripts/*": [
         "./scripts/*"
-      ],
-      "#bin/*": [
-        "./bin/*"
       ]
     }
   },
+  "contentMappers": [
+    {
+      "package": "@chobble/pages-cms-mapper",
+      "include": ["**/.pages.yml"]
+    }
+  ],
   "include": [
+    ".pages.yml",
     "src/**/*.js",
     "src/_lib/types/**/*.d.ts",
     ".eleventy.js",

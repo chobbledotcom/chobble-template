@@ -136,6 +136,7 @@ export const runStrictTsc = () => {
   const { status, output } = runToolCapture("npx", [
     "tsc",
     "--noEmit",
+    "--runExternalCode",
     "-p",
     "tsconfig.strict.json",
     "--pretty",

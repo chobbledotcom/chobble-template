@@ -6,7 +6,6 @@ import { text } from "node:stream/consumers";
 import { describe, expect, test, vi } from "vitest";
 import { ROOT_DIR } from "#lib/paths.js";
 import {
-  buildUrl,
   createBatchRunner,
   createPathContext,
   getChromePath,
@@ -29,18 +28,6 @@ describe("browser-utils path helpers", () => {
 
       expect(existsSync(join(dir, "nested/deeper"))).toBe(true);
     });
-  });
-
-  test("buildUrl joins page paths onto the base url", () => {
-    expect(buildUrl("/about/", "http://localhost:9")).toBe(
-      "http://localhost:9/about/",
-    );
-    expect(buildUrl("about/", "http://localhost:9")).toBe(
-      "http://localhost:9/about/",
-    );
-    expect(buildUrl("https://example.com/x", "http://localhost:9")).toBe(
-      "https://example.com/x",
-    );
   });
 
   test("sanitizes the page path into a hyphenated filename", () => {
@@ -81,6 +68,20 @@ describe("createPathContext", () => {
     baseUrl: "http://localhost:9",
     outputPath: null,
   };
+
+  test.each([
+    ["/about/", "http://localhost:9/about/"],
+    ["about/", "http://localhost:9/about/"],
+    ["https://example.com/x", "https://example.com/x"],
+  ])("resolves the browser URL for %s", (pagePath, expected) => {
+    const { url } = createPathContext(
+      pagePath,
+      defaults,
+      {},
+      { extension: "png" },
+    );
+    expect(url).toBe(expected);
+  });
 
   test("merges options and builds url and output path", () => {
     const context = createPathContext(

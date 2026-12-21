@@ -91,7 +91,7 @@ npm run customise-cms -- --regenerate --quiet
 `pages` and `snippets` are always included. Selecting `guide-pages` also pulls
 in `guide-categories`. Use a dry run when the requested editing surface is
 ambiguous, inspect the output, then run the writing command. The writing path
-saves `cms_config` in `site.json` and regenerates both CMS artifacts.
+saves `cms_config` in `site.json` and regenerates `.pages.yml`.
 
 Do not enable collections merely because they exist. A brochure site may need
 only pages. Enable news only for dated publishing and feeds; enable guides only

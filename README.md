@@ -223,8 +223,9 @@ import aliases, [biome.json](biome.json) for lint configuration, and the
 useful tests rather than just pass the checks, read the authored
 [test quality criteria](test/TEST-QUALITY-CRITERIA.md).
 
-Run `npm run generate-references` to refresh both generated references,
-`.pages.yml`, and the CMS types from their sources and saved CMS configuration.
+Run `npm run generate-references` to refresh both generated references and
+`.pages.yml` from their sources and saved CMS configuration. TypeScript reads
+CMS types directly from `.pages.yml` during type checking.
 The individual generator commands remain available for focused updates.
 
 ## License

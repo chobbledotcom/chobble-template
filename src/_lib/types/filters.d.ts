@@ -7,7 +7,7 @@
 /**
  * A single filter attribute (name-value pair)
  */
-export type { PagesCMSFilterAttribute as FilterAttribute } from './pages-cms-generated.d.ts';
+export type { FilterAttribute } from './content.d.ts';
 
 /**
  * A set of active filters (key-value pairs)

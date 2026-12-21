@@ -46,8 +46,8 @@ quietly add a server-side subsystem.
 - Pages, news, guide categories, and guide pages are block-only. Do not add
   Markdown body content below their frontmatter. Snippet body content is the
   intentional exception.
-- Do not hand-edit `.pages.yml`, `references/blocks.md`, the checkout's
-  `docs/developer-reference.md`, or `src/_lib/types/pages-cms-generated.d.ts`;
+- Do not hand-edit `.pages.yml`, `references/blocks.md`, or the checkout's
+  `docs/developer-reference.md`;
   regenerate them from source. `BLOCKS_LAYOUT.md` is an authored navigation
   page, not generated output.
 - Preserve existing user changes and the site's visual language unless the

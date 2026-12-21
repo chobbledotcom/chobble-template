@@ -1,22 +1,21 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import YAML from "yaml";
 import { withTempDirAsync } from "#test/test-utils.js";
 
 const mocks = vi.hoisted(() => ({
   loadCmsConfig: vi.fn(),
-  generateCompactYaml: vi.fn(() => "generated yaml"),
-  writeCmsArtifacts: vi.fn(),
   mainPromise: undefined,
 }));
 
-vi.mock("#scripts/customise-cms/config.js", () => ({
+vi.mock("#scripts/customise-cms/config.js", async (original) => ({
+  ...(await original()),
   loadCmsConfig: mocks.loadCmsConfig,
 }));
 
-vi.mock("#scripts/customise-cms/writer.js", () => ({
-  generateCompactYaml: mocks.generateCompactYaml,
-  writeCmsArtifacts: mocks.writeCmsArtifacts,
+vi.mock("#scripts/customise-cms/writer.js", async (original) => ({
+  ...(await original()),
   runWithErrorHandling: (main) => {
     mocks.mainPromise = main();
   },
@@ -46,24 +45,17 @@ beforeEach(() => {
   vi.resetModules();
   vi.unstubAllEnvs();
   mocks.loadCmsConfig.mockReset();
-  mocks.generateCompactYaml.mockClear();
-  mocks.writeCmsArtifacts.mockReset();
   mocks.mainPromise = undefined;
   vi.spyOn(console, "log").mockImplementation(() => undefined);
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe("generate-full", () => {
-  test("regenerates both CMS artifacts from the saved configuration", async () => {
-    mocks.loadCmsConfig.mockResolvedValue(CONFIG);
-
-    await runGenerator();
-
-    expect(mocks.writeCmsArtifacts).toHaveBeenCalledWith(CONFIG);
-  });
-
-  test("keeps the freshness-test override YAML-only", async () =>
+  test("writes the saved collections to the requested YAML path", async () =>
     withTempDirAsync("generate-full", async (tempDir) => {
       const outputPath = join(tempDir, "generated.pages.yml");
       vi.stubEnv("PAGES_YML_OUTPUT_PATH", outputPath);
@@ -71,10 +63,11 @@ describe("generate-full", () => {
 
       await runGenerator();
 
-      await expect(readFile(outputPath, "utf8")).resolves.toBe(
-        "generated yaml",
+      const { content } = YAML.parse(await readFile(outputPath, "utf8"));
+      const collections = content.filter((item) => item.type === "collection");
+      expect(collections.map((item) => item.name).sort()).toEqual(
+        CONFIG.collections,
       );
-      expect(mocks.writeCmsArtifacts).not.toHaveBeenCalled();
     }));
 
   test("fails when no saved CMS configuration exists", async () => {

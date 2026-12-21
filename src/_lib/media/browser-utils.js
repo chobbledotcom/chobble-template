@@ -20,23 +20,10 @@ export const BROWSER_ARGS = [
 export const DEFAULT_BASE_URL = "http://localhost:8080";
 export const DEFAULT_TIMEOUT = 10000;
 
-/** @param {string} pagePath */
-export const sanitizePagePath = (pagePath) =>
-  pagePath.replace(/^\//, "").replace(/\/$/, "").replace(/\//g, "-") || "home";
-
 /** @param {string} outputPath */
 export const prepareOutputDir = (outputPath) => {
   ensureDir(dirname(outputPath));
 };
-
-/**
- * @param {string} pagePath
- * @param {string} baseUrl
- */
-export const buildUrl = (pagePath, baseUrl) =>
-  isExternalUrl(pagePath)
-    ? pagePath
-    : `${baseUrl}${pagePath.startsWith("/") ? "" : "/"}${pagePath}`;
 
 /**
  * @typedef {{ outputDir: string, baseUrl: string, outputPath: string | null }} BaseOperationOptions
@@ -92,15 +79,23 @@ export const createPathContext = (
     mergedOptions,
   );
   const extension = resolveOutputPathValue(pathConfig.extension, mergedOptions);
+  const url = isExternalUrl(pagePath)
+    ? pagePath
+    : `${mergedOptions.baseUrl}${pagePath.startsWith("/") ? "" : "/"}${pagePath}`;
+  if (mergedOptions.outputPath) {
+    return { opts: mergedOptions, url, outputPath: mergedOptions.outputPath };
+  }
+  const name = pagePath
+    .replace(/^\//, "")
+    .replace(/\/$/, "")
+    .replace(/\//g, "-");
   return {
     opts: mergedOptions,
-    url: buildUrl(pagePath, mergedOptions.baseUrl),
-    outputPath:
-      mergedOptions.outputPath ||
-      join(
-        mergedOptions.outputDir,
-        `${sanitizePagePath(pagePath)}${suffix}.${extension}`,
-      ),
+    url,
+    outputPath: join(
+      mergedOptions.outputDir,
+      `${name || "home"}${suffix}.${extension}`,
+    ),
   };
 };
 

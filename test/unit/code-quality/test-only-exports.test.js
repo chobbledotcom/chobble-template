@@ -37,7 +37,6 @@ const IMPORT_ALIASES = {
   "#public/": "src/_lib/public/",
   "#test/": "test/",
   "#scripts/": "scripts/",
-  "#bin/": "bin/",
   // NOTE: #transforms/ is deliberately absent for
   // now: resolving them makes this gate see the transform test suites'
   // white-box imports, which need their own refactor before the gate can
