@@ -12,7 +12,7 @@
 
 import linkifyHtmlLib from "linkify-html";
 import { FAST_INACCURATE_BUILDS } from "#build/build-mode.js";
-import configModule from "#data/config.js";
+import getConfig from "#data/config.js";
 import linksMap from "#data/links.json" with { type: "json" };
 import { encryptEmails, hasMailtoLinks } from "#transforms/encrypt-emails.js";
 import { addExternalLinkAttrs } from "#transforms/external-links.js";
@@ -35,12 +35,9 @@ import {
   hasTableOfContents,
   processTableOfContents,
 } from "#transforms/table-of-contents.js";
-import { memoize } from "#utils/fp/memoize.js";
 import { loadDOM, withDOMSlot } from "#utils/lazy-dom.js";
 
 /** @typedef {import("#lib/types").SiteConfig} SiteConfig */
-
-const getConfig = memoize(configModule);
 
 /**
  * Check if content requires DOM parsing (has tables, images, phone patterns,
@@ -122,36 +119,15 @@ const applyStringTransforms = (content, config) => {
 };
 
 /**
- * Check if path is an HTML file
- * @param {unknown} outputPath
- * @returns {outputPath is string}
+ * Process local images before the engine prefixes deployment paths.
+ * @param {import("#lib/types").ProcessImageFn} processAndWrapImage
+ * @returns {(html: string) => string | Promise<string>}
  */
-const isHtmlPath = (outputPath) =>
-  typeof outputPath === "string" && outputPath.endsWith(".html");
-
-/**
- * Create the unified HTML transform
- * @param {import("#lib/types").ProcessImageFn} processAndWrapImage - Image processing function
- * @returns {(content: string, outputPath: string) => Promise<string>}
- */
-const createHtmlTransform =
-  (processAndWrapImage) => async (content, outputPath) => {
-    if (!isHtmlPath(outputPath) || !content) return content;
-
-    const config = await getConfig();
-    const result = applyStringTransforms(content, config);
-
+export const createHtmlTransform = (processAndWrapImage) => {
+  const config = getConfig();
+  return (html) => {
+    const result = applyStringTransforms(html, config);
     if (!needsDomParsing(result, config.phoneNumberLength)) return result;
     return applyDomTransforms(result, config, processAndWrapImage);
   };
-
-/**
- * Process local images before the engine prefixes deployment paths.
- * @param {import("#lib/types").UserConfig} eleventyConfig
- * @param {import("#lib/types").ProcessImageFn} processAndWrapImage
- */
-export const configureHtmlTransform = (eleventyConfig, processAndWrapImage) =>
-  eleventyConfig.addTransform(
-    "chobble/html-transform",
-    createHtmlTransform(processAndWrapImage),
-  );
+};

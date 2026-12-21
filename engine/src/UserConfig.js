@@ -1,6 +1,5 @@
-import { isPlainObject, mergeDefinitions } from "./Data/Merge.js";
+import { mergeDefinitions } from "./Data/Merge.js";
 import { BuildError } from "./Errors.js";
-import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
 
 class UserConfigError extends BuildError {}
 
@@ -23,10 +22,10 @@ export default class UserConfig {
 	liquidCache = false;
 	liquidFilters = {};
 	liquidShortcodes = {};
-	transforms = {};
+	transformHtml;
 	globalData = Object.create(null);
 	passthroughCopies = {};
-	fileCompilers = new Map();
+	stylesheet;
 	ignores = new Set(defaultIgnores);
 	watchIgnores = new Set(defaultIgnores);
 	additionalWatchTargets = new Map();
@@ -60,10 +59,6 @@ export default class UserConfig {
 		register(this.liquidShortcodes, name, callback, "Shortcode");
 	}
 
-	addTransform(name, callback) {
-		register(this.transforms, name, callback, "Transform");
-	}
-
 	addCollection(name, callback) {
 		if (Object.hasOwn(this.collections, name)) {
 			throw new UserConfigError(`config.addCollection(${name}) already exists. Try a different name for your collection.`);
@@ -72,11 +67,7 @@ export default class UserConfig {
 	}
 
 	addGlobalData(name, data) {
-		if (isPlainObject(this.globalData[name]) && isPlainObject(data)) {
-			mergeDefinitions(this.globalData[name], data);
-		} else {
-			this.globalData[name] = data;
-		}
+		this.globalData[name] = mergeDefinitions(this.globalData[name], data);
 		return this;
 	}
 
@@ -95,16 +86,6 @@ export default class UserConfig {
 			}
 		}
 		return this;
-	}
-
-	addExtension(extension, compiler) {
-		if (typeof extension !== "string" || !/^[a-z0-9]+$/.test(extension) || typeof compiler?.compile !== "function") {
-			throw new UserConfigError("addExtension expects a file extension and a compiler.");
-		}
-		if (BUILTIN_EXTENSIONS.includes(extension) || this.fileCompilers.has(extension)) {
-			throw new UserConfigError(`Duplicate template extension: ${extension}`);
-		}
-		this.fileCompilers.set(extension, compiler);
 	}
 
 	addWatchTarget(target, { resetConfig } = {}) {

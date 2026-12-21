@@ -28,7 +28,6 @@ const IGNORED_FUNCTIONS = frozenSet([
   "createMenuPdfTemplate", // PDF template with many HTML sections
   "buildMenuPdfData", // PDF data structure with many fields
   "buildFilterUIData", // Complex filter UI data structure builder
-  "registerTransforms", // Eleventy config registration with multiple transforms
   "acceptNode", // Inline callback in tree walker (false positive)
 ]);
 

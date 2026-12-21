@@ -56,6 +56,25 @@ describe("data cascade", () => {
     );
   });
 
+  test("a page can extend frozen defaults without changing sibling pages", () => {
+    const defaults = { menu: Object.freeze({ title: "Home" }) };
+    const page = mergeData({}, defaults, { menu: { title: "News" } });
+    expect(page.menu.title).toBe("News");
+    expect(mergeData({}, defaults).menu.title).toBe("Home");
+  });
+
+  test("an object replacing a scalar stays independent of later layers", () => {
+    const logo = { src: "default.svg" };
+    const result = mergeData(
+      {},
+      { logo: "icon" },
+      { logo },
+      { logo: { src: "page.svg" } },
+    );
+    expect(result.logo.src).toBe("page.svg");
+    expect(logo.src).toBe("default.svg");
+  });
+
   test("rejects reserved keys in both defaults and nested overrides", () => {
     const fields = { "override:__proto__": { name: "bad" } };
     expect(() => mergeData({ ...fields }, {})).toThrow(/Reserved data key/);

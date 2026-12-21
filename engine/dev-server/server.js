@@ -4,13 +4,13 @@ import { mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { debuglog } from "node:util";
 import mime from "mime";
-import { createDebug } from "obug";
 import parseRange from "range-parser";
 import WebSocket, { WebSocketServer } from "ws";
 import { injectReload, reloadAsset } from "./server/reload.js";
 
-const debug = createDebug("Eleventy:DevServer");
+const debug = debuglog("chobble:server");
 
 function contentType(file) {
 	const type = mime.getType(file) ?? "application/octet-stream";
