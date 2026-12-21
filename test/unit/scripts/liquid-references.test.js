@@ -11,6 +11,10 @@ const checkReferences = (pages) =>
       }`,
       "src/_layouts/article.html": "{{ content }}",
       "src/_includes/aside.html": "<aside>Info</aside>",
+      "src/_includes/form/field.html": "<label>{{ label }}</label>",
+      "src/_includes/design-system/blocks/card.html": "Card",
+      "src/_includes/shared.liquid": "Shared",
+      "src/pages/local.liquid": "Local",
       "src/snippets/promo.md":
         "---\nblocks: [{ type: markdown, content: Offer }]\n---",
       "src/files/spec.txt": "Product specification",
@@ -31,6 +35,15 @@ const checkReferences = (pages) =>
 
 test("resolves local files, CMS paths and collection tags without treating generated values as filenames", () => {
   const result = checkReferences({
+    "src/pages/start.md": `{% include './local' %}
+{% include '../utils/footer' %}`,
+    "src/_includes/form/wrapper.html": `{% include './field.html', id: 'a', label: 'Name' %}
+{% include '../shared' %}`,
+    "src/includes.yml": `blocks:
+  - { type: include, file: ./card.html }
+  - { type: include, file: ../../aside.html }
+  - type: html
+    content: "{% include './shared.liquid' %}"`,
     "src/pages/computed.md": `---
 thumbnail: /images/old.svg
 gallery: [missing.svg]
@@ -109,6 +122,21 @@ eleventyComputed:
     "src/pages/bad-tags.md": "---\ntags: 1\n---\n{{ site.badTagField }}",
     "src/excluded.yml": "blocks: [{ type: items, collection: hidden }]",
     "src/relative.yml": "blocks: [{ type: include, file: ./unknown.html }]",
+    "src/pages/includes.md": `---
+blocks:
+  - type: html
+    content: |
+      {% include 'utils/fragment.html' %}
+      {% include 'shared' %}
+      {% include './local.liquid' %}
+---
+{% include './missing.html' %}
+{% include '../missing.html' %}
+{{ './local' | renderFile }}
+{% include 'aside.html', unknownArg: 'bad' %}`,
+    "src/_includes/form/invalid.html": `{% include './field.html', id: 'a', label: 42 %}
+{% include '../form/field.html', id: 'b', label: 42 %}
+{% include '_includes/form/field.html', id: 'c', label: 42 %}`,
     "src/single.yml":
       "blocks: [{ type: items-array, items: [landing/card.html] }]",
     "src/pages/missing.md": "{{ 'utils/no.html' | renderFile: site }}",
@@ -144,6 +172,16 @@ test.each([
   ["bad-tags.md", 4, "badTagField"],
   ["excluded.yml", 1, "hidden"],
   ["relative.yml", 1, "./unknown.html"],
+  ["includes.md", 5, "utils/fragment.html"],
+  ["includes.md", 6, "shared"],
+  ["includes.md", 7, "./local.liquid"],
+  ["includes.md", 9, "./missing.html"],
+  ["includes.md", 10, "../missing.html"],
+  ["includes.md", 11, "./local"],
+  ["includes.md", 12, "unknownArg"],
+  ["invalid.html", 1, "number"],
+  ["invalid.html", 2, "number"],
+  ["invalid.html", 3, "number"],
   ["single.yml", 1, "landing/card.html"],
   ["missing.md", 1, "utils/no.html"],
   ["video.yml", 3, "bad.jpg"],

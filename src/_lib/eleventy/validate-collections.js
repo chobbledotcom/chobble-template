@@ -28,8 +28,8 @@ const TAG_ELEMENT_PATTERN = /["']([^"']+)["']/g;
 /** Match collections.NAME (dot notation) in templates */
 const DOT_ACCESS_PATTERN = /collections\.([a-zA-Z_][\w-]*)/g;
 
-/** Match collections["NAME"] (bracket notation) in templates */
-const BRACKET_ACCESS_PATTERN = /collections\["([^"]+)"\]/g;
+/** Match collections["NAME"] and collections['NAME'] in templates. */
+const BRACKET_ACCESS_PATTERN = /collections\[["']([^"']+)["']\]/g;
 
 const TEMPLATE_EXTENSIONS = frozenSet([".html", ".liquid"]);
 
@@ -77,36 +77,6 @@ export const buildRegisteredNames = (srcDir) => {
 };
 
 /**
- * Find all template collection references that are not registered.
- * @param {string} srcDir
- * @param {ReadonlySet<string>} registeredNames
- */
-const findViolations = (srcDir, registeredNames) =>
-  collectFiles(srcDir, (name) =>
-    TEMPLATE_EXTENSIONS.has(path.extname(name)),
-  ).flatMap((filePath) =>
-    fs
-      .readFileSync(filePath, "utf-8")
-      .split("\n")
-      .flatMap((line, i) =>
-        [
-          ...line.matchAll(DOT_ACCESS_PATTERN),
-          ...line.matchAll(BRACKET_ACCESS_PATTERN),
-        ]
-          .map((m) => ({
-            name: m[1],
-            file: path.relative(srcDir, filePath),
-            line: i + 1,
-          }))
-          .filter(
-            (ref) =>
-              !registeredNames.has(ref.name) &&
-              !IGNORED_PROPERTIES.has(ref.name),
-          ),
-      ),
-  );
-
-/**
  * Configure build-time collection validation.
  *
  * Runs static analysis before the build starts to catch references to
@@ -121,12 +91,31 @@ export const configureCollectionValidation = (
 ) => {
   eleventyConfig.on("eleventy.before", () => {
     const registeredNames = buildRegisteredNames(srcDir);
-    const violations = findViolations(srcDir, registeredNames);
+    const files = collectFiles(srcDir, (name) =>
+      TEMPLATE_EXTENSIONS.has(path.extname(name)),
+    );
+    const violations = files.flatMap((file) =>
+      fs
+        .readFileSync(file, "utf-8")
+        .split("\n")
+        .flatMap((line, i) =>
+          [
+            ...captures(line, DOT_ACCESS_PATTERN),
+            ...captures(line, BRACKET_ACCESS_PATTERN),
+          ]
+            .filter(
+              (name) =>
+                !registeredNames.has(name) && !IGNORED_PROPERTIES.has(name),
+            )
+            .map(
+              (name) =>
+                `  - ${path.relative(srcDir, file)}:${i + 1} → collections.${name}`,
+            ),
+        ),
+    );
 
     if (violations.length > 0) {
-      const details = violations
-        .map((v) => `  - ${v.file}:${v.line} → collections.${v.name}`)
-        .join("\n");
+      const details = violations.join("\n");
       throw new Error(
         "Unregistered collection references found:\n" +
           `${details}\n\nRegister via addCollection() or fix the typo.`,

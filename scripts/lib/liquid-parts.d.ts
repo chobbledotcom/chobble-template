@@ -1,5 +1,8 @@
-export type Target = "Image" | "Thumbnail" | "Download" | "Snippet" | "Include" | "Category" | "Item" | "Collection" | "Layout";
-export type Targets = Record<Target, string>;
+export type Target = "Image" | "Thumbnail" | "Download" | "Snippet" | "Include" | "RenderFile" | "Category" | "Item" | "Collection" | "Layout";
+export type Targets = Record<Target, string> & {
+  embedded: string;
+  paths: ReadonlySet<string>;
+};
 
 export type Span = {
   text: string;

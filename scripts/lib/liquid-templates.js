@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import * as L from "liquidjs";
 import {
   expression,
@@ -11,7 +12,7 @@ import {
  * @typedef {import("liquidjs").TagToken} TagToken
  * @typedef {import("#scripts/lib/liquid-expressions.js").Part} Part
  * @typedef {import("#scripts/lib/liquid-expressions.js").Locals} Locals
- * @typedef {{ locals: Locals, assigned: Map<string, string>, bindings: Map<string, string> }} Context
+ * @typedef {{ locals: Locals, assigned: Map<string, string>, bindings: Map<string, string>, paths: ReadonlySet<string> }} Context
  */
 
 export const prelude = `
@@ -40,8 +41,11 @@ type Entry<T> = T extends readonly unknown[] ? ArrayEntry<T> :
   T extends object ? { [K in keyof T]-?: [K, T[K]] }[keyof T] : never;
 declare function $each<T extends object | string | null | undefined>(value: T): Entry<T>[];
 type Args<K extends keyof Inputs> = Inputs[K] & Pick<typeof $scope, "site">;
-declare function $include<K extends keyof Inputs>(path: K, args: Args<NoInfer<K>>): void;
-declare function $dynamic<K extends string>(path: K, args: string extends K ? object : K extends keyof Inputs ? Args<K> : never): void;
+type Calls<I extends keyof Inputs> = {
+  literal<K extends I>(path: K, args: Args<NoInfer<K>>): void;
+  dynamic<K extends string>(path: K, args: string extends K ? object : K extends I ? Args<K> : never): void;
+};
+declare const $include: Calls<keyof Inputs>, $embedded: Calls<Embedded>;
 `;
 
 // Shortcodes use the engine's positional (optionally comma-separated) syntax,
@@ -90,6 +94,17 @@ const inherited = ({ assigned, bindings }) => {
   return `...$scope,...{${values.join(",")}},`;
 };
 
+/** LiquidJS tries a relative path beside the caller before the two roots.
+ * @param {L.QuotedToken} token @param {ReadonlySet<string>} paths */
+const includePath = (token, paths) => {
+  const name = L.evalQuotedToken(token);
+  if (token.file && /^\.\.?\//.test(name)) {
+    const local = posix.join(posix.dirname(token.file), name);
+    if (paths.has(local)) return local;
+  }
+  return name;
+};
+
 /** IncludeTag drops the key positions. Reuse LiquidJS's tokenizer on the
  * original argument range so even a misspelled parameter is underlined.
  * @param {TagToken} token @param {Context} context @returns {Part} */
@@ -101,7 +116,11 @@ const include = (token, context) => {
     end,
   ]);
   const file = input.readValueOrThrow();
-  const call = L.TypeGuards.isQuotedToken(file) ? "$include(" : "$dynamic(";
+  const call = token.file ? "$include" : "$embedded";
+  const literal = L.TypeGuards.isQuotedToken(file);
+  const path = literal
+    ? span(file, JSON.stringify(includePath(file, context.paths)))
+    : operand(file, locals);
   const params = input
     .readHashes()
     .map(({ name, value }) => [
@@ -112,15 +131,9 @@ const include = (token, context) => {
     ]);
   input.skipBlank();
   input.assert(input.end(), "Unsupported include argument");
-  return [
-    call,
-    operand(file, locals),
-    ",",
-    span(token, "{"),
-    inherited(context),
-    params,
-    "});\n",
-  ];
+  const method = literal ? "literal" : "dynamic";
+  const args = [span(token, "{"), inherited(context), params, "}"];
+  return [`${call}.${method}(`, path, ",", args, ");\n"];
 };
 
 /** @param {L.AssignTag | L.EchoTag} node */
@@ -169,7 +182,7 @@ const loop = (node, context) => {
   const bindings = new Map(context.bindings);
   bindings.set(node.variable, item);
   bindings.set("forloop", "$forloop");
-  const inner = newContext(context.assigned, bindings);
+  const inner = newContext(context.paths, context.assigned, bindings);
   // LiquidJS exposes the previous loop's offset only while evaluating modifiers.
   /** @param {string} name */
   const modifierLocal = (name) =>
@@ -266,15 +279,20 @@ const project = (nodes, context) =>
 
 /** Each runtime render gets fresh locals, including sibling block fields.
  * @param {import("#scripts/lib/liquid-parts.js").Fragment} fragment
- * @param {boolean} isBlock @returns {Promise<Part>} */
+ * @param {string | undefined} schema @param {string} file @param {ReadonlySet<string>} paths @returns {Promise<Part>} */
 export const projectTemplate = async (
   { content, block, offset, field },
-  isBlock,
+  schema,
+  file,
+  paths,
 ) => {
-  const context = newContext();
+  const context = newContext(paths);
   // A whole-object spread loses the narrower block type inside a split case.
-  if (isBlock) context.bindings.set("block", "$scope.block");
-  const body = project((block ? blockParser : parser).parse(content), context);
+  if (schema) context.bindings.set("block", "$scope.block");
+  const nodes = block
+    ? blockParser.parse(content)
+    : parser.parse(content, file);
+  const body = project(nodes, context);
   const declarations = Array.from(
     context.assigned,
     ([key, name]) =>
@@ -288,8 +306,9 @@ export const projectTemplate = async (
   return { parts: ["{\n", input, declarations, body, "}\n"], offset };
 };
 
-/** @param {Map<string, string>} [assigned] @param {Map<string, string>} [bindings] @returns {Context} */
-const newContext = (assigned = new Map(), bindings = new Map()) => ({
+/** @param {ReadonlySet<string>} paths @param {Map<string, string>} [assigned] @param {Map<string, string>} [bindings] @returns {Context} */
+const newContext = (paths, assigned = new Map(), bindings = new Map()) => ({
+  paths,
   assigned,
   bindings,
   locals: (name) => bindings.get(name) || assigned.get(name),
