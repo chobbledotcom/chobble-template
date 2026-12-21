@@ -1,4 +1,4 @@
-import { Tokenizer, TokenKind, evalToken, Liquid as LiquidJs } from "liquidjs";
+import { Tokenizer, evalToken, Liquid as LiquidJs } from "liquidjs";
 import { dirname } from "node:path";
 
 // Strict Liquid contexts throw when reading missing variables. Keep those
@@ -77,20 +77,8 @@ export default class Liquid {
 	}
 
 	parseForSymbols(str) {
-		if (!str) {
-			return [];
-		}
-
-		let tokenizer = new Tokenizer(str);
-		/** @type {Array} */
-		let tokens = tokenizer.readTopLevelTokens();
-		let symbols = tokens
-			.filter((token) => token.kind === TokenKind.Output)
-			.map((token) => {
-				// manually remove filters 😅
-				return token.content.split("|").map((entry) => entry.trim())[0];
-			});
-		return symbols;
+		if (!this.needsCompilation(str)) return [];
+		return this.liquidLib.globalFullVariablesSync(str, { partials: false });
 	}
 
 	needsCompilation(str) {

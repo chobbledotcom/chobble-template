@@ -710,6 +710,39 @@ describe("template rendering", () => {
     );
   });
 
+  test("an authored permalink waits for computed fields and filter arguments", () => {
+    withTempDir("computed-route", (dir) => {
+      createTempFile(dir, "index.liquid", "Home");
+      createTempFile(
+        dir,
+        "post.liquid",
+        `---
+title: HELLO
+permalink: /{{ slug }}/
+eleventyComputed:
+  slug: "{{ title | downcase }}"
+---
+{{ page.url }}:{{ page.outputPath }}`,
+      );
+      createTempFile(
+        dir,
+        "other.liquid",
+        `---
+permalink: '/{{ "post-" | append: suffix }}/'
+eleventyComputed:
+  suffix: "second"
+---
+{{ page.url }}`,
+      );
+      buildWithConfig(dir, "export default () => ({});");
+      const page = (slug) =>
+        fs.readFileSync(path.join(dir, "_site", slug, "index.html"), "utf8");
+      expect(readIndex(dir)).toBe("Home");
+      expect(page("hello")).toBe("/hello/:./_site/hello/index.html");
+      expect(page("post-second")).toBe("/post-second/");
+    });
+  });
+
   test("uses the computed permalink before resolving the page URL", () => {
     const site = getSite();
     expect(site.getOutput("implicit/index.html").trim()).toBe("/implicit/");

@@ -135,7 +135,9 @@ class Template extends TemplateContent {
 		// A function-valued permalink must run only once for both fields.
 		let locations;
 		const resolve = () => (locations ??= this.#outputLocations(data));
-		const dependencies = fields.permalink === undefined ? [] : ["permalink"];
+		// A directory's computed permalink can pass through the authored Liquid string.
+		const dependencies = this.#symbols(data.permalink);
+		if (fields.permalink !== undefined) dependencies.push("permalink");
 		computed.add("page.url", async () => (await resolve()).url, dependencies);
 		computed.add("page.outputPath", async () => (await resolve()).outputPath, dependencies);
 		this.#addFields(computed, fields);
