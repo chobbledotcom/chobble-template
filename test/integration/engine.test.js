@@ -654,6 +654,59 @@ permalink: "/batch/{{ pagination.pageNumber }}/"
   });
 });
 
+test("inherited tags publish each paginated body once outside excluded collections", () => {
+  withTempDir("paginated-tags", (dir) => {
+    createTempFile(
+      dir,
+      "stories.11tydata.js",
+      'export default { tags: ["news"] };',
+    );
+    createTempFile(
+      dir,
+      "stories.liquid",
+      `---
+tags: news,hidden
+eleventyExcludeFromCollections: [hidden]
+stories: [one, two]
+pagination: { data: stories, size: 1, alias: story, addAllPagesToCollections: true }
+permalink: "/{{ story }}/"
+---
+{{ story }}`,
+    );
+    createTempFile(
+      dir,
+      "index.liquid",
+      "{% for post in collections.news %}{{ post.content }};{% endfor %}{{ collections.hidden.size | default: 0 }}",
+    );
+    buildWithConfig(dir, "export default () => {};");
+    expect(readIndex(dir)).toBe("one;two;0");
+  });
+});
+
+test("layouts keep a custom collection's own content for a matching input path", () => {
+  withTempDir("custom-summary", (dir) => {
+    fs.mkdirSync(path.join(dir, "_includes"));
+    createTempFile(
+      dir,
+      "index.liquid",
+      "---\nlayout: summary.html\n---\nStory",
+    );
+    createTempFile(
+      dir,
+      "_includes/summary.html",
+      "{{ collections.summary[0].templateContent }}: {{ content }}",
+    );
+    buildWithConfig(
+      dir,
+      `export default config => {
+         config.addCollection("summary", api => api.getAll()
+           .map(({ inputPath }) => ({ inputPath, templateContent: "edited" })));
+       };`,
+    );
+    expect(readIndex(dir)).toBe("edited: Story");
+  });
+});
+
 describe("page dates", () => {
   test.each([
     ["2024-02-29 12:30", "2024-02-29T12:30:00.000Z"],

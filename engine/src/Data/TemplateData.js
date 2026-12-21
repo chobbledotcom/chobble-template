@@ -110,7 +110,7 @@ class TemplateData {
 		if (!isPlainObject(data)) {
 			throw new TemplateDataParseError(`Expected an object from data file ${file}`);
 		}
-		return TemplateData.cleanupData({ ...data }, { file });
+		return TemplateData.cleanupData({ ...data }, file);
 	}
 
 	async getTemplateDirectoryData(templatePath) {
@@ -130,47 +130,35 @@ class TemplateData {
 		return data;
 	}
 
-	/* Like cleanupData() but does not mutate */
-	static getCleanedTagsImmutable(data, options = {}) {
-		let tags = [];
-
-		if (isPlainObject(data) && data.tags) {
-			if (typeof data.tags === "string") {
-				tags = (data.tags || "").split(",");
-			} else if (Array.isArray(data.tags)) {
-				tags = data.tags;
-			} else if (data.tags) {
-				throw new Error(
-					`String or Array expected for \`tags\`${options.file ? ` in template: ${options.file}` : ""}. Received: ${inspect(data.tags, { depth: null })}`,
-				);
-			}
-
-			// Deduplicate tags
-			// Coerce to string #3875
-			return [...new Set(tags)].map((entry) => String(entry));
-		}
-
-		return tags;
+	static #tags(tags, file) {
+		if (!tags) return [];
+		if (typeof tags === "string") return tags.split(",");
+		if (Array.isArray(tags)) return tags;
+		const source = file ? ` in template: ${file}` : "";
+		throw new Error(`String or Array expected for \`tags\`${source}. Received: ${inspect(tags, { depth: null })}`);
 	}
 
-	static cleanupData(data, options = {}) {
-		checkReservedData(data, options.file);
-		if (isPlainObject(data) && "tags" in data) {
-			data.tags = this.getCleanedTagsImmutable(data, options);
-		}
-
+	static cleanupData(data, file) {
+		checkReservedData(data, file);
+		if ("tags" in data) data.tags = [...new Set(this.#tags(data.tags, file).map(String))];
 		return data;
 	}
 
 	static getIncludedCollectionNames(data) {
 		const exclude = data.eleventyExcludeFromCollections;
 		if (exclude === true) return [];
-		const excluded = typeof exclude === "string" ? exclude.split(",") : exclude;
-		const names = ["all"];
-		for (const tag of this.getCleanedTagsImmutable(data)) {
-			if (tag && tag !== "all") names.push(tag);
+		// Merging layout, directory and page data can repeat a tag. Index each
+		// page just once, even if the author also supplied the implicit "all".
+		const names = new Set(["all"]);
+		for (const tag of this.#tags(data.tags)) {
+			const name = String(tag);
+			if (name) names.add(name);
 		}
-		return Array.isArray(excluded) ? names.filter((tag) => !excluded.includes(tag)) : names;
+		if (typeof exclude === "string") names.delete(exclude);
+		else if (Array.isArray(exclude)) {
+			for (const name of exclude) names.delete(name);
+		}
+		return names;
 	}
 }
 

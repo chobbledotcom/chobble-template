@@ -31,7 +31,7 @@ class TemplateContent {
 		const source = templateCache.get(this.inputPath);
 		try {
 			const { content, data } = parseFrontMatter(source);
-			return { content, data: TemplateData.cleanupData(data, { file: this.inputPath }) };
+			return { content, data: TemplateData.cleanupData(data, this.inputPath) };
 		} catch (error) {
 			throw new TemplateContentFrontMatterError(
 				`Having trouble reading front matter from template ${this.inputPath}`,

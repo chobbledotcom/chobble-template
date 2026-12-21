@@ -1,5 +1,4 @@
 import { extname } from "node:path";
-import { isPlainObject } from "./Data/Merge.js";
 
 import TemplateCollection from "./TemplateCollection.js";
 import { BuildError, isPrematureContentError } from "./Errors.js";
@@ -24,7 +23,6 @@ class TemplateMap {
 	#deferred = [];
 
 	constructor(entries, config, tracking) {
-		this.map = entries;
 		this.config = config;
 		for (const entry of entries) {
 			entry.data.collections = tracking
@@ -43,17 +41,19 @@ class TemplateMap {
 		debug("Collection: collections.%s size: %o", name, items?.length);
 	}
 
-	async #initDependencyMapEntry(map) {
+	async #collect(entry) {
+		const { data, template, inputPath } = entry;
 		try {
-			map._pages = await map.template.getTemplates(map.data, this.#deferred);
-		} catch (e) {
-			throw new Error("Error generating template page(s) for " + map.inputPath + ".", { cause: e });
+			entry._pages = await template.getTemplates(data, this.#deferred);
+		} catch (cause) {
+			throw new Error(`Error generating template page(s) for ${inputPath}.`, { cause });
 		}
 
-		if (map.data.eleventyExcludeFromCollections === true) return;
-		for (const page of map._pages) {
+		if (data.eleventyExcludeFromCollections === true) return;
+		// Collections retain the live page entries, including their body getters.
+		for (const page of entry._pages) {
 			this.collection.add(page);
-			if (!map.data.pagination?.addAllPagesToCollections) break;
+			if (!data.pagination?.addAllPagesToCollections) break;
 		}
 	}
 
@@ -65,7 +65,7 @@ class TemplateMap {
 				await this.#setCollection(entry);
 				continue;
 			}
-			await this.#initDependencyMapEntry(entry);
+			await this.#collect(entry);
 			// An all-pages paginator must not see itself, but its generated pages
 			// can still belong to the final collection used when rendering bodies.
 			if (Object.hasOwn(this.collectionsData, "all") && entry.data.eleventyExcludeFromCollections !== true) {
@@ -76,11 +76,10 @@ class TemplateMap {
 		if (refreshAll) await this.#setCollection("all");
 		await Promise.all(this.#deferred.map((finish) => finish()));
 		this.#validateOutputs();
-		await this.populateContentDataInMap(ordered);
-		this.populateCollectionsWithContent();
+		await this.#renderBodies(ordered);
 	}
 
-	async populateContentDataInMap(orderedMap) {
+	async #renderBodies(ordered) {
 		const deferred = [];
 		const render = async (page) => {
 			page.templateContent = await page.template.render(page.rawInput, page.data);
@@ -88,7 +87,7 @@ class TemplateMap {
 
 		// Body references are not declared pagination dependencies. Retry only
 		// the pages that read content too early, not their successful siblings.
-		for (const entry of orderedMap) {
+		for (const entry of ordered) {
 			for (const page of entry._pages) {
 				try {
 					await render(page);
@@ -110,32 +109,9 @@ class TemplateMap {
 		}
 	}
 
-	populateCollectionsWithContent() {
-		for (let collectionName in this.collectionsData) {
-			// skip custom collections set in configuration files that have arbitrary types
-			if (!Array.isArray(this.collectionsData[collectionName])) {
-				continue;
-			}
-
-			for (let item of this.collectionsData[collectionName]) {
-				// skip custom collections set in configuration files that have arbitrary types
-				if (!isPlainObject(item) || !("inputPath" in item)) {
-					continue;
-				}
-
-				const entry = this.inputPathMap.get(item.inputPath);
-				if (!entry) continue;
-				const page = entry._pages[item.pageNumber || 0];
-				if (page !== item && page._templateContent !== undefined) {
-					item.templateContent = page._templateContent;
-				}
-			}
-		}
-	}
-
 	#validateOutputs() {
 		const owners = new Map();
-		for (const { inputPath, _pages } of this.map) {
+		for (const { inputPath, _pages } of this.inputPathMap.values()) {
 			for (const { outputPath, url, data } of _pages) {
 				if (outputPath === false) continue;
 				// Check all inputs, including pages that haven't been visited yet.
