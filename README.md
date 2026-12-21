@@ -171,10 +171,9 @@ there is something new.
 The repo ships a deploy workflow (`.github/workflows/build-and-deploy.yaml`)
 that builds and deploys on every push to `main`, and builds pull requests
 without deploying, so a broken change fails before it is merged. It deploys
-[Bunny Sites](https://bunny.net/) with Bunny's own deploy action. The steps
-themselves live in the
-[shared workflow](https://github.com/chobbledotcom/chobble-client/blob/main/.github/workflows/shared-build-and-deploy.yml)
-every Chobble site builds with, which this one calls.
+to [Bunny Sites](https://bunny.net/) with Bunny's own deploy action. The
+workflow runs `npm ci` and `npm run build` directly in this repository.
+Fetch Reviews calls the same workflow with the commit containing new reviews.
 
 One-time setup: create the Bunny Site, then add these repository secrets
 under **Settings → Secrets and variables → Actions**:
