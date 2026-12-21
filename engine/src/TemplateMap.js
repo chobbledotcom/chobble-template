@@ -112,6 +112,8 @@ class TemplateMap {
 
 	#validateOutputs() {
 		const owners = new Map();
+		const { stylesheet } = this.config;
+		if (stylesheet) owners.set(stylesheet.outputPath, stylesheet.inputPath);
 		for (const { inputPath, _pages } of this.inputPathMap.values()) {
 			for (const { outputPath, url, data } of _pages) {
 				if (outputPath === false) continue;

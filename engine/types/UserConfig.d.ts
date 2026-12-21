@@ -1,11 +1,5 @@
 type Callback = (...args: any[]) => unknown;
 
-interface FileCompiler {
-    outputFileExtension: string;
-    useLayouts: boolean;
-    compile(source: string, path: string): (data: unknown) => Promise<string> | undefined;
-}
-
 /** API passed to the site's configuration function. */
 export default class UserConfig {
     readonly directories: {
@@ -27,7 +21,10 @@ export default class UserConfig {
     addPassthroughCopy(source: string | Record<string, string>): this;
     liquidCache: boolean;
     addWatchTarget(target: string, options?: { resetConfig?: boolean }): void;
-    addExtension(extension: string, compiler: FileCompiler): void;
+    stylesheet?: {
+        name: string;
+        compile(source: string, path: string): Promise<string>;
+    };
     addGlobalData(name: string, data: unknown): this;
     addTransform(name: string, callback: Callback): void;
     addCollection(name: string, callback: Callback): void;

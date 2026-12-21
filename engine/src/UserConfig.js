@@ -1,6 +1,5 @@
 import { isPlainObject, mergeDefinitions } from "./Data/Merge.js";
 import { BuildError } from "./Errors.js";
-import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
 
 class UserConfigError extends BuildError {}
 
@@ -26,7 +25,7 @@ export default class UserConfig {
 	transforms = {};
 	globalData = Object.create(null);
 	passthroughCopies = {};
-	fileCompilers = new Map();
+	stylesheet;
 	ignores = new Set(defaultIgnores);
 	watchIgnores = new Set(defaultIgnores);
 	additionalWatchTargets = new Map();
@@ -95,16 +94,6 @@ export default class UserConfig {
 			}
 		}
 		return this;
-	}
-
-	addExtension(extension, compiler) {
-		if (typeof extension !== "string" || !/^[a-z0-9]+$/.test(extension) || typeof compiler?.compile !== "function") {
-			throw new UserConfigError("addExtension expects a file extension and a compiler.");
-		}
-		if (BUILTIN_EXTENSIONS.includes(extension) || this.fileCompilers.has(extension)) {
-			throw new UserConfigError(`Duplicate template extension: ${extension}`);
-		}
-		this.fileCompilers.set(extension, compiler);
 	}
 
 	addWatchTarget(target, { resetConfig } = {}) {

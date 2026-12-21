@@ -36,11 +36,12 @@ export default class Serve {
 			return this.start(config);
 		}
 
+		const sass = (file) => config.stylesheet && file.endsWith(".scss");
 		const cssOnly = files.every((file) =>
-			file.endsWith(".css") && !file.startsWith(includes),
+			sass(file) || (file.endsWith(".css") && !file.startsWith(includes)),
 		);
 		if (cssOnly) {
-			const stylesheets = [];
+			const stylesheets = files.some(sass) ? [path.join(this.prefix, config.stylesheet.url)] : [];
 			for (const [destination, source] of copies) {
 				if (files.includes(source)) {
 					stylesheets.push(path.join(this.prefix, path.relative(output, destination)));

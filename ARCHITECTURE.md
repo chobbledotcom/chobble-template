@@ -92,9 +92,9 @@ disagree with reality, regenerate rather than trusting either.
 ## What Happens During A Build
 
 `npm run build` runs `scripts/eleventy-build.js` with the local `@chobble/engine`
-package, then checks every internal link. The engine supports Liquid, HTML,
-Markdown and the site's SCSS extension. It does not aim to run arbitrary
-Eleventy projects. In order:
+package, then checks every internal link. The engine renders Liquid, HTML and
+Markdown pages. Sass sources are not pages or collection members. The engine
+does not aim to run arbitrary Eleventy projects. In order:
 
 1. **Site data validation.** `validateSiteData()` scans the identity files
    for placeholder values before Eleventy starts; then, as Eleventy loads its
@@ -136,8 +136,10 @@ Eleventy projects. In order:
    `src/_lib/transforms/` in phases: a fast string phase (URL and email
    linkification, external-link attributes) and a DOM phase that only runs
    when a page actually has tables, phone numbers, or local images to wrap.
-8. **Bundles.** SCSS compiles the design system and the active theme into
-   one stylesheet; browser JavaScript in `src/_lib/public/` bundles with
+8. **Bundles.** Sass compiles `src/css/design-system-bundle.scss` and its
+   imports into `css/design-system-bundle.css`. In incremental serve mode,
+   editing a Sass partial refreshes the stylesheet without reloading the page.
+   Browser JavaScript in `src/_lib/public/` bundles with
    esbuild. Fonts and favicon copy through from `src/assets/`.
 9. **Search and links.** Pagefind indexes the built pages for the static
    `/search/` page, then `npm run check:links` verifies every internal link,

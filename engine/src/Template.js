@@ -29,15 +29,15 @@ function layoutKey(frontMatter, local, global) {
 class Template extends TemplateContent {
 	renderMode = "write";
 
-	constructor(inputPath, extensionMap) {
-		super(inputPath, extensionMap);
-		this.file = templateFileInfo(inputPath, extensionMap);
+	constructor(inputPath, renderers) {
+		super(inputPath, renderers);
+		this.file = templateFileInfo(inputPath, this.config.directories.input);
 		this.logger = this.config.logger;
 	}
 
 	getLayout(layoutKey) {
 		try {
-			return TemplateLayout.getTemplate(layoutKey, this.extensionMap);
+			return TemplateLayout.getTemplate(layoutKey, this.renderers);
 		} catch (e) {
 			throw new BuildError(
 				`Problem creating an Eleventy Layout for the "${this.inputPath}" template file.`,
@@ -49,12 +49,7 @@ class Template extends TemplateContent {
 	async #outputLocations(data) {
 		let permalink = data.permalink;
 		if (permalink == null || permalink === "") {
-			permalink = defaultPermalink(
-				this.file.dir,
-				this.file.name,
-				data.pagination?.pageNumber,
-				this.templateRender.outputFileExtension,
-			);
+			permalink = defaultPermalink(this.file.dir, this.file.name, data.pagination?.pageNumber);
 		} else {
 			permalink = await this.renderPermalink(permalink, data);
 		}
@@ -65,7 +60,7 @@ class Template extends TemplateContent {
 		const localData = await templateData.getTemplateDirectoryData(this.inputPath);
 		const globalData = await templateData.getGlobalData();
 		const { data: frontMatterData, content } = this.read();
-		const layout = this.templateRender.useLayouts && layoutKey(frontMatterData, localData, globalData);
+		const layout = layoutKey(frontMatterData, localData, globalData);
 		const layoutData = layout && this.getLayout(layout).getData();
 		const mergedData = mergeData({}, globalData, layoutData, localData, frontMatterData);
 		checkReservedData(mergedData, this.inputPath, globalData.eleventy);
@@ -73,8 +68,8 @@ class Template extends TemplateContent {
 			inputPath: this.inputPath,
 			fileSlug: this.file.fileSlug,
 			filePathStem: this.file.filePathStem,
-			outputFileExtension: this.templateRender.outputFileExtension,
-			templateSyntax: this.templateRender.syntax,
+			outputFileExtension: "html",
+			templateSyntax: this.syntax,
 			date: this.getMappedDate(mergedData.date),
 			rawInput: content,
 		} });
@@ -169,7 +164,7 @@ class Template extends TemplateContent {
 	#write(outputPath, finalContent) {
 		if (!Buffer.isBuffer(finalContent) && typeof finalContent !== "string") {
 			throw new Error(
-				`The return value from the render function for the ${this.templateRender.extension} template was not a String or Buffer. Received ${finalContent}`,
+				`The return value from the render function for the ${this.extension} template was not a String or Buffer. Received ${finalContent}`,
 			);
 		}
 
@@ -177,8 +172,7 @@ class Template extends TemplateContent {
 		mkdirSync(dirname(outputPath), { recursive: true });
 		writeFileSync(outputPath, finalContent);
 		if (this.logger.logsFiles) {
-			const { extension } = this.templateRender;
-			const suffix = extension === "md" || extension === "html" ? " (liquid)" : "";
+			const suffix = this.extension === "liquid" ? "" : " (liquid)";
 			this.logger.logWithOptions({
 				message: `Writing ${outputPath} ${styleText("gray", `from ${this.inputPath}${suffix}`)}`,
 			});
@@ -189,7 +183,7 @@ class Template extends TemplateContent {
 	async renderPageEntry(pageEntry) {
 		let content = pageEntry.templateContent;
 		const key = pageEntry.data.layout;
-		if (this.templateRender.useLayouts && key) {
+		if (key) {
 			content = await this.getLayout(key).renderLayoutPageEntry(pageEntry);
 		}
 		return runTransforms(content, pageEntry.data.page, this.config.transforms, this.logger);

@@ -658,6 +658,60 @@ test("a permalink cannot overwrite another input, even an unpublished one", () =
   });
 });
 
+const stylesheetConfig = `
+  import { compileString } from "sass";
+  export default config => {
+    config.addWatchTarget("src/css/");
+    config.stylesheet = {
+      name: "css/main",
+      compile: source => compileString(source, {loadPaths: ["src/css"]}).css,
+    };
+    return { dir: { input: "src" }, pathPrefix: "/project/" };
+  };`;
+
+test("a page cannot overwrite the compiled stylesheet", () => {
+  withTempDir("stylesheet-conflict", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/css"), { recursive: true });
+    createTempFile(dir, "src/css/main.scss", "body { color: red; }");
+    createTempFile(
+      dir,
+      "src/index.md",
+      "---\npermalink: /css/main.css\n---\nHello",
+    );
+    expect(() => buildWithConfig(dir, stylesheetConfig)).toThrow(
+      /Output conflict.*main\.scss.*index\.md.*main\.css/,
+    );
+  });
+});
+
+test("a watched partial refreshes the prefixed bundle without rendering pages", () => {
+  withTempDir("serve-sass", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/css"), { recursive: true });
+    createTempFile(dir, "src/css/_palette.scss", "$color: red;");
+    createTempFile(
+      dir,
+      "src/css/main.scss",
+      '@use "palette"; body { color: palette.$color; }',
+    );
+    createTempFile(dir, "src/index.html", "Page");
+    createTempFile(dir, ".eleventy.js", stylesheetConfig);
+    const result = withReloadSocket(
+      dir,
+      `writeFileSync("_site/index.html", "Preserved");
+       const update = once(socket, "message");
+       writeFileSync("src/css/_palette.scss", "$color: blue;");
+       const [message] = await update;
+       const { subtype, build } = JSON.parse(message.data);
+       console.log(JSON.stringify([subtype, build.stylesheets]));`,
+    );
+    expect(result).toContain('["css",["/project/css/main.css"]]');
+    expect(
+      fs.readFileSync(path.join(dir, "_site/css/main.css"), "utf8"),
+    ).toContain("color: blue");
+    expect(readIndex(dir)).toBe("Preserved");
+  });
+}, 10_000);
+
 test("live reload targets the published stylesheet under the site prefix", () => {
   withTempDir("serve-css", (dir) => {
     fs.mkdirSync(path.join(dir, "src"));
@@ -873,6 +927,21 @@ describe("template rendering", () => {
       { filename: "theme.json", data: { color: "blue", size: "large" } },
     ],
     files: [
+      ...[
+        "style.scss",
+        "_partial.scss",
+        "design-system-bundle.scss.bak",
+        "partial.scss",
+      ].map((path) => ({
+        path,
+        content: ".test { color: ; background: var(--does-not-exist); }",
+      })),
+      {
+        path: "styles.liquid",
+        frontmatter: { layout: false },
+        content:
+          "{% for item in collections.all %}{{ item.inputPath }};{% endfor %}",
+      },
       {
         path: "_data/theme.js",
         content: 'export default async () => ({ color: "green" });',
@@ -983,6 +1052,18 @@ describe("template rendering", () => {
         content: '# {{ name }}\n\n{{ snippet | renderContent: "md" }}',
       },
     ],
+  });
+
+  test("only the stylesheet bundle is published and Sass sources stay out of collections", () => {
+    const site = getSite();
+    expect(
+      site
+        .listOutputFiles()
+        .filter((file) => file.endsWith(".css") && !file.startsWith("assets/")),
+    ).toEqual(["css/design-system-bundle.css"]);
+    const members = site.getOutput("styles/index.html");
+    expect(members).toContain("docs/api/item.liquid");
+    expect(members).not.toContain(".scss");
   });
 
   test("inherits parent data and applies a same-name directory file once", () => {

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
+import { extname } from "node:path";
+import { renderMarkdown } from "./Engines/Markdown.js";
 import { parseFrontMatter } from "./FrontMatter.js";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import TemplateData from "./Data/TemplateData.js";
-import TemplateRender from "./TemplateRender.js";
 import { BuildError } from "./Errors.js";
 
 const debug = createDebug("TemplateContent");
@@ -17,11 +18,12 @@ class TemplateContent {
 	#body;
 	#expressions;
 
-	constructor(inputPath, extensionMap) {
+	constructor(inputPath, renderers) {
 		this.inputPath = inputPath;
-		this.extensionMap = extensionMap;
-		this.config = extensionMap.config;
-		this.templateRender = new TemplateRender(inputPath, extensionMap);
+		this.renderers = renderers;
+		this.config = renderers.config;
+		this.extension = extname(inputPath).slice(1).toLowerCase();
+		this.syntax = this.extension === "md" ? "liquid,md" : "liquid";
 	}
 
 	read() {
@@ -43,11 +45,18 @@ class TemplateContent {
 
 	compile(str, bypassMarkdown = false) {
 		try {
-			if (!bypassMarkdown) return this.#body ??= this.templateRender.compile(str, false);
+			const { liquid } = this.renderers;
+			if (!bypassMarkdown) {
+				if (!this.#body) {
+					const render = liquid.compile(str, this.inputPath);
+					this.#body = this.extension === "md" ? async (data) => renderMarkdown(await render(data)) : render;
+				}
+				return this.#body;
+			}
 			// Permalinks and computed strings skip Markdown, even when they
 			// happen to contain the exact same text as the page body.
 			const expressions = this.#expressions ??= new Map();
-			if (!expressions.has(str)) expressions.set(str, this.templateRender.compile(str, true));
+			if (!expressions.has(str)) expressions.set(str, liquid.compile(str, this.inputPath));
 			return expressions.get(str);
 		} catch (error) {
 			throw new TemplateContentCompileError(
@@ -62,27 +71,15 @@ class TemplateContent {
 			const result = await permalink(data);
 			return Buffer.isBuffer(result) ? result.toString() : result;
 		}
-		if (this.templateRender.compiler || typeof permalink !== "string" || !permalink.includes("{")) {
-			return permalink;
-		}
-		return this.render(permalink, data, true);
+		return typeof permalink === "string" ? this.render(permalink, data, true) : permalink;
 	}
 
 	async render(str, data, bypassMarkdown = false) {
 		try {
-			if (bypassMarkdown && !this.extensionMap.liquid.needsCompilation(str)) {
-				return str;
-			}
-
-			const fn = this.compile(str, bypassMarkdown);
-			if (fn === undefined) return;
-			if (typeof fn !== "function") {
-				throw new Error(`The \`compile\` function did not return a function. Received ${fn}`);
-			}
-
-			return await fn(data);
+			if (bypassMarkdown && !this.renderers.liquid.needsCompilation(str)) return str;
+			return await this.compile(str, bypassMarkdown)(data);
 		} catch (error) {
-			const engine = this.templateRender.syntax;
+			const engine = this.syntax;
 			debug(`Having trouble rendering ${engine} template ${this.inputPath}: %O`, str);
 			throw new TemplateContentRenderError(
 				`Having trouble rendering ${engine} template ${this.inputPath}`,

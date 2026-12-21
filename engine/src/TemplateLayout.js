@@ -2,11 +2,12 @@ import { statSync } from "node:fs";
 import { mergeData } from "./Data/Merge.js";
 
 import TemplateContent from "./TemplateContent.js";
+import { isTemplate, TEMPLATE_EXTENSIONS } from "./TemplateFileSlug.js";
 
-function resolveLayout(key, extensionMap) {
-	const path = extensionMap.config.directories.getLayoutPath(key);
-	if (extensionMap.hasEngine(path) && statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
-	for (const extension of extensionMap.extensions) {
+function resolveLayout(key, config) {
+	const path = config.directories.getLayoutPath(key);
+	if (isTemplate(path) && statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
+	for (const extension of TEMPLATE_EXTENSIONS) {
 		const file = `${path}.${extension}`;
 		if (statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
 	}
@@ -22,14 +23,14 @@ class TemplateLayout extends TemplateContent {
 	#chain;
 	#source;
 
-	constructor(key, extensionMap) {
-		super(resolveLayout(key, extensionMap), extensionMap);
+	constructor(key, renderers) {
+		super(resolveLayout(key, renderers.config), renderers);
 		this.key = key;
 	}
 
-	static getTemplate(key, extensionMap) {
-		const { layouts } = extensionMap;
-		if (!layouts.has(key)) layouts.set(key, new TemplateLayout(key, extensionMap));
+	static getTemplate(key, renderers) {
+		const { layouts } = renderers;
+		if (!layouts.has(key)) layouts.set(key, new TemplateLayout(key, renderers));
 		return layouts.get(key);
 	}
 
@@ -50,7 +51,7 @@ class TemplateLayout extends TemplateContent {
 			layouts.push(layout);
 			const { data } = layout.#source ??= layout.read();
 			frontMatter.push(data);
-			layout = data.layout ? TemplateLayout.getTemplate(data.layout, this.extensionMap) : null;
+			layout = data.layout ? TemplateLayout.getTemplate(data.layout, this.renderers) : null;
 		}
 		const data = mergeData({}, ...frontMatter.reverse());
 		delete data.layout;
@@ -67,7 +68,7 @@ class TemplateLayout extends TemplateContent {
 		for (const layout of layouts) {
 			const { content: source } = layout.#source;
 			const render = layout.compile(source);
-			const wrap = layout.templateRender.extension === "md" && pageEntry.page.templateSyntax.endsWith("md");
+			const wrap = layout.extension === "md" && pageEntry.page.templateSyntax.endsWith("md");
 			if (wrap) content = rawStart + content + rawEnd;
 			content = await render({ ...pageEntry.data, content });
 			if (wrap) content = content.replaceAll(rawStart, "").replaceAll(rawEnd, "");
