@@ -114,7 +114,7 @@ export type Filters = {
   markdown(text: string | Nil): string;
   removePattern(text: string, pattern: string | Nil): string;
   renderContent(content: string | Nil, syntax: "md"): string;
-  renderFile(path: string, data: object): string;
+  renderFile(path: string, data?: object): string;
   splitHashtags(text: string | Nil): { text: string; isTag: boolean }[];
   transformWithHtmlBase(html: string, base: string, pageUrl: string): string;
   url(path: string, pathPrefix?: string): string;

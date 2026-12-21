@@ -27,10 +27,10 @@ const beneath = (files, directory) =>
 /** @param {string} file */
 const withStem = (file) => [file, file.slice(0, -posix.extname(file).length)];
 
-/** @param {string[]} pages */
-const itemPaths = (pages) => {
+/** @param {string[]} pages @param {string[]} sources */
+const itemPaths = (pages, sources) => {
   const names = new Set(pages);
-  for (const page of pages) {
+  for (const page of sources) {
     let dir = posix.dirname(page);
     while (dir !== "." && !names.has(dir)) {
       names.add(dir);
@@ -85,16 +85,22 @@ const imageTargets = (files) => {
 const liquidNames = (file) =>
   file.endsWith(".liquid") ? withStem(file) : [file];
 
-/** @param {string[]} files @param {string[]} pages @param {string[]} templates @returns {Omit<Targets, "Collection">} */
-const pathTargets = (files, pages, templates) => {
+/** @param {string[]} files @param {string[]} sources @param {string[]} templates @returns {Omit<Targets, "Collection">} */
+const pathTargets = (files, sources, templates) => {
+  const pages = sources.filter((name) => name.endsWith(".md"));
   const includes = beneath(files, "_includes/").flatMap(liquidNames);
   return {
     ...imageTargets(files),
     Download: alternatives(files.flatMap((name) => [name, `/${name}`])),
-    Include: alternatives([...includes, ...files.flatMap(liquidNames)]),
+    Include: alternatives(
+      [...includes, ...files.flatMap(liquidNames)].flatMap((name) => [
+        name,
+        `./${name}`,
+      ]),
+    ),
     Snippet: alternatives(contentNames(pages, "snippets/")),
     Category: alternatives(contentNames(pages, "guide-categories/")),
-    Item: alternatives(itemPaths(pages)),
+    Item: alternatives(itemPaths(pages, sources)),
     Layout: alternatives(beneath(templates, "_layouts/").flatMap(withStem)),
   };
 };
@@ -124,13 +130,12 @@ export const siteTargets = async (src) => {
   const sources = templates.filter(
     (name) => !/^(?:_|assets\/|files\/|images\/)/.test(name),
   );
-  const pages = sources.filter((name) => name.endsWith(".md"));
   const tags = await Promise.all(
     sources.map((name) => pageCollections(join(src, name))),
   );
   const collections = existsSync(src) ? buildRegisteredNames(src) : [];
   const targets = {
-    ...pathTargets(files, pages, templates),
+    ...pathTargets(files, sources, templates),
     Collection: alternatives([...collections, ...tags.flat()]),
   };
   return {

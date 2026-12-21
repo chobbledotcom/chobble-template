@@ -101,9 +101,10 @@ type Inputs<S extends Shared> = {
   "design-system/video-iframe.html": Video & { mode?: "click" | "autoplay" | "background" };
 };
 
-/** Only files present in the include directory are valid static targets. */
+type IncludeName<P> = P extends `./${infer Name}` ? Name : P;
+
 export type Includes<S extends Shared, Paths extends string> = {
-  [P in Paths]: P extends keyof Inputs<S> ? Inputs<S>[P] : unknown;
+  [P in Paths]: IncludeName<P> extends keyof Inputs<S> ? Inputs<S>[IncludeName<P>] : unknown;
 };
 
 // Embedded figures pass individual fields instead of the outer split block.

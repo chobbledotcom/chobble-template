@@ -18,6 +18,8 @@ const checkReferences = (pages) =>
       "src/guide-categories/help.md": "# Help",
       "src/news/news.11tydata.js": `export default { tags: ["news", 'notices'] };`,
       "src/_includes/legal.txt": "Hello {{ name }}",
+      "src/landing/card.html": "Card",
+      "src/offers/banner.liquid": "Offer",
       "src/utils/map.xml": "<map/>",
       "src/pages/excluded.md": "---\ntags: 1\n---",
       "src/news/spring.md":
@@ -39,13 +41,14 @@ blocks:
   - { type: snippet, reference: src/snippets/promo.md }
   - { type: include, file: aside.html }
   - { type: include, file: utils/fragment.html }
+  - { type: include, file: ./aside.html }
   - { type: items, collection: news }
   - { type: items, collection: special }
   - { type: items, collection: featured }
   - { type: items, collection: notices }
   - type: video-cards
     videos: [{ id: dQw4w9WgXcQ, name: Video, thumbnail_url: "" }]
-  - { type: items-array, items: [news/, src/news/spring.md] }
+  - { type: items-array, items: [news/, src/news/spring.md, landing/, offers] }
   - type: downloads
     items: [{ file: /files/spec.txt, label: Specification }]
   - { type: hero, content: News, image: card.svg }
@@ -59,6 +62,8 @@ blocks:
 {{ 'utils/fragment.html' | renderFile: site }}
 {{ 'utils/footer' | renderFile: site }}
 {{ 'aside.html' | renderFile: site }}
+{{ './aside.html' | renderFile }}
+{% include './aside.html' %}
 {{ 'legal.txt' | renderFile: site }}
 {{ 'utils/map.xml' | renderFile: site }}
 {{ '/files/spec.txt' | fileInfo | json }}`,
@@ -91,6 +96,9 @@ guide-category: promo
 {{ '/files/lost.txt' | fileInfo }}`,
     "src/pages/bad-tags.md": "---\ntags: 1\n---\n{{ site.badTagField }}",
     "src/excluded.yml": "blocks: [{ type: items, collection: hidden }]",
+    "src/relative.yml": "blocks: [{ type: include, file: ./unknown.html }]",
+    "src/single.yml":
+      "blocks: [{ type: items-array, items: [landing/card.html] }]",
     "src/pages/missing.md": "{{ 'utils/no.html' | renderFile: site }}",
     "src/video.yml": `blocks:
   - type: video-cards
@@ -121,6 +129,8 @@ test.each([
   ["bad-tags.md", 2, "not assignable"],
   ["bad-tags.md", 4, "badTagField"],
   ["excluded.yml", 1, "hidden"],
+  ["relative.yml", 1, "./unknown.html"],
+  ["single.yml", 1, "landing/card.html"],
   ["missing.md", 1, "utils/no.html"],
   ["video.yml", 3, "bad.jpg"],
   ["new.md", 2, "portrait.png"],
