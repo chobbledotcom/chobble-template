@@ -192,3 +192,10 @@ export const formBlockFields = ({
   intro_content: INTRO_CONTENT_FIELD,
 });
 /* jscpd:ignore-end */
+
+/** @param {unknown} value @returns {value is string} */
+export const isPipeItem = (value) => {
+  if (typeof value !== "string" || !value.includes("|")) return false;
+  const parts = value.split("|");
+  return parts.length === 2 && parts.every((part) => part.trim().length > 0);
+};

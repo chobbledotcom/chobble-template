@@ -276,7 +276,10 @@ override:blocks:
     <<: *details`,
     "src/stats.yml": `blocks:
   - type: stats
-    items: [invalid]`,
+    items:
+      - invalid
+      - '3|Pages|Ignored'
+      - '3|  '`,
     "src/pages/cascade.md": `---
 override:blocks:
   - content: '{{ site.badd }}'
@@ -426,7 +429,9 @@ test.each([
   ["non-array blocks", /shape\.yml\(1,\d+\).*'type'/],
   ["null required field", /null-field\.yml\(1,\d+\).*'null'.*not assignable/],
   ["merged field at its anchor", /alias\.yml\(2,3\).*'contnet'/],
-  ["stat without a delimiter", /stats\.yml\(3,13\).*not assignable/],
+  ["stat without a delimiter", /stats\.yml\(4,9\).*not assignable/],
+  ["stat with extra fields", /stats\.yml\(5,9\).*not assignable/],
+  ["stat with a blank label", /stats\.yml\(6,9\).*not assignable/],
   ["override block", /cascade\.md\(3,\d+\).*'badd'/],
   ["override permalink", /cascade\.md\(4,\d+\).*'nmae'/],
   ["override computed value", /cascade\.md\(6,\d+\).*'labl'/],

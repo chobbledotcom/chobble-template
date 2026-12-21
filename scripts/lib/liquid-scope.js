@@ -43,7 +43,7 @@ const fieldType = (field, authored = false) => {
 
 /** @param {string} value @param {boolean} authored */
 const pipeItem = (value, authored) =>
-  authored ? `${value} | \`\${string}|\${string}\`` : `PipeDelimited<${value}>`;
+  authored ? `${value} | $PipeItem` : `PipeDelimited<${value}>`;
 
 /** @param {Record<string, Field>} fields @param {boolean} [authored] @returns {string} */
 const properties = (fields, authored = false) =>
