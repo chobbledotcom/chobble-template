@@ -316,10 +316,10 @@ test("a re-exported config dependency reloads through a package alias", () => {
       "package.json",
       JSON.stringify({
         type: "module",
-        imports: { "#settings": "./settings.js" },
+        imports: { "#settings": "./settings.js", "#title": "./title.js" },
       }),
     );
-    write("settings.js", 'export { default } from "./title.js";');
+    write("settings.js", 'export { default } from "#title";');
     write("title.js", 'export default "Before";');
     write("src/index.liquid", "{{ title }}");
     write(

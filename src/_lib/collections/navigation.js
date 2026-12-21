@@ -6,20 +6,19 @@ import { menuForLanguage } from "#utils/navigation-utils.js";
 const navigationLinks = (collection) => {
   const pages = collection.getAll();
   const links = pages.flatMap(({ data, url: pageUrl }) => {
-    const nav = data.eleventyNavigation;
-    if (!nav) return [];
-    const key = nav.key || data.name;
+    if (!data.eleventyNavigation) return [];
+    const key = data.eleventyNavigation.key || data.name;
     const {
       url = pageUrl,
       pinned = false,
       order = pinned ? 0 : Number.MAX_SAFE_INTEGER,
-    } = nav;
+    } = data.eleventyNavigation;
     return [
       {
         key,
-        title: nav.title || key,
+        title: data.eleventyNavigation.title || key,
         url,
-        parent: nav.parent || "",
+        parent: data.eleventyNavigation.parent || "",
         order,
         pinned,
         thumbnail: data.thumbnail,
