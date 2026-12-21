@@ -42,6 +42,7 @@ describe("configureCollectionValidation", () => {
       "collections/collections.js":
         'eleventyConfig.addCollection("products", fn);',
       "team/team.json": '{ "tags": ["team"] }',
+      "_posts/story.md": "---\ntags: stories\n---\nStory",
       "walks/walks.json": '{ "tags": "walks" }',
       "_layouts/article.html":
         "---\ntags: [articles, hidden]\n---\n{{ content }}",
@@ -49,7 +50,7 @@ describe("configureCollectionValidation", () => {
         "---\nlayout: ./article\ntags: special\neleventyExcludeFromCollections: hidden\n---",
       "views/page.html": `{{ collections.products.size }} {{ collections.all }}
 {{ collections.team }} {{ collections.walks }}
-{{ collections['special'] }} {{ collections.articles }}
+{{ collections['special'] }} {{ collections.articles }} {{ collections['stories'] }}
 {{ collections.size }} {{ collections.length }}
 {{ collections.hidden }}`,
     });

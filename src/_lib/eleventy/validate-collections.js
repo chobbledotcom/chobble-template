@@ -93,7 +93,7 @@ export const collectionSources = async (srcDir) => {
   const files = globSync("**", { cwd: srcDir, onlyFiles: true }).sort();
   const templates = files.filter(isTemplate);
   const sources = templates.filter(
-    (name) => !/^(?:_|assets\/|files\/|images\/)/.test(name),
+    (name) => !/^(?:_data|_includes|_layouts|assets|files|images)\//.test(name),
   );
   const modules = Object.fromEntries(
     files
