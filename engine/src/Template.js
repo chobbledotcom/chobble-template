@@ -5,7 +5,6 @@ import { isPlainObject, mergeData } from "./Data/Merge.js";
 
 import kleur from "kleur";
 import { createDebug } from "./Util/DebugLogUtil.js";
-import { getCreatedTimestamp, getUpdatedTimestamp } from "./Util/Git.js";
 import TemplateContent from "./TemplateContent.js";
 import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import TemplateLayout from "./TemplateLayout.js";
@@ -74,7 +73,7 @@ class Template extends TemplateContent {
 				filePathStem: this.file.filePathStem,
 				outputFileExtension: this.templateRender.outputFileExtension,
 				templateSyntax: this.templateRender.getEnginesList(mergedData.templateEngineOverride),
-				date: await this.getMappedDate(mergedData.date),
+				date: this.getMappedDate(mergedData.date),
 				rawInput: content,
 			} });
 
@@ -239,7 +238,7 @@ class Template extends TemplateContent {
 		return stat[key] ? new Date(stat[key]) : new Date();
 	}
 
-	async getMappedDate(value) {
+	getMappedDate(value) {
 		if (!value) {
 			const date = this.inputPath.match(/\d{4}-\d{2}-\d{2}/)?.[0];
 			return date ? fromISOtoDateUTC(date, this.inputPath) : this.#fileDate("birthtimeMs");
@@ -251,12 +250,6 @@ class Template extends TemplateContent {
 		const mode = value.toLowerCase();
 		if (mode === "created") return this.#fileDate("birthtimeMs");
 		if (mode === "last modified") return this.#fileDate("ctimeMs");
-		if (mode === "git last modified" || mode === "git created") {
-			const getTimestamp = mode === "git created" ? getCreatedTimestamp : getUpdatedTimestamp;
-			const timestamp = await getTimestamp(this.inputPath);
-			// Files not yet in git use the build time.
-			return timestamp ? new Date(timestamp) : new Date();
-		}
 		return fromISOtoDateUTC(value, this.inputPath);
 	}
 }
