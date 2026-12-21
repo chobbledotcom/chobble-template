@@ -23,37 +23,10 @@ function resolveLayout(key, extensionMap) {
 	throw new Error(`You’re trying to use a layout that does not exist: ${path} (via \`layout: ${key}\`)`);
 }
 
+// Keep a Markdown layout from parsing an already rendered Markdown page again.
 // https://github.com/11ty/eleventy/issues/3954
-class CdataWrapper {
-	static PREFIX = "<![CDATA[STARTRAW";
-	static POSTFIX = "ENDRAW]]>";
-
-	constructor(pageTemplateSyntax = "", layoutTemplateSyntax = "") {
-		this.isEligible = CdataWrapper.isEligible(pageTemplateSyntax, layoutTemplateSyntax);
-	}
-
-	// Markdown in Markdown layout only
-	static isEligible(templateSyntax, layoutTemplateSyntax) {
-		return (
-			templateSyntax.split(",").includes("md") && layoutTemplateSyntax.split(",").includes("md")
-		);
-	}
-
-	wrap(content) {
-		if (this.isEligible) {
-			return CdataWrapper.PREFIX + content + CdataWrapper.POSTFIX;
-		}
-		return content;
-	}
-
-	unwrap(content) {
-		if (this.isEligible) {
-			return content.replaceAll(CdataWrapper.PREFIX, "").replaceAll(CdataWrapper.POSTFIX, "");
-		}
-
-		return content;
-	}
-}
+const rawStart = "<![CDATA[STARTRAW";
+const rawEnd = "ENDRAW]]>";
 
 class TemplateLayout extends TemplateContent {
 	#chain;
@@ -105,8 +78,10 @@ class TemplateLayout extends TemplateContent {
 		for (const layout of layouts) {
 			const { content: source } = layout.#source;
 			const render = await (layout.#compiled ??= layout.compile(source));
-			const cdata = new CdataWrapper(pageEntry.page.templateSyntax, layout.templateRender.getEnginesList());
-			content = cdata.unwrap(await render({ ...pageEntry.data, content: cdata.wrap(content) }));
+			const wrap = layout.templateRender.extension === "md" && pageEntry.page.templateSyntax.endsWith("md");
+			if (wrap) content = rawStart + content + rawEnd;
+			content = await render({ ...pageEntry.data, content });
+			if (wrap) content = content.replaceAll(rawStart, "").replaceAll(rawEnd, "");
 		}
 		// Collection items keep the unwrapped body.
 		return content;

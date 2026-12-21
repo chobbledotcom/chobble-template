@@ -164,6 +164,18 @@ test("global overrides replace one list without dropping sibling defaults", () =
   });
 });
 
+test("a Markdown layout leaves the rendered page body intact", () => {
+  withTempDir("markdown-layout", (dir) => {
+    fs.mkdirSync(path.join(dir, "_includes"));
+    createTempFile(dir, "_includes/post.md", "# Heading\n\n{{ content }}");
+    createTempFile(dir, "index.md", "---\nlayout: post.md\n---\n`**literal**`");
+    buildWithConfig(dir, "export default () => ({});");
+    expect(readIndex(dir).trim()).toBe(
+      "<h1>Heading</h1>\n<p><code>**literal**</code></p>",
+    );
+  });
+});
+
 test("nested plugins see final paths and run after earlier registrations", () => {
   withTempDir("plugin-order", (dir) => {
     fs.mkdirSync(path.join(dir, "posts"));
