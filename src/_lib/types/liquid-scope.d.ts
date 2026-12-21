@@ -175,7 +175,7 @@ type Intersect<T> =
 
 type Computed<T> =
   T extends readonly unknown[] ? T :
-  T extends object ? Intersect<{
+  T extends object ? [keyof T] extends [never] ? T : Intersect<{
     [K in keyof T & string]: WritePath<Split<K>, Computed<T[K]>>;
   }[keyof T & string]> : T;
 

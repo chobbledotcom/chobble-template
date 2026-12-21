@@ -7,6 +7,22 @@ const checkContent = (files) => checkMappedFiles(files, { checkJs: false });
 
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({
+    "src/pages/empty.md": `---
+name: Example
+eleventyComputed: {}
+---
+{{ site.name }} {{ name | upcase }}`,
+    "src/pages/overrides.md": `---
+defaults: &defaults
+  permalink: /{{ notRendered }}/
+  blocks: [{ content: '{{ notRendered }}' }]
+entry: &entry
+  content: '{{ overridden }}'
+<<: [{ permalink: '/{{ site.name }}/' }, *defaults]
+blocks:
+  - <<: *entry
+    content: '{{ page.url }}'
+---`,
     "src/pages/editor.md": `---
 name: Editor
 pagination:
@@ -77,6 +93,16 @@ blocks:
 let diagnostics = null;
 beforeAll(() => {
   diagnostics = checkContent({
+    "src/pages/merged.md": `---
+defaults: &defaults
+  pagination: { data: collections.docsReferences, size: 1, alias: doc }
+  permalink: /{{ doc.slg }}/
+  eleventyComputed:
+    label: '{{ site.nam }}'
+  blocks:
+    - content: '{{ pageLanguage.missing }}'
+<<: *defaults
+---`,
     "src/pages/paged.md": `---
 pagination:
   data: collections.docsReferences
@@ -120,6 +146,12 @@ blocks: [{ content: *value }]`,
 }, 15000);
 
 test.each([
+  [
+    "merged permalink and pagination",
+    /merged\.md\(4,22\).*'slg'.*DocReference/,
+  ],
+  ["merged computed field", /merged\.md\(6,21\).*'nam'/],
+  ["merged block", /merged\.md\(8,33\).*'missing'/],
   ["permalink alias", /paged\.md\(6,20\).*'categry'/],
   ["nested computed string", /paged\.md\(9,22\).*'nmae'/],
   ["Markdown body", /paged\.md\(11,10\).*'slugg'/],
