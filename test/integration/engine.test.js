@@ -682,6 +682,21 @@ describe("template rendering", () => {
           '{{ trail | join: "/" }}: {{ label }} ({{ theme.color }}, {{ theme.size }})',
       },
       {
+        path: "headline.11tydata.js",
+        content: `export default {
+          eleventyComputed: {
+            headline: "{{ seo.title }}: {{ cards[0].label }}",
+            seo: () => ({ title: "Hello" }),
+            cards: async () => [{ label: "Berlin" }],
+          },
+        };`,
+      },
+      {
+        path: "headline.liquid",
+        frontmatter: { layout: false },
+        content: "{{ headline }}",
+      },
+      {
         path: "pages/implicit.liquid",
         frontmatter: { name: "Implicit", layout: false },
         content: "{{ page.url }}",
@@ -763,6 +778,12 @@ eleventyComputed:
       expect(readRouteOutput("hello")).toBe("/hello/:./_site/hello/index.html");
       expect(readRouteOutput("post-second")).toBe("/post-second/");
     });
+  });
+
+  test("Liquid fields wait for the computed objects and arrays they read", () => {
+    expect(getSite().getOutput("headline/index.html").trim()).toBe(
+      "Hello: Berlin",
+    );
   });
 
   test("uses the computed permalink before resolving the page URL", () => {

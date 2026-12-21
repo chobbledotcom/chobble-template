@@ -18,6 +18,17 @@ export default class ComputedData {
 		}
 	}
 
+	// A single computed field can produce a whole object or array. Prefer an
+	// exact field, then walk outwards from e.g. cards[0].title to cards.
+	#producer(ref) {
+		while (!this.#fields.has(ref)) {
+			const end = Math.max(ref.lastIndexOf("."), ref.lastIndexOf("["));
+			if (end < 0) return;
+			ref = ref.slice(0, end);
+		}
+		return ref;
+	}
+
 	async setupData(data) {
 		const graph = new DepGraph();
 		const deferred = new Set();
@@ -30,10 +41,12 @@ export default class ComputedData {
 			for (const ref of refs) {
 				if (ref.startsWith("collections.")) {
 					deferred.add(key);
-				} else if (ref !== key && this.#fields.has(ref)) {
-					graph.addNode(ref);
-					graph.addDependency(key, ref);
+					continue;
 				}
+				const producer = this.#producer(ref);
+				if (producer === undefined || producer === key) continue;
+				graph.addNode(producer);
+				graph.addDependency(key, producer);
 			}
 		}
 
