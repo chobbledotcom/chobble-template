@@ -146,8 +146,7 @@ const createHtmlTransform =
   };
 
 /**
- * The site registers its transform before the URL plugin runs, so local
- * images are processed before deployment paths are added.
+ * Process local images before the engine prefixes deployment paths.
  * @param {import("#lib/types").UserConfig} eleventyConfig
  * @param {import("#lib/types").ProcessImageFn} processAndWrapImage
  */

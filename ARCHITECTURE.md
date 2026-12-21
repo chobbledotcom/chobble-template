@@ -86,7 +86,7 @@ disagree with reality, regenerate rather than trusting either.
 | `.pages.yml` | Generated PagesCMS editing config |
 | `engine/` | Chobble's Node-only fork of Eleventy; [upstream revision](engine/package.json) and [MIT notice](engine/LICENSE) |
 | `engine/dev-server/` | Local fork of Eleventy Dev Server; [upstream revision](engine/dev-server/package.json) and [MIT notice](engine/dev-server/LICENSE) |
-| `.eleventy.js` | Site configuration: plugin and subsystem registration |
+| `.eleventy.js` | Site configuration and subsystem registration |
 | `CLAUDE.md` | Handwritten engineering policy for agents and maintainers |
 
 ## What Happens During A Build

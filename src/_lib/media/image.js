@@ -2,7 +2,7 @@
  * Image processing for Eleventy - wraps eleventy-img with cropping and LQIP.
  *
  * Entry points:
- * - configureImages(): Registers Eleventy plugin with shortcode and collection
+ * - configureImages(): Registers the image shortcode, filter and collection
  * - imageShortcode(): Template shortcode for manual image processing
  * - processAndWrapImage(): Main function for image processing (used by html-transform)
  *

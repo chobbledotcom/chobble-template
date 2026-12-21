@@ -3,7 +3,6 @@ import { BuildError } from "./Errors.js";
 import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
 
 class UserConfigError extends BuildError {}
-class PluginError extends BuildError {}
 
 const defaultIgnores = ["**/node_modules/**", ".git/**"];
 
@@ -17,7 +16,6 @@ function register(registry, name, callback, kind) {
 // A configuration reload creates a new instance, including its hooks and caches.
 export default class UserConfig {
 	#hooks = new Map();
-	#plugins = [];
 	templateCache = new Map();
 	usesGraph;
 	pathPrefix = "/";
@@ -54,27 +52,6 @@ export default class UserConfig {
 			const hook = hooks[i];
 			await hook(details);
 		}
-	}
-
-	addPlugin(plugin) {
-		if (typeof plugin !== "function") throw new UserConfigError("addPlugin expects a function.");
-		this.#plugins.push(plugin);
-	}
-
-	async runPlugins() {
-		// A plugin can enqueue another plugin. Finish earlier registrations first.
-		for (const plugin of this.#plugins) {
-			try {
-				await plugin(this);
-			} catch (error) {
-				throw new PluginError(`Error processing ${plugin.name || "anonymous"} plugin`, error);
-			}
-		}
-		this.#plugins.length = 0;
-	}
-
-	getFilter(name) {
-		return this.liquidFilters[name];
 	}
 
 	addFilter(name, callback) {

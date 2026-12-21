@@ -1,4 +1,5 @@
 import { BuildError } from "./Errors.js";
+import { configureUrls } from "./Filters/Url.js";
 import UserConfig from "./UserConfig.js";
 import ProjectDirectories from "./Util/ProjectDirectories.js";
 import { importProjectModule } from "./Util/ProjectModules.js";
@@ -26,8 +27,8 @@ export async function loadConfig(options, logger) {
 		throw new ConfigError(`Error in your Eleventy config file '${CONFIG_FILE}'.`, error);
 	}
 
-	// Plugins see the final paths, and register into the same tables used by renderers.
 	Object.freeze(config.directories);
-	await config.runPlugins();
+	// Use the final prefix and rewrite URLs after site transforms generate images and links.
+	configureUrls(config);
 	return config;
 }

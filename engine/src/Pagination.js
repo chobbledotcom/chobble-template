@@ -1,5 +1,5 @@
-import { getData, setData } from "../Data/DataPath.js";
-import { ProxyWrap } from "../Util/Objects/ProxyWrap.js";
+import { getData, setData } from "./Data/DataPath.js";
+import { ProxyWrap } from "./Util/Objects/ProxyWrap.js";
 
 // Paginate an array, keeping shared data (especially collections) out of the
 // per-page copies. Each page resolves its own permalink with the alias in scope.

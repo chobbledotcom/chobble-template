@@ -11,10 +11,7 @@
 	},
 	"type": "module",
 	"exports": {
-		".": {
-			"types": "./types/index.d.ts",
-			"default": "./src/Core.js"
-		},
+		".": "./src/Core.js",
 		"./cli": {
 			"types": "./types/cli.d.ts",
 			"default": "./cli.js"

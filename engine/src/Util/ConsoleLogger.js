@@ -23,7 +23,7 @@ export default class ConsoleLogger {
 		return this.isVerbose || debug.enabled;
 	}
 
-	// The image plugin supplies its own prefix and forces errors in quiet mode.
+	// The image logger supplies its own prefix and forces errors in quiet mode.
 	logWithOptions({ message, type, prefix, color, force }) {
 		if (force || this.isVerbose) print(message, type, color, prefix);
 		else debug(message);

@@ -7,7 +7,7 @@ interface FileCompiler {
     compile(source: string, path: string): (data: unknown) => Promise<string> | undefined;
 }
 
-/** API passed to the site's configuration function and its plugins. */
+/** API passed to the site's configuration function. */
 export default class UserConfig {
     readonly directories: {
         readonly input: string;
@@ -22,12 +22,10 @@ export default class UserConfig {
     readonly ignores: Set<string>;
     readonly watchIgnores: Set<string>;
     on(name: BuildEvent, callback: (details: any) => unknown): void;
-    getFilter(name: string): Callback | undefined;
     addFilter(name: string, callback: Callback): void;
     addAsyncFilter(name: string, callback: Callback): void;
     addShortcode(name: string, callback: Callback): void;
     addAsyncShortcode(name: string, callback: Callback): void;
-    addPlugin(plugin: (config: UserConfig) => unknown): void;
     addPassthroughCopy(source: string | Record<string, string>): this;
     amendLibrary(engineName: "liquid" | "md", callback: Callback): void;
     setLiquidOptions(options: object): void;

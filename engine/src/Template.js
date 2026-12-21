@@ -11,7 +11,7 @@ import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import TemplateLayout from "./TemplateLayout.js";
 import { templateFileInfo } from "./TemplateFileSlug.js";
 import ComputedData from "./Data/ComputedData.js";
-import { paginate } from "./Plugins/Pagination.js";
+import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import ReservedData from "./Util/ReservedData.js";

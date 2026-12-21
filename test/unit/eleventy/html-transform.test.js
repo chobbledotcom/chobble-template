@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { configureHtmlTransform } from "#eleventy/html-transform.js";
-import HtmlBasePlugin from "#engine/Plugins/HtmlBasePlugin.js";
+import { configureUrls } from "#engine/Filters/Url.js";
 import { createMockEleventyConfig } from "#test/test-utils.js";
 
 // The transform reads the site config at module scope. These tests cover the
@@ -14,7 +14,7 @@ vi.mock("#data/config.js", async () => {
 describe("deployment URLs", () => {
   const config = createMockEleventyConfig();
   config.pathPrefix = "/docs/";
-  HtmlBasePlugin(config);
+  configureUrls(config);
   const applyPathPrefix = (html) =>
     config.transforms["chobble/path-prefix"](html, "index.html");
 

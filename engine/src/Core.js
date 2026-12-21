@@ -202,6 +202,3 @@ export default class Core {
 		return this.#closing;
 	}
 }
-
-export { default as RenderPlugin } from "./Plugins/RenderPlugin.js";
-export { default as HtmlBasePlugin } from "./Plugins/HtmlBasePlugin.js";
