@@ -1,5 +1,4 @@
 import { HtmlBasePlugin, RenderPlugin } from "@chobble/engine";
-import schemaPlugin from "@quasibit/eleventy-plugin-schema";
 import getConfig from "#data/config.js";
 
 // Path prefix for deployments that serve the site from a subdirectory
@@ -72,7 +71,6 @@ export default async function (eleventyConfig) {
   // Static analysis: validates template collection references before build
   configureCollectionValidation(eleventyConfig);
 
-  eleventyConfig.addPlugin(schemaPlugin);
   eleventyConfig.addPlugin(RenderPlugin);
   eleventyConfig.addPlugin(HtmlBasePlugin);
   eleventyConfig.addGlobalData("pathPrefix", PATH_PREFIX);

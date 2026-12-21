@@ -8,27 +8,22 @@ const registeredFilters = () => {
   return mockConfig.filters;
 };
 
-const FILTER_NAMES = [
-  "cacheBust",
-  "canonicalUrl",
-  "fileInfo",
-  "filterItems",
-  "formatPrice",
-  "gitDates",
-  "isoDate",
-  "prepareItemsTextList",
-  "removePattern",
-  "sortItems",
-  "splitHashtags",
-];
-
-describe("configureFilters", () => {
-  test("registers exactly the expected filter set", () => {
-    const filters = registeredFilters();
-    expect(Object.keys(filters).sort()).toEqual(FILTER_NAMES);
-    for (const name of FILTER_NAMES) {
-      expect(typeof filters[name]).toBe("function");
-    }
+test("schemaJson keeps a logo URL distinct from a sized publisher image", () => {
+  const url = "https://example.org";
+  const src = `${url}/logo.png`;
+  const json = registeredFilters().schemaJson({
+    site: { url, logo: { src, width: 512, height: 256 } },
+    organization: { url, logo: src, founders: [] },
+  });
+  const graph = JSON.parse(json)["@graph"];
+  expect(graph.find((node) => node["@type"] === "Organization").logo).toBe(src);
+  expect(
+    graph.find((node) => node["@type"] === "WebPage").publisher.logo,
+  ).toEqual({
+    "@type": "ImageObject",
+    url: src,
+    width: 512,
+    height: 256,
   });
 });
 

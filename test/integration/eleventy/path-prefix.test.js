@@ -114,11 +114,15 @@ describe("project-site path prefix", () => {
     ]);
   });
 
-  test("uses the deployment path in canonical and structured metadata", () => {
+  test("uses the deployment path in canonical and structured metadata", async () => {
     const html = getSite().getOutput("about/index.html");
     expect(html).toContain(`content="${SITE_URL}/about/"`);
     expect(html).toContain(`${SITE_URL}/images/party.jpg`);
-    expect(html).toContain(`"url": "${SITE_URL}"`);
+    const doc = await getSite().getDoc("about/index.html");
+    const script = doc.querySelector('script[type="application/ld+json"]');
+    expect(JSON.parse(script.textContent)["@graph"]).toContainEqual(
+      expect.objectContaining({ "@type": "WebSite", url: SITE_URL }),
+    );
     expect(html).not.toContain("chobble-template.example.com");
   });
 

@@ -18,6 +18,7 @@ import { sort } from "#utils/fp/array.js";
 import { frozenObject } from "#utils/fp/object.js";
 import { compareBy } from "#utils/fp/sorting.js";
 import { datesFor, formatIso } from "#utils/git-dates.js";
+import * as schema from "#utils/schema-json.js";
 import { sortItems } from "#utils/sorting.js";
 
 const BUILD_TIMESTAMP = Math.floor(Date.now() / 1000);
@@ -91,6 +92,32 @@ const prepareItemsTextList = (collection, currentUrl) => {
   }));
 };
 
+/**
+ * @param {import("#lib/types/schema.d.ts").PageSchema} meta
+ * @param {string[]} tags
+ */
+const schemaJson = (meta, tags = []) => {
+  const graph = [
+    schema.organizationNode(meta.organization),
+    meta.breadcrumbs && schema.breadcrumbNode(meta.breadcrumbs),
+    {
+      "@type": "WebSite",
+      "@id": `${meta.site.url}#website`,
+      url: meta.site.url,
+      name: meta.site.name,
+      description: meta.site.description,
+      inLanguage: meta.language,
+    },
+    meta.faq && schema.faqNode(meta.faq),
+    schema.pageNode(meta, tags),
+  ].filter(Boolean);
+  // A literal closing tag ends the script element even inside a JSON string.
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": graph,
+  }).replaceAll("<", "\\u003c");
+};
+
 /** Filter name → implementation, registered verbatim by configureFilters. */
 const FILTERS = frozenObject({
   cacheBust,
@@ -102,6 +129,7 @@ const FILTERS = frozenObject({
   isoDate: formatIso,
   prepareItemsTextList,
   removePattern,
+  schemaJson,
   sortItems: sort(sortItems),
   splitHashtags,
 });
