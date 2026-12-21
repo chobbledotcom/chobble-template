@@ -1,14 +1,16 @@
-import kleur from "kleur";
+import { styleText } from "node:util";
 import { formatError } from "../Errors.js";
 import { createDebug } from "./DebugLogUtil.js";
 
 const debug = createDebug("Logger");
 const colors = { info: "blue", warn: "yellow", error: "red" };
+const stderr = { stream: process.stderr };
 
 function print(message, type = "log", color = colors[type], prefix = "[chobble]") {
-	const tag = prefix ? `${kleur.dim(prefix)} ` : "";
+	const options = type === "warn" || type === "error" ? stderr : undefined;
+	const tag = prefix ? `${styleText("dim", prefix, options)} ` : "";
 	const text = tag + message.replaceAll("\n", `\n${tag}`);
-	console[type](color ? kleur[color](text) : text);
+	console[type](color ? styleText(color, text, options) : text);
 }
 
 export function reportFatal(error, heading) {

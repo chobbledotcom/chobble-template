@@ -1,9 +1,7 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-
+import { styleText } from "node:util";
 import { isPlainObject, mergeData } from "./Data/Merge.js";
-
-import kleur from "kleur";
 import { createDebug } from "./Util/DebugLogUtil.js";
 import TemplateContent from "./TemplateContent.js";
 import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
@@ -182,7 +180,7 @@ class Template extends TemplateContent {
 			const { extension } = this.templateRender;
 			const suffix = extension === "md" || extension === "html" ? " (liquid)" : "";
 			this.logger.logWithOptions({
-				message: `Writing ${outputPath} ${kleur.gray(`from ${this.inputPath}${suffix}`)}`,
+				message: `Writing ${outputPath} ${styleText("gray", `from ${this.inputPath}${suffix}`)}`,
 			});
 		}
 		debug("%s written.", outputPath);

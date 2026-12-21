@@ -1,5 +1,5 @@
+import { styleText } from "node:util";
 import pkg from "../package.json" with { type: "json" };
-import kleur from "kleur";
 import TemplateData from "./Data/TemplateData.js";
 import { BuildError, formatError } from "./Errors.js";
 import ExtensionMap from "./ExtensionMap.js";
@@ -75,13 +75,13 @@ export default class Core {
 	}
 
 	#logBuild({ copies, skipCount, writeCount }, elapsed) {
-		const copied = copies.size ? `Copied ${kleur.bold(copies.size)} ` : "";
-		const written = `Wrote ${kleur.bold(writeCount)} ${writeCount === 1 ? "file" : "files"}`;
+		const copied = copies.size ? `Copied ${styleText("bold", String(copies.size))} ` : "";
+		const written = `Wrote ${styleText("bold", String(writeCount))} ${writeCount === 1 ? "file" : "files"}`;
 		const skipped = skipCount ? ` (skipped ${skipCount})` : "";
-		const duration = kleur.bold((elapsed / 1000).toFixed(2));
+		const duration = styleText("bold", (elapsed / 1000).toFixed(2));
 		const average = elapsed >= 1000 && writeCount > 1 ? `${(elapsed / writeCount).toFixed(1)}ms each, ` : "";
-		const version = kleur.gray(`(${average}v${pkg.version}, ${stripDotSlash(CONFIG_FILE)})`);
-		this.#logger.log(kleur.green(`${copied}${written}${skipped} in ${duration} seconds ${version}`));
+		const version = styleText("gray", `(${average}v${pkg.version}, ${stripDotSlash(CONFIG_FILE)})`);
+		this.#logger.log(styleText("green", `${copied}${written}${skipped} in ${duration} seconds ${version}`));
 	}
 
 	async watch() {
