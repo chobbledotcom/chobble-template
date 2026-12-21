@@ -1,0 +1,81 @@
+import { beforeAll, expect, test } from "vitest";
+import { checkMappedFiles } from "#test/test-utils/check-mapped-files.js";
+
+// One real compiler invocation per project, not one per diagnostic. Loading the
+// project types and starting the mapper can exceed Vitest's normal 1.5s limit.
+const checkBlocks = (templates) =>
+  checkMappedFiles(
+    Object.fromEntries(
+      Object.entries(templates).map(([file, content]) => [
+        `design-system/${file}.html`,
+        content,
+      ]),
+    ),
+    { checkJs: false },
+  );
+
+test("checks the narrowed split variant through a filter and nested loop", () => {
+  const result = checkBlocks({
+    split: `{% case block.type %}{% when "split-icon-links" %}
+      {% assign links = block.figure_items | slice: 0, 3 %}
+      {% for link in links %}{% if link.url %}{{ link.text }}{% endif %}
+      {% unless forloop.last %}{{ links.first.text }}{% endunless %}{% endfor %}
+      {% endcase %}`,
+    "blocks/hero": `{% comment %}{{ block.bad }}{% endcomment %}
+      {% if block.image %}{% image block.image, block.image_alt %}{% endif %}
+      {% include "design-system/hero-content.html", block: block %}`,
+    "blocks/include": "{% include block.file %}",
+  });
+  expect(result.status, result.output).toBe(0);
+}, 15000);
+
+// Syntax errors stop tsc before semantic checking, so keep these separate.
+test("reports Liquid parse failures on the offending tags", () => {
+  const errors = checkBlocks({
+    "blocks/html": "{% imag block.content %}",
+    "blocks/faqs": "{% if block.items %}",
+  });
+  expect(errors.status).not.toBe(0);
+  expect(errors.output).toMatch(/html\.html\(1,1\).*imag/);
+  expect(errors.output).toMatch(/faqs\.html\(1,1\).*not closed/);
+}, 15000);
+
+let result = null;
+beforeAll(() => {
+  result = checkBlocks({
+    "blocks/features": `{% for item in block.items %}
+  {{ item.title }}
+  {{ item.descripton | renderContent: "md" }}
+{% endfor %}`,
+    "blocks/hero": `{{ "café" }} {{ block.layuot }}
+{% if config.currnecy %}{{ site.nmae }}{% endif %}
+{% image block.image_alt, block.bad_alt %}`,
+    "blocks/gallery": `{% assign pictures = block.items | slice: 0, 2 %}
+{% for pic in pictures %}{{ pic.captino }}{% endfor %}`,
+    "blocks/markdown": `{{ block.content | renderContnet: "md" }}
+{{ block.content | renderContent: 42 }}`,
+    "blocks/cta": `{% include "design-system/button.html", text: "a", href: "/", variant: "primary", typo: true %}`,
+    "blocks/image-background": `{% image 123, "alt" %}`,
+    "blocks/include": "{% include block.flie %}",
+    split: `{% case block.type %}{% when "split-image" %}{{ block.figure_html }}{% endcase %}`,
+  });
+}, 15000);
+
+test.each([
+  ["loop field", /features\.html\(2,11\).*'title'/],
+  ["filtered loop field", /features\.html\(3,11\).*'descripton'/],
+  ["block field after multibyte text", /hero\.html\(1,23\).*'layuot'/],
+  ["configuration in a condition", /hero\.html\(2,14\).*'currnecy'/],
+  ["site property", /hero\.html\(2,33\).*'nmae'/],
+  ["shortcode property", /hero\.html\(3,33\).*'bad_alt'/],
+  ["assigned and sliced list", /gallery\.html\(2,\d+\).*'captino'/],
+  ["unknown filter", /markdown\.html\(1,20\).*renderContnet/],
+  ["filter argument", /markdown\.html\(2,35\).*not assignable/],
+  ["include argument", /cta\.html\(1,\d+\).*'typo'/],
+  ["shortcode argument", /image-background\.html\(1,10\).*not assignable/],
+  ["dynamic include path", /include\.html\(1,\d+\).*'flie'/],
+  ["wrong split variant", /split\.html\(1,\d+\).*'figure_html'/],
+])("reports %s at the original Liquid source location", (_, diagnostic) => {
+  expect(result.status).not.toBe(0);
+  expect(result.output).toMatch(diagnostic);
+});

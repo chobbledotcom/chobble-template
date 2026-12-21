@@ -1,33 +1,11 @@
-import { join } from "node:path";
 import { expect, test } from "vitest";
-import { runToolCapture } from "#scripts/lib/run-tool.js";
-import { createTempFile, rootDir, withTempDir } from "#test/test-utils.js";
+import { checkMappedFiles } from "#test/test-utils/check-mapped-files.js";
 
 const checkSchema = (schema, consumer) =>
-  withTempDir("pages-cms-mapper", (dir) => {
-    const project = createTempFile(
-      dir,
-      "tsconfig.json",
-      JSON.stringify({
-        extends: "../../tsconfig.strict.json",
-        compilerOptions: {
-          types: [],
-          paths: { "#schema": ["./.pages.yml"] },
-        },
-        include: ["consumer.ts", ".pages.yml"],
-      }),
-    );
-    createTempFile(dir, ".pages.yml", schema);
-    createTempFile(dir, "consumer.ts", consumer);
-    return runToolCapture(process.execPath, [
-      join(rootDir, "node_modules/typescript/bin/tsc"),
-      "--runExternalCode",
-      "--pretty",
-      "false",
-      "-p",
-      project,
-    ]);
-  });
+  checkMappedFiles(
+    { ".pages.yml": schema, "consumer.ts": consumer },
+    { types: [], paths: { "#schema": ["./.pages.yml"] } },
+  );
 
 test("CMS component fields enforce required properties and nested lists", () => {
   const result = checkSchema(

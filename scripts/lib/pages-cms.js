@@ -1,4 +1,3 @@
-import { createMessageConnection } from "vscode-jsonrpc/node.js";
 import YAML from "yaml";
 
 /**
@@ -234,8 +233,8 @@ const extractAllTypes = (config) => {
   return output;
 };
 
-/** @param {{ content: string }} request */
-const transform = ({ content }) => {
+/** @param {string} content */
+export const transformPages = (content) => {
   const document = YAML.parseDocument(content);
   if (document.errors.length) {
     const diagnostics = document.errors.map(
@@ -252,13 +251,3 @@ const transform = ({ content }) => {
   const { interfaces, diagnostics } = extractAllTypes(document.toJS());
   return { extension: ".ts", text: interfaces.join("\n\n"), diagnostics };
 };
-
-const connection = createMessageConnection(process.stdin, process.stdout);
-connection.onRequest("initialize", () => ({
-  positionEncoding: "utf-16",
-  diagnosticSource: "pages-cms",
-}));
-connection.onRequest("openProject", () => ({}));
-connection.onRequest("transform", transform);
-connection.onRequest("closeProject", () => null);
-connection.listen();

@@ -1,0 +1,29 @@
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { runToolCapture } from "#scripts/lib/run-tool.js";
+import { createTempFile, rootDir, withTempDir } from "#test/test-utils.js";
+
+export const checkMappedFiles = (files, compilerOptions) =>
+  withTempDir("content-mapper", (dir) => {
+    const project = createTempFile(
+      dir,
+      "tsconfig.json",
+      JSON.stringify({
+        extends: "../../tsconfig.strict.json",
+        compilerOptions,
+        include: Object.keys(files),
+      }),
+    );
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(join(dir, dirname(file)), { recursive: true });
+      createTempFile(dir, file, content);
+    }
+    return runToolCapture(process.execPath, [
+      join(rootDir, "node_modules/typescript/bin/tsc"),
+      "--runExternalCode",
+      "--pretty",
+      "false",
+      "-p",
+      project,
+    ]);
+  });

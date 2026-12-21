@@ -196,7 +196,7 @@ and the saved
 the build validates. `npm run customise-cms` tailors the editor to the
 collections and features a site actually uses (interactive, or
 non-interactive with `--list-collections`, `--list-features`, and `--dry-run`)
-and regenerates the config and its TypeScript declarations together.
+and regenerates `.pages.yml`.
 Markdown fields always use the visual rich-text editor. CMS
 choices control what editors see, not what Eleventy publishes.
 
@@ -252,10 +252,18 @@ the first failure. After changing a block schema, follow the full protocol in
 the [engineering guide](CLAUDE.md): schema module, template, SCSS partial,
 then regeneration and review of all three artifacts.
 
-TypeScript 7.1 reads `.pages.yml` directly through the local PagesCMS content
-mapper. The typecheck scripts pass `--runExternalCode` to allow it to run.
-For editor support, use the workspace TypeScript version and allow the mapper
-in a trusted workspace. There is no CMS declaration file to regenerate.
+TypeScript 7.1 reads `.pages.yml` directly through the local content mapper.
+There is no CMS declaration file to regenerate. The same mapper checks Liquid
+in `src/_includes/design-system/blocks/*.html` and the shared `split.html`
+against the block schemas, including nested fields and defaults. Run
+`npm run typecheck:strict` for diagnostics at the original template locations.
+
+The mapper checks the filters, shortcodes and explicit include arguments used
+by those templates. A dynamic include checks the path expression, not the
+target's contents or inherited variables. Other partials and layouts still
+rely on render tests. The typecheck scripts pass `--runExternalCode`; for
+editor support, use the workspace TypeScript version and allow the mapper in
+a trusted workspace.
 
 ## Quality Gates
 

@@ -1,0 +1,155 @@
+import {
+  evalQuotedToken,
+  Filter,
+  TypeGuards as is,
+  ParseError,
+} from "liquidjs";
+
+/**
+ * Keep source locations on fragments until the final traversal. Filter chains
+ * reverse the order of their names in TS, so input offsets aren't monotonic.
+ * @typedef {import("liquidjs").Token} Token
+ * @typedef {import("liquidjs").Value | import("liquidjs").FilteredValueToken} Value
+ * @typedef {import("#scripts/lib/liquid-parts.js").Span} Span
+ * @typedef {import("#scripts/lib/liquid-parts.js").Part} Part
+ * @typedef {Map<string, string>} Locals
+ */
+
+/** @param {Token} token @param {string} [text] @returns {Span} */
+export const span = (token, text = token.getText()) => ({
+  text,
+  start: token.begin,
+  length: token.size(),
+  kind: text === token.getText() ? 0 : 1,
+});
+
+/** @param {Part} parts @param {number[][]} [mappings] */
+export const flatten = (parts, mappings = []) => {
+  let text = "";
+  /** @param {Part} part */
+  const append = (part) => {
+    if (Array.isArray(part)) {
+      for (const child of part) append(child);
+      return;
+    }
+    if (typeof part === "string") {
+      text += part;
+      return;
+    }
+    mappings.push([
+      text.length,
+      part.text.length,
+      part.start,
+      part.length,
+      part.kind,
+    ]);
+    text += part.text;
+  };
+  append(parts);
+  return { text, mappings, extension: ".ts" };
+};
+
+/** @param {Part} base @param {Token} prop @param {Locals} locals @returns {Part} */
+const access = (base, prop, locals) => {
+  if (!is.isWordToken(prop)) return [base, "?.[", operand(prop, locals), "]"];
+  const key = prop.content;
+  if (key === "size") return [span(prop, "$size"), "(", base, ")"];
+  if (key === "first" || key === "last") {
+    return [span(prop, "$edge"), "(", base, ",", JSON.stringify(key), ")"];
+  }
+  return [base, "?.", span(prop, member(key))];
+};
+
+/** @param {string} name */
+export const member = (name) =>
+  /^[a-zA-Z_$][\w$]*$/.test(name) ? name : `[${JSON.stringify(name)}]`;
+
+/** @param {import("liquidjs").PropertyAccessToken} token @param {Locals} locals @returns {Part} */
+const property = (token, locals) => {
+  const { variable, props } = token;
+  const root = props[0];
+  const path = variable ? props : props.slice(1);
+  const base = variable ? operand(variable, locals) : reference(root, locals);
+  return path.reduce((value, prop) => access(value, prop, locals), base);
+};
+
+/** @param {Token} token @param {Locals} locals @returns {Part} */
+const reference = (token, locals) => {
+  if (!is.isWordToken(token)) return access("$scope", token, locals);
+  const local = locals.get(token.content);
+  return local
+    ? span(token, local)
+    : span(token, `$scope?.${member(token.content)}`);
+};
+
+/** @param {Token} token @param {Locals} locals @returns {Part} */
+export const operand = (token, locals) => {
+  if (is.isPropertyAccessToken(token)) return property(token, locals);
+  if (is.isQuotedToken(token))
+    return span(token, JSON.stringify(evalQuotedToken(token)));
+  if (is.isNumberToken(token))
+    return span(token, String(Number(token.getText())));
+  if (is.isLiteralToken(token)) return span(token, literal(token.literal));
+  if (is.isFilteredValueToken(token)) return expression(token, locals);
+  if (is.isRangeToken(token))
+    return [
+      "$range(",
+      operand(token.lhs, locals),
+      ",",
+      operand(token.rhs, locals),
+      ")",
+    ];
+  throw new ParseError(new Error("Unsupported Liquid operand"), token);
+};
+
+/** @param {string} key */
+const literal = (key) => {
+  if (key === "nil" || key === "null") return "undefined";
+  if (key === "empty" || key === "blank") return "$empty";
+  return key;
+};
+
+/** @param {Token} token @param {string} op @param {Part} left @param {Part} right @returns {Part} */
+const binary = (token, op, left, right) => {
+  if (op === "contains") return ["$contains(", left, ",", right, ")"];
+  const operator = op === "and" ? "&&" : op === "or" ? "||" : op;
+  return ["(", left, " ", span(token, operator), " ", right, ")"];
+};
+
+/** Reconstruct LiquidJS's operator grouping, not JavaScript precedence.
+ * @param {Token[]} tokens @param {Locals} locals */
+const initial = (tokens, locals) => {
+  let index = tokens.length;
+  /** @returns {Part} */
+  const read = () => {
+    const token = tokens[--index];
+    if (!is.isOperatorToken(token)) return operand(token, locals);
+    const right = read();
+    const op = token.operator;
+    if (op === "not") return ["!(", right, ")"];
+    return binary(token, op, read(), right);
+  };
+  return read();
+};
+
+/** @param {Value} value @param {Locals} locals @returns {Part} */
+export const expression = (value, locals) => {
+  let result = initial(value.initial.postfix, locals);
+  for (const filter of value.filters) {
+    // LiquidJS keeps the source token private on compiled Filter instances.
+    const token =
+      filter instanceof Filter ? Reflect.get(filter, "token") : filter;
+    const args = filter.args.map((arg) => {
+      if (!Array.isArray(arg)) return [",", operand(arg, locals)];
+      if (!arg[1])
+        throw new ParseError(new Error("Missing filter argument"), token);
+      return [",[", JSON.stringify(arg[0]), ",", operand(arg[1], locals), "]"];
+    });
+    const call = {
+      ...span(token, `$filters?.${member(filter.name)}`),
+      length: filter.name.length,
+    };
+    result = [call, "(", result, args, ")"];
+  }
+  return result;
+};

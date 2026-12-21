@@ -1,0 +1,219 @@
+import * as L from "liquidjs";
+import {
+  expression,
+  flatten,
+  member,
+  operand,
+  span,
+} from "#scripts/lib/liquid-expressions.js";
+
+/**
+ * @typedef {import("liquidjs").Template} Template
+ * @typedef {import("liquidjs").TagToken} TagToken
+ * @typedef {import("#scripts/lib/liquid-expressions.js").Part} Part
+ * @typedef {{ locals: Map<string, string>, assigned: Set<string> }} Context
+ */
+
+const prelude = `
+import type { Filters, Shortcodes } from "#lib/types/liquid-calls.js";
+declare const $filters: Filters, $shortcodes: Shortcodes;
+declare const $empty: unknown;
+declare const $forloop: { first: boolean; last: boolean; length: number; index: number; index0: number; rindex: number; rindex0: number };
+declare function $size(value: string | readonly unknown[] | undefined): number;
+declare function $size<T>(value: {size?: T}): T | undefined;
+declare function $edge<T>(value: readonly T[] | undefined, key: "first" | "last"): T | undefined;
+declare function $edge<T, K extends keyof T>(value: T, key: K): T[K];
+declare function $contains(value: unknown, needle: unknown): boolean;
+declare function $range(from: number, to: number): number[];
+declare function $include<K extends keyof typeof $includes>(path: K, args: Parameters<typeof $includes[K]>[0]): void;
+declare function $dynamic(path: string, args: object): void;
+`;
+
+// Shortcodes use the engine's positional (optionally comma-separated) syntax,
+// not Liquid's named tag arguments. Never evaluate site code during analysis.
+class Shortcode extends L.Tag {
+  render() {
+    throw new Error("Analysis-only Liquid tag cannot be rendered");
+  }
+}
+const parser = new L.Liquid({ jsTruthy: true });
+parser.registerTag("image", Shortcode);
+parser.registerTag("render_snippet", Shortcode);
+
+/** @param {TagToken} token @param {Context} context @returns {Part} */
+const shortcode = (token, { locals }) => {
+  const { tokenizer, name, contentRange } = token;
+  const start = token.input.indexOf(name, contentRange[0]);
+  const call = {
+    ...span(token, `$shortcodes.${name}`),
+    start,
+    length: name.length,
+  };
+  const args = [];
+  while (!tokenizer.end()) {
+    args.push(operand(tokenizer.readValueOrThrow(), locals), ",");
+    tokenizer.skipBlank();
+    if (tokenizer.peek() === ",") tokenizer.advance();
+  }
+  return [call, "(", args, ");\n"];
+};
+
+/** IncludeTag drops the key positions. Reuse LiquidJS's tokenizer on the
+ * original argument range so even a misspelled parameter is underlined.
+ * @param {TagToken} token @param {Context} context @returns {Part} */
+const include = (token, { locals }) => {
+  const end = token.contentRange[1];
+  const input = new L.Tokenizer(token.input, undefined, token.file, [
+    end - token.args.length,
+    end,
+  ]);
+  const file = input.readValueOrThrow();
+  const call = L.TypeGuards.isQuotedToken(file) ? "$include(" : "$dynamic(";
+  const params = input
+    .readHashes()
+    .map(({ name, value }) => [
+      span(name, member(name.content)),
+      ":",
+      value ? operand(value, locals) : "true",
+      ",",
+    ]);
+  input.skipBlank();
+  input.assert(input.end(), "Unsupported include argument");
+  return [call, operand(file, locals), ",", span(token, "{"), params, "});\n"];
+};
+
+/** @param {L.AssignTag | L.EchoTag} node */
+const assignedValue = (node) => {
+  const [value] = node.arguments();
+  if (!(value instanceof L.Value))
+    throw new L.ParseError(
+      new Error("Expected a Liquid expression"),
+      node.token,
+    );
+  return value;
+};
+
+/** Liquid assignments survive branches. Hoist the declaration, leaving the
+ * assignment at its original control-flow location for TS narrowing.
+ * @param {L.AssignTag | L.CaptureTag} node @param {Context} context @returns {Part} */
+const assign = (node, context) => {
+  const captured = node instanceof L.CaptureTag;
+  const [id] = captured ? [node.identifier] : node.localScope();
+  const name = id.content;
+  const local = `$local_${name.replaceAll("-", "$")}`;
+  const body = captured ? project(node.templates, context) : "";
+  const value = captured
+    ? '"" as string'
+    : expression(assignedValue(node), context.locals);
+  context.assigned.add(local);
+  context.locals.set(name, local);
+  return [body, span(id, local), " = ", value, ";\n"];
+};
+
+/** @param {L.ForTag} node @param {Context} context @returns {Part} */
+const loop = (node, context) => {
+  const items = `$items${node.token.begin}`;
+  const item = `$item${node.token.begin}`;
+  const locals = new Map(context.locals);
+  locals.set(node.variable, item);
+  locals.set("forloop", "$forloop");
+  const modifiers = Object.values(node.hash.hash).flatMap((val) =>
+    val ? [operand(val, context.locals), ";\n"] : [],
+  );
+  return [
+    modifiers,
+    `const ${items} = `,
+    operand(node.collection, context.locals),
+    ";\n",
+    `if (${items}?.length) { for (const ${item} of `,
+    span(node.collection, items),
+    ") {\n",
+    project(node.templates, { ...context, locals }),
+    "}} else {\n",
+    project(node.elseTemplates, context),
+    "}\n",
+  ];
+};
+
+/** @param {L.CaseTag} node @param {Context} context @returns {Part} */
+const cases = (node, context) => [
+  "switch (",
+  expression(node.value, context.locals),
+  ") {\n",
+  node.branches.map(({ values, templates }) => [
+    values.map((v) => ["case ", operand(v, context.locals), ":\n"]),
+    project(templates, context),
+    "break;\n",
+  ]),
+  "default:\n",
+  project(node.elseTemplates, context),
+  "}\n",
+];
+
+/** @param {L.IfTag | L.UnlessTag} node @param {Context} context @returns {Part} */
+const branches = (node, context) => [
+  node.branches.map(({ value, templates }, i) => [
+    i ? "else if (" : "if (",
+    !i && node instanceof L.UnlessTag ? "!" : "",
+    expression(value, context.locals),
+    ") {\n",
+    project(templates, context),
+    "}\n",
+  ]),
+  node.elseTemplates
+    ? ["else {\n", project(node.elseTemplates, context), "}\n"]
+    : "",
+];
+
+/** @param {L.Tag} node @param {Context} context @returns {Part} */
+const tag = (node, context) => {
+  if (node instanceof L.BreakTag || node instanceof L.ContinueTag)
+    return `${node.name};\n`;
+  if (node instanceof L.LiquidTag) return project(node.templates, context);
+  if (node instanceof L.IfTag || node instanceof L.UnlessTag)
+    return branches(node, context);
+  if (node instanceof L.CaseTag) return cases(node, context);
+  if (node instanceof L.ForTag) return loop(node, context);
+  throw new L.ParseError(
+    new Error(`Unsupported Liquid tag: ${node.name}`),
+    node.token,
+  );
+};
+
+/** @param {Template} node @param {Context} context @returns {Part} */
+const statement = (node, context) => {
+  if (node instanceof L.Output)
+    return [expression(node.value, context.locals), ";\n"];
+  if (node instanceof L.EchoTag)
+    return [expression(assignedValue(node), context.locals), ";\n"];
+  if (node instanceof L.AssignTag || node instanceof L.CaptureTag)
+    return assign(node, context);
+  if (node instanceof Shortcode) return shortcode(node.token, context);
+  if (node instanceof L.IncludeTag) return include(node.token, context);
+  if (node instanceof L.Tag) return tag(node, context);
+  return ""; // HTML text
+};
+
+/** @param {Template[]} nodes @param {Context} context @returns {Part[]} */
+const project = (nodes, context) =>
+  nodes
+    .filter(
+      (node) =>
+        !(
+          node instanceof L.CommentTag ||
+          node instanceof L.RawTag ||
+          node instanceof L.InlineCommentTag
+        ),
+    )
+    .map((node) => statement(node, context));
+
+/** @param {string} content @param {string} scope */
+export const projectTemplate = async (content, scope) => {
+  const context = newContext();
+  const body = project(parser.parse(content), context);
+  const declarations = Array.from(context.assigned, (name) => `let ${name};\n`);
+  return flatten([scope, prelude, declarations, body]);
+};
+
+/** @returns {Context} */
+const newContext = () => ({ locals: new Map(), assigned: new Set() });

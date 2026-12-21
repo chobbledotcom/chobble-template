@@ -13,6 +13,8 @@
 				"src/_lib/public/bunny-video.js",
 				"src/_lib/public/quote.js",
 				"bin/profile-report.js",
+				"scripts/content-mapper.js",
+				"scripts/lib/liquid-scope.js",
 				"test/**/*.test.js",
 				"test/test-site-data-register.js",
 				"test/test-site-data-hooks.js"
@@ -22,8 +24,7 @@
 				"!engine/**"
 			],
 			"eleventy": false
-		},
-		"scripts/pages-cms-mapper": {}
+		}
 	},
 	"ignoreDependencies": [
 		"@biomejs/biome",
