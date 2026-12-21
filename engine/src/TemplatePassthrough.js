@@ -1,16 +1,18 @@
+import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { posix as path } from "node:path";
 import { TemplatePath } from "@11ty/eleventy-utils";
 import BaseError from "./Errors/BaseError.js";
 import DirContains from "./Util/DirContains.js";
-import { isDynamicPattern, isGlobMatch } from "./Util/GlobMatcher.js";
+import { isDynamicPattern } from "tinyglobby";
+import { compileGlobs, findFiles } from "./Util/GlobMatcher.js";
 
 class PassthroughError extends BaseError {}
 
-function copyRule(source, target, existsCache) {
+function copyRule(source, target) {
 	const input = TemplatePath.normalize(source);
 	const dynamic = isDynamicPattern(input);
-	const directory = !dynamic && existsCache.isDirectory(input);
+	const directory = !dynamic && statSync(input, { throwIfNoEntry: false })?.isDirectory();
 	const glob = directory ? path.join(input, "**") : input;
 	return { input, target, dynamic, directory, glob };
 }
@@ -54,34 +56,25 @@ async function writeFiles(plan) {
 }
 
 export default class TemplatePassthrough {
-	constructor({ config, fileSystemSearch, incrementalFiles, dryRun }) {
+	constructor(config) {
 		this.directories = config.directories;
-		this.existsCache = config.existsCache;
-		this.search = fileSystemSearch;
-		this.changes = incrementalFiles;
-		this.dryRun = dryRun;
-		this.rules = Object.entries(config.passthroughCopies).map(
-			([source, target]) => copyRule(source, target, this.existsCache),
-		);
+		this.rules = Object.entries(config.passthroughCopies).map(([source, target]) => copyRule(source, target));
 		this.globs = this.rules.map((rule) => rule.glob);
 	}
 
-	#sources(glob) {
-		if (this.changes.length) {
-			return this.changes.filter((file) => isGlobMatch(file, [glob]) && this.existsCache.exists(file));
+	#sources(rule, changes) {
+		if (!changes.length) {
+			return rule.files ??= findFiles(rule.glob, [`${this.directories.output}**`]);
 		}
-		return this.search.search("passthrough", glob, {
-			expandDirectories: false,
-			ignore: [`${this.directories.output}**`],
-		});
+		const matches = rule.matches ??= compileGlobs([rule.glob]);
+		return changes.filter((file) => matches(file) && existsSync(file));
 	}
 
-	async copyAll() {
-		// Key by destination: favicon files intentionally appear both under
-		// assets/ and at the site root. Detect collisions before any writes.
+	async copyAll(changes, dryRun) {
+		// A favicon can be copied to two destinations. Detect collisions before writing either.
 		const plan = new Map();
-		if (this.dryRun || !this.rules.length) return plan;
-		const matches = await Promise.all(this.globs.map((glob) => this.#sources(glob)));
+		if (dryRun || !this.rules.length) return plan;
+		const matches = await Promise.all(this.rules.map((rule) => this.#sources(rule, changes)));
 		for (const [index, files] of matches.entries()) {
 			for (const file of files) {
 				const output = destination(file, this.rules[index], this.directories);

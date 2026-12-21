@@ -1,4 +1,3 @@
-import { TemplatePath } from "@11ty/eleventy-utils";
 import markdownIt from "markdown-it";
 import Liquid from "./Engines/Liquid.js";
 
@@ -33,11 +32,6 @@ export default class ExtensionMap {
 
 	getFileList(path) {
 		return this.extensions.map((extension) => `${path}.${extension}`);
-	}
-
-	getGlobs(inputDir) {
-		const dir = TemplatePath.convertToRecursiveGlobSync(inputDir);
-		return [`${dir}/*.{${this.extensions.join(",")}}`];
 	}
 
 	getKey(path) {

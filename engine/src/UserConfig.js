@@ -3,7 +3,6 @@ import satisfies from "semver/functions/satisfies.js";
 import pkg from "../package.json" with { type: "json" };
 import BaseError from "./Errors/BaseError.js";
 import { BUILTIN_EXTENSIONS } from "./ExtensionMap.js";
-import ExistsCache from "./Util/ExistsCache.js";
 
 class UserConfigError extends BaseError {}
 class PluginError extends BaseError {}
@@ -21,7 +20,6 @@ function register(registry, name, callback, kind) {
 export default class UserConfig {
 	#hooks = new Map();
 	#plugins = [];
-	existsCache = new ExistsCache();
 	templateCache = new Map();
 	usesGraph;
 	pathPrefix = "/";

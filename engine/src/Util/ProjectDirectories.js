@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import path from "node:path";
 import { TemplatePath } from "@11ty/eleventy-utils";
-import { isDynamicPattern } from "./GlobMatcher.js";
+import { isDynamicPattern } from "tinyglobby";
 
 const relative = (file) => path.isAbsolute(file) ? path.relative(".", file) : file;
 const directory = (dir) => {

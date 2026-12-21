@@ -6,11 +6,10 @@ import BaseError from "./Errors/BaseError.js";
 import { ErrorHandler } from "./Errors/ErrorHandler.js";
 import ExtensionMap from "./ExtensionMap.js";
 import { Files } from "./Files.js";
-import FileSystemSearch from "./FileSystemSearch.js";
 import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
 import TemplateWriter from "./TemplateWriter.js";
 import ConsoleLogger from "./Util/ConsoleLogger.js";
-import { isGlobMatch } from "./Util/GlobMatcher.js";
+import { compileGlobs } from "./Util/GlobMatcher.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
 
 export default class Core {
@@ -18,6 +17,7 @@ export default class Core {
 	#errors = new ErrorHandler();
 	#modules;
 	#watcher;
+	#resetsConfig;
 	#server;
 	#pending;
 	#timer;
@@ -51,14 +51,14 @@ export default class Core {
 		this.config = await loadConfig(this.options, this.#logger);
 		const quiet = this.options.quietMode ?? this.config.quietMode;
 		this.#logger.isVerbose = !process.env.DEBUG && !quiet;
-		this.fileSystemSearch = new FileSystemSearch();
 	}
 
 	#createWriter(changes) {
-		const { config, fileSystemSearch } = this;
+		const { config } = this;
 		const extensionMap = new ExtensionMap(config);
 		config.extensionMap = extensionMap;
-		const templateData = new TemplateData(config, fileSystemSearch, this.env);
+		if (!this.files || !changes.length) this.files = new Files(config, extensionMap);
+		const templateData = new TemplateData(config, this.files, this.env);
 
 		// A layout, include or global data change requires a full build.
 		const incremental = this.incremental &&
@@ -67,11 +67,9 @@ export default class Core {
 			config,
 			templateData,
 			extensionMap,
-			fileSystemSearch,
 			dryRun: this.options.dryRun ?? false,
 			incrementalFiles: incremental ? changes : [],
 		};
-		this.files = new Files(build);
 		return new TemplateWriter(build, this.files);
 	}
 
@@ -145,15 +143,10 @@ export default class Core {
 		if (this.#closing) return;
 		const watcher = new Watch(this.config);
 		this.#watcher = watcher;
-		watcher.watchTargets(new Set([
-			...this.config.additionalWatchTargets,
-			...this.files.getGlobWatcherFiles(),
-			...this.files.getIgnoreFiles(),
-			...this.files.getGlobWatcherTemplateDataFiles(),
-			...this.#modules.files(),
-		]));
-		watcher.addIgnores(this.files.getGlobWatcherIgnores());
-		await watcher.start();
+		this.#resetsConfig = compileGlobs(
+			Array.from(this.config.watchTargetsConfigReset, TemplatePath.convertToRecursiveGlobSync),
+		);
+		await watcher.start(this.files, this.#modules.files());
 		for (const event of ["add", "change", "unlink"]) {
 			watcher.on(event, (path) => this.#enqueue(event, path));
 		}
@@ -199,22 +192,18 @@ export default class Core {
 	async #rebuild(batch) {
 		const changes = Array.from(batch.keys());
 		const affected = this.#modules.invalidate(changes);
-		const globs = Array.from(this.config.watchTargetsConfigReset, (target) =>
-			TemplatePath.convertToRecursiveGlobSync(target),
-		);
-		const reset = affected.has(CONFIG_FILE) || changes.some((file) => isGlobMatch(file, globs));
+		const reset = affected.has(CONFIG_FILE) || changes.some(this.#resetsConfig);
+		const ignoresChanged = changes.some((file) => this.files.ignoreFiles.has(file));
 		for (const [file, event] of batch) {
-			if (event === "add") this.fileSystemSearch.add(file);
-			if (event === "unlink") this.fileSystemSearch.delete(file);
-			this.config.existsCache.set(file, event !== "unlink");
+			if (event !== "change") this.files = undefined;
 			this.config.templateCache.delete(file);
 		}
 		this.#logger.forceLog(`Build starting…${reset ? " (configuration reset)" : ""}`);
 		if (reset) await this.config.emit("eleventy.reset");
-		const [copies, templates] = await this.#build(changes, reset);
+		const [copies, templates] = await this.#build(ignoresChanged ? [] : changes, reset);
 		if (this.#closing) return;
-		if (reset) await this.#startWatch();
-		else this.#watcher.watchTargets(this.#modules.takeNewFiles());
+		if (reset || ignoresChanged) await this.#startWatch();
+		else this.#watcher.addModules(this.#modules.takeNewFiles());
 		await this.#server?.reload(this.config, changes, copies, templates);
 	}
 

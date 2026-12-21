@@ -164,6 +164,40 @@ const runWatchingEngine = (dir, runMode, action) => {
   );
 };
 
+test("removing an ignore rule publishes the page and watches later edits", () => {
+  withTempDir("watch-ignores", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/drafts"), { recursive: true });
+    createTempFile(dir, "src/.eleventyignore", "drafts/\n");
+    createTempFile(dir, "src/drafts/item.liquid", "First");
+    createTempFile(
+      dir,
+      ".eleventy.js",
+      `export default config => {
+         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
+         return { dir: { input: "src" } };
+       };`,
+    );
+    runWatchingEngine(
+      dir,
+      "watch",
+      `const { default: assert } = await import("node:assert/strict");
+       const { existsSync } = await import("node:fs");
+       const page = "_site/drafts/item/index.html";
+       assert.equal(existsSync(page), false);
+       const published = once(process, "rebuilt");
+       writeFileSync("src/.eleventyignore", "");
+       await published;
+       assert.equal(readFileSync(page, "utf8"), "First");
+       const updated = once(process, "rebuilt");
+       writeFileSync("src/drafts/item.liquid", "Second");
+       await updated;`,
+    );
+    expect(
+      fs.readFileSync(path.join(dir, "_site/drafts/item/index.html"), "utf8"),
+    ).toBe("Second");
+  });
+});
+
 test("a re-exported config dependency reloads through a package alias", () => {
   withTempDir("config-reload", (dir) => {
     const write = (file, text) => createTempFile(dir, file, text);

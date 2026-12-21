@@ -75,7 +75,7 @@ export default class TemplateWriter {
 	async write() {
 		const paths = await this.files.getFiles();
 		const [passthroughCopy, { graph, pages }] = await Promise.all([
-			this.files.passthrough.copyAll(),
+			this.files.passthrough.copyAll(this.build.incrementalFiles, this.build.dryRun),
 			this.#render(paths),
 		]);
 		this.build.config.usesGraph = graph;

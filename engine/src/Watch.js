@@ -1,115 +1,74 @@
+import { existsSync } from "node:fs";
+import { once } from "node:events";
 import { TemplatePath } from "@11ty/eleventy-utils";
 import chokidar from "chokidar";
-
-import { createDebug } from "./Util/DebugLogUtil.js";
-import { isGlobMatch } from "./Util/GlobMatcher.js";
-import { GlobStripper } from "./Util/GlobStripper.js";
-
-const debug = createDebug("Watch");
+import picomatch from "picomatch";
+import { compileGlobs } from "./Util/GlobMatcher.js";
 
 export class Watch {
-	/** @type {module:chokidar} */
 	#chokidar;
-	#targets = new Set();
-	#watchedFiles = new Set();
-	#watchedGlobs = [];
-	#ignoredGlobs = [];
+	#files = new Set();
 
 	constructor(config) {
 		this.config = config;
 	}
 
-	getChokidarConfig() {
-		let options = Object.assign(
-			{
-				ignoreInitial: true,
-				awaitWriteFinish: {
-					stabilityThreshold: 150,
-					pollInterval: 25,
-				},
-			},
-			this.config.chokidarConfig,
-		);
-
-		// unsupported: using your own `ignored`
-		if (options.ignored) {
-			delete options.ignored;
-		}
-
-		return options;
-	}
-
-	watchTargets(targets = []) {
-		const added = [];
+	async start(files, modules) {
+		const roots = new Set();
+		const globs = [];
+		const targets = [
+			...files.watchTargets,
+			...Array.from(this.config.additionalWatchTargets, TemplatePath.convertToRecursiveGlobSync),
+		];
 		for (const target of targets) {
 			const pattern = TemplatePath.stripLeadingDotSlash(target);
-			const { path, glob } = GlobStripper.parse(pattern);
-			if (glob) {
-				this.#watchedGlobs.push(pattern);
-			} else {
-				this.#watchedFiles.add(pattern);
-			}
-			if (!this.#targets.has(path)) {
-				this.#targets.add(path);
-				if (this.#chokidar) added.push(path);
-			}
+			const { base, isGlob } = picomatch.scan(pattern);
+			if (isGlob) globs.push(pattern);
+			else this.#files.add(pattern);
+			roots.add(base || ".");
 		}
-		if (added.length) this.#chokidar.add(added);
-	}
+		for (const file of modules) this.#files.add(TemplatePath.stripLeadingDotSlash(file));
+		for (const file of this.#files) roots.add(file);
 
-	addIgnores(ignores) {
-		for (let target of ignores) {
-			this.#ignoredGlobs.push(target);
-		}
-	}
-
-	#isDirectory(path) {
-		return this.config.existsCache.isDirectory(path);
-	}
-
-	async start() {
-		let options = this.getChokidarConfig();
-
-		options.ignored = (filepath) => {
-			// don’t ignore root (if specified)
-			if (filepath === ".") {
-				return false;
-			}
-
-			if (this.#ignoredGlobs.length > 0 && isGlobMatch(filepath, this.#ignoredGlobs)) {
-				debug("Ignore file (ignore globs)", filepath);
-				return true;
-			}
-
-			// don’t ignore directories that are not in ignores
-			if (this.#isDirectory(filepath)) {
-				return false;
-			}
-
-			return !this.#watchedFiles.has(TemplatePath.stripLeadingDotSlash(filepath)) &&
-				!isGlobMatch(filepath, this.#watchedGlobs);
+		const excluded = compileGlobs(files.watchIgnores);
+		const included = compileGlobs(globs);
+		const options = {
+			ignoreInitial: true,
+			awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 25 },
+			...this.config.chokidarConfig,
+			ignored: (file, stats) => {
+				if (file === ".") return false;
+				if (excluded(file)) return true;
+				// Chokidar probes paths before stat, then calls again with metadata.
+				if (!stats || stats.isDirectory()) return false;
+				return !this.#files.has(TemplatePath.stripLeadingDotSlash(file)) && !included(file);
+			},
 		};
 
-		// Chokidar counts missing paths twice towards "ready". Add them only
-		// after existing files are listening, or the first edit can be lost.
+		// Missing paths count twice toward Chokidar's ready event. Add them
+		// only after existing files are listening or the first edit can be lost.
 		const existing = [];
 		const missing = [];
-		for (const path of this.#targets) {
-			const group = this.config.existsCache.exists(path) ? existing : missing;
-			group.push(path);
-		}
+		for (const root of roots) (existsSync(root) ? existing : missing).push(root);
 		this.#chokidar = chokidar.watch(existing, options);
-		if (existing.length) {
-			await new Promise((resolve) => this.#chokidar.once("ready", resolve));
-		}
+		if (existing.length) await once(this.#chokidar, "ready");
 		if (missing.length) this.#chokidar.add(missing);
+	}
+
+	addModules(files) {
+		for (const file of files) {
+			const path = TemplatePath.stripLeadingDotSlash(file);
+			if (this.#files.has(path)) continue;
+			this.#files.add(path);
+			this.#chokidar.add(path);
+		}
 	}
 
 	on(event, callback) {
 		this.#chokidar.on(event, callback);
 	}
 
-	async close() {
+	close() {
 		return this.#chokidar?.close();
 	}
 }

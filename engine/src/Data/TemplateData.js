@@ -1,10 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import lodash from "@11ty/lodash-custom";
-import { Merge, isPlainObject } from "@11ty/eleventy-utils";
+import { Merge, isPlainObject, TemplatePath } from "@11ty/eleventy-utils";
 
 import { inspect } from "../Adapters/Packages/inspect.js";
-import TemplateGlob from "../TemplateGlob.js";
 import BaseError from "../Errors/BaseError.js";
 import pkg from "../../package.json" with { type: "json" };
 import { CONFIG_FILE } from "../TemplateConfig.js";
@@ -24,11 +23,11 @@ class TemplateData {
 	#directoryFiles = new Map();
 	#localData = new Map();
 
-	constructor(config, fileSystemSearch, env) {
+	constructor(config, files, env) {
 		this.config = config;
 		this.dirs = config.directories;
 		this.inputDir = path.join(this.dirs.input, ".");
-		this.fileSystemSearch = fileSystemSearch;
+		this.files = files;
 		this.env = env;
 	}
 
@@ -69,10 +68,7 @@ class TemplateData {
 
 	async #loadGlobalData() {
 		const configured = await this.#configuredData;
-		const files = await this.fileSystemSearch.search(
-			"global-data",
-			TemplateGlob.normalizePath(this.dirs.data, "**/*.{json,js}"),
-		);
+		const files = await this.files.getGlobalDataFiles();
 		// Matching modules (e.g. config.js) override their JSON defaults.
 		const ordered = files.filter((file) => file.endsWith(".json"))
 			.concat(files.filter((file) => file.endsWith(".js")));
@@ -105,7 +101,7 @@ class TemplateData {
 
 		const parent = path.dirname(dir);
 		const inherited = dir === this.inputDir || dir === parent ? [] : this.#filesForDirectory(parent);
-		const file = TemplateGlob.normalizePath(dir, path.basename(dir) + LOCAL_DATA_SUFFIX);
+		const file = TemplatePath.addLeadingDotSlash(path.join(dir, path.basename(dir) + LOCAL_DATA_SUFFIX));
 		const files = dir !== "." && existsSync(file) ? inherited.concat(file) : inherited;
 		this.#directoryFiles.set(dir, files);
 		return files;
@@ -122,7 +118,7 @@ class TemplateData {
 	async getTemplateDirectoryData(templatePath) {
 		const { dir, name } = path.parse(path.normalize(templatePath));
 		const inherited = this.#filesForDirectory(dir || ".");
-		const sidecar = TemplateGlob.normalizePath(dir, name + LOCAL_DATA_SUFFIX);
+		const sidecar = TemplatePath.addLeadingDotSlash(path.join(dir, name + LOCAL_DATA_SUFFIX));
 		// news/news.md shares its sidecar with the directory. Merge it only once.
 		const files = name !== path.basename(dir) && existsSync(sidecar)
 			? inherited.concat(sidecar)

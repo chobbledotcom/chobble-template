@@ -1,27 +1,19 @@
-// picomatch costs ~50KB minified
-import picomatch from "picomatch";
 import { TemplatePath } from "@11ty/eleventy-utils";
+import picomatch from "picomatch";
+import { glob } from "tinyglobby";
 
-export function isGlobMatch(filepath, globs = [], options = undefined) {
-	if (!filepath || !Array.isArray(globs) || globs.length === 0) {
-		return false;
-	}
-
-	let inputPath = TemplatePath.stripLeadingDotSlash(filepath);
-	let opts = Object.assign(
-		{
-			dot: true,
-			nocase: true, // insensitive
-		},
-		options,
-	);
-
-	// globs: string or array of strings
-	return picomatch.isMatch(inputPath, globs, opts);
+// tinyglobby resolves parent paths itself. Keep its project-relative names
+// until the boundary where the engine expects a leading ./ on each file.
+export async function findFiles(pattern, ignore) {
+	const paths = await glob(pattern, { ignore, dot: true, caseSensitiveMatch: false, expandDirectories: false });
+	return paths.map(TemplatePath.addLeadingDotSlash);
 }
 
-// via tinyglobby
-export function isDynamicPattern(pattern) {
-	const s = picomatch.scan(pattern);
-	return s.isGlob || s.negated;
+export function compileGlobs(patterns) {
+	const match = picomatch(patterns.map(TemplatePath.stripLeadingDotSlash), {
+		dot: true,
+		nocase: true,
+		posix: true,
+	});
+	return (file) => match(TemplatePath.stripLeadingDotSlash(file));
 }

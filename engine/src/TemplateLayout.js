@@ -1,14 +1,15 @@
+import { statSync } from "node:fs";
 import { Merge, TemplatePath } from "@11ty/eleventy-utils";
 
 import TemplateContent from "./TemplateContent.js";
 
 function resolveLayout(key, extensionMap) {
 	const { config } = extensionMap;
-	const { directories, existsCache } = config;
+	const { directories } = config;
 	const name = config.layoutAliases[key] || key;
 	const lookup = (file) => {
 		const path = directories.getLayoutPath(file);
-		if (existsCache.exists(path) && !existsCache.isDirectory(path)) return path;
+		if (statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
 	};
 
 	const exact = lookup(name);
