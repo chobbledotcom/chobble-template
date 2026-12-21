@@ -7,7 +7,10 @@ import {
   buildRegisteredNames,
   collectionConfigPath,
 } from "#eleventy/validate-collections.js";
-import { getIncludedCollectionNames } from "#engine/Data/CollectionNames.js";
+import {
+  getIncludedCollectionNames,
+  validPageTags,
+} from "#engine/Data/CollectionNames.js";
 import { mergeData } from "#engine/Data/Merge.js";
 import { join } from "#lib/paths.js";
 
@@ -139,8 +142,7 @@ const pageCollections = async (file) => {
   const page = await parseHeader().catch(() => undefined);
   if (!page) return [];
   const data = mergeData({}, page.data);
-  const { tags } = data;
-  if (tags && typeof tags !== "string" && !Array.isArray(tags)) return [];
+  if (!validPageTags(data.tags)) return [];
   return Array.from(getIncludedCollectionNames(data));
 };
 

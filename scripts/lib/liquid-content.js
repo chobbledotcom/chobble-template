@@ -3,7 +3,10 @@ import {
   splitFrontMatter,
 } from "@chobble/engine/front-matter";
 import { isScalar, parseDocument } from "yaml";
-import { normalizePageTags } from "#engine/Data/CollectionNames.js";
+import {
+  normalizePageTags,
+  validPageTags,
+} from "#engine/Data/CollectionNames.js";
 import { getData, pathParts, setPageData } from "#engine/Data/DataPath.js";
 import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
 import {
@@ -148,10 +151,10 @@ const splitContent = (file, source, locations) => {
   // Only after strict JSON parsing, recover its scalar source ranges.
   const data =
     language === "json" ? contentData(yaml, locations, true) : fields;
-  if ("tags" in data) {
-    const tags = isScalar(data.tags) ? data.tags.value : data.tags;
+  // Leave invalid nodes in place for source-located diagnostics.
+  const tags = isScalar(data.tags) ? data.tags.value : data.tags;
+  if ("tags" in data && validPageTags(tags))
     data.tags = normalizePageTags(tags, file);
-  }
   return { yaml, content, data: mergeData({}, data) };
 };
 

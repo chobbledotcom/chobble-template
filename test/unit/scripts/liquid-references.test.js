@@ -191,5 +191,7 @@ test.each([
   const messages = errors
     .split("\n")
     .filter((message) => message.includes(`${file}(${line},`));
-  expect(messages.some((message) => message.includes(value))).toBe(true);
+  expect(messages, errors).toEqual(
+    expect.arrayContaining([expect.stringContaining(value)]),
+  );
 });

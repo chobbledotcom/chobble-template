@@ -102,15 +102,13 @@ export const configureCollectionValidation = (
           [
             ...captures(line, DOT_ACCESS_PATTERN),
             ...captures(line, BRACKET_ACCESS_PATTERN),
-          ]
-            .filter(
-              (name) =>
-                !registeredNames.has(name) && !IGNORED_PROPERTIES.has(name),
-            )
-            .map(
-              (name) =>
-                `  - ${path.relative(srcDir, file)}:${i + 1} → collections.${name}`,
-            ),
+          ].flatMap((name) =>
+            registeredNames.has(name) || IGNORED_PROPERTIES.has(name)
+              ? []
+              : [
+                  `  - ${path.relative(srcDir, file)}:${i + 1} → collections.${name}`,
+                ],
+          ),
         ),
     );
 
