@@ -19,6 +19,9 @@ const checkReferences = (pages) =>
       "src/stories/stories.11tydata.js": 'export default { layout: "story" };',
       "src/stories/latest.md": "# No front matter",
       "src/_posts/story.md": "---\ntags: stories\n---\nStory",
+      "src/_data/layout.json": '"default"',
+      "src/_layouts/default.html":
+        "---\ntags: global-stories\n---\n{{ content }}",
       "src/news/latest.md":
         "---\nlayout: article\ntags: latest\neleventyExcludeFromCollections: private\n---\nNews",
       "src/_includes/aside.html": "<aside>Info</aside>",
@@ -86,6 +89,7 @@ blocks:
   - { type: items, collection: latest }
   - { type: items, collection: from-directory }
   - { type: items, collection: stories }
+  - { type: items, collection: global-stories }
   - { type: items-array, items: [_posts/story.md, _posts/] }
   - { type: items, collection: featured }
   - { type: items, collection: notices }

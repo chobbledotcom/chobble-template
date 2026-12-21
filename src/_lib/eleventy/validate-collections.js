@@ -62,16 +62,17 @@ const collectionHeader = async (dir, file) => {
 
 /** Static .11tydata.js values only: never execute project code in the mapper.
  * Check the page sidecar first, then the nearest directory and its parents.
- * @param {Record<string, string>} modules @param {string} stem
- * @param {string} root @param {string} [dir] @returns {string | undefined} */
-const localLayout = (modules, stem, root, dir = path.posix.dirname(stem)) => {
-  const layout = modules[`${stem}.11tydata.js`]?.match(
+ * @param {Awaited<ReturnType<typeof collectionSources>>} data @param {string} stem
+ * @param {string} [dir] @returns {unknown} */
+const inheritedLayout = (data, stem, dir = path.posix.dirname(stem)) => {
+  const layout = data.modules[`${stem}.11tydata.js`]?.match(
     /\blayout\b["']?\s*:\s*(?:["']([^"']*)["']|false|null)/,
   );
-  if (layout || !dir) return layout?.[1];
-  if (dir === ".") return localLayout(modules, root, root, "");
+  if (layout) return layout[1];
+  if (!dir) return data.global.layout;
+  if (dir === ".") return inheritedLayout(data, data.root, "");
   const next = path.posix.join(dir, path.posix.basename(dir));
-  return localLayout(modules, next, root, path.posix.dirname(dir));
+  return inheritedLayout(data, next, path.posix.dirname(dir));
 };
 
 /** @param {Record<string, Header | undefined>} layouts @param {unknown} key
@@ -95,11 +96,6 @@ export const collectionSources = async (srcDir) => {
   const sources = templates.filter(
     (name) => !/^(?:_data|_includes|_layouts|assets|files|images)\//.test(name),
   );
-  const modules = Object.fromEntries(
-    files
-      .filter((name) => /\.js(?:on)?$/.test(name))
-      .map((file) => [file, fs.readFileSync(path.join(srcDir, file), "utf8")]),
-  );
   const names = templates.filter((file) => file.startsWith("_layouts/"));
   const [headers, pages] = await Promise.all([
     Promise.all(names.map((name) => collectionHeader(srcDir, name))),
@@ -108,7 +104,30 @@ export const collectionSources = async (srcDir) => {
   const layouts = Object.fromEntries(
     names.map((name, i) => [name, headers[i]]),
   );
-  return { files, templates, sources, modules, layouts, pages };
+  const modules = Object.fromEntries(
+    files
+      .filter((name) => /\.js(?:on)?$/.test(name))
+      .map((file) => [file, fs.readFileSync(path.join(srcDir, file), "utf8")]),
+  );
+  const global = Object.fromEntries(
+    ["layout", "tags", "eleventyExcludeFromCollections"].flatMap((key) => {
+      const json = modules[`_data/${key}.json`];
+      return json === undefined ? [] : [[key, JSON.parse(json)]];
+    }),
+  );
+  const script = modules["_data/layout.js"];
+  if (script !== undefined)
+    global.layout = script.match(/export\s+default\s+["']([^"']*)["']/)?.[1];
+  return {
+    files,
+    templates,
+    sources,
+    layouts,
+    pages,
+    modules,
+    global,
+    root: path.basename(srcDir),
+  };
 };
 
 /** @param {string} source @param {RegExp} pattern */
@@ -132,19 +151,19 @@ export const buildRegisteredNames = (srcDir, index) => {
       captures(list, TAG_ELEMENT_PATTERN),
     ),
   ]);
-  const root = path.basename(srcDir);
   const tags = index.pages.flatMap((page = {}, i) => {
     const key = Object.hasOwn(page, "override:layout")
       ? "override:layout"
       : "layout";
     const layout = Object.hasOwn(page, key)
       ? page[key]
-      : localLayout(
-          index.modules,
-          index.sources[i].replace(/\.[^.]+$/, ""),
-          root,
-        );
-    const data = mergeData({}, ...layoutChain(index.layouts, layout), page);
+      : inheritedLayout(index, index.sources[i].replace(/\.[^.]+$/, ""));
+    const data = mergeData(
+      {},
+      index.global,
+      ...layoutChain(index.layouts, layout),
+      page,
+    );
     return Array.from(getIncludedCollectionNames(data));
   });
   return frozenSet(["all", ...registrations, ...names, ...tags]);
