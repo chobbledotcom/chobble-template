@@ -22,7 +22,7 @@ export default class UserConfig {
 	liquidCache = false;
 	liquidFilters = {};
 	liquidShortcodes = {};
-	transforms = {};
+	transformHtml;
 	globalData = Object.create(null);
 	passthroughCopies = {};
 	stylesheet;
@@ -57,10 +57,6 @@ export default class UserConfig {
 
 	addShortcode(name, callback) {
 		register(this.liquidShortcodes, name, callback, "Shortcode");
-	}
-
-	addTransform(name, callback) {
-		register(this.transforms, name, callback, "Transform");
 	}
 
 	addCollection(name, callback) {

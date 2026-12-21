@@ -137,6 +137,8 @@ arbitrary Eleventy projects. In order:
    `src/_lib/transforms/` in phases: a fast string phase (URL and email
    linkification, external-link attributes) and a DOM phase that only runs
    when a page actually has tables, phone numbers, or local images to wrap.
+   Deployment URL rewriting runs last, so it also covers generated links
+   and responsive images. Non-HTML output bypasses both steps.
 8. **Bundles.** Sass compiles `src/css/design-system-bundle.scss` and its
    imports into `css/design-system-bundle.css`. In incremental serve mode,
    editing a Sass partial refreshes the stylesheet without reloading the page.

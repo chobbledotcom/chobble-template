@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { configureHtmlTransform } from "#eleventy/html-transform.js";
+import { createHtmlTransform } from "#eleventy/html-transform.js";
 import {
   configureImages,
   imageShortcode,
@@ -252,14 +252,8 @@ describe("image", () => {
     });
   });
 
-  // ============================================
-  // Registered transform tests - actual transformation
-  // ============================================
-  describe("registered transform - transformations", () => {
-    const config = createMockEleventyConfig();
-    configureHtmlTransform(config, processAndWrapImage);
-    const runTransform = (html) =>
-      config.transforms["chobble/html-transform"](html, "/test/page.html");
+  describe("HTML image processing", () => {
+    const runTransform = createHtmlTransform(processAndWrapImage);
 
     test("leaves HTML without local images alone", async () => {
       const result = await runTransform(wrapHtml("<p>Hello world</p>"));

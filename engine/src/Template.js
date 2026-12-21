@@ -11,7 +11,6 @@ import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import { checkReservedData } from "./Util/ReservedData.js";
-import { runTransforms } from "./Util/TransformsUtil.js";
 
 const debug = debuglog("chobble:template");
 
@@ -161,12 +160,6 @@ class Template extends TemplateContent {
 	}
 
 	#write(outputPath, finalContent) {
-		if (!Buffer.isBuffer(finalContent) && typeof finalContent !== "string") {
-			throw new Error(
-				`The return value from the render function for the ${this.extension} template was not a String or Buffer. Received ${finalContent}`,
-			);
-		}
-
 		// Synchronous writes keep concurrent renders from exhausting file descriptors.
 		mkdirSync(dirname(outputPath), { recursive: true });
 		writeFileSync(outputPath, finalContent);
@@ -179,13 +172,20 @@ class Template extends TemplateContent {
 		debug("%s written.", outputPath);
 	}
 
-	async renderPageEntry(pageEntry) {
-		let content = pageEntry.templateContent;
-		const key = pageEntry.data.layout;
-		if (key) {
-			content = await this.getLayout(key).renderLayoutPageEntry(pageEntry);
+	async #renderPage(page) {
+		const { layout } = page.data;
+		let content = layout ? await this.getLayout(layout).renderLayoutPageEntry(page) : page.templateContent;
+		if (!content || !page.outputPath.endsWith(".html")) return content;
+
+		// The site needs local paths to process images. Prefix its generated links last.
+		const { transformHtml, prefixHtml } = this.config;
+		if (transformHtml) {
+			content = await transformHtml(content);
+			if (typeof content !== "string") {
+				throw new TypeError(`Expected transformHtml to return a string for ${page.outputPath}.`);
+			}
 		}
-		return runTransforms(content, pageEntry.data.page, this.config.transforms, this.logger);
+		return prefixHtml ? prefixHtml(content) : content;
 	}
 
 	async generateMapEntry(mapEntry, dryRun) {
@@ -195,8 +195,8 @@ class Template extends TemplateContent {
 		for (const page of mapEntry._pages) {
 			// Collection-only content was already rendered by TemplateMap.
 			if (page.outputPath === false) continue;
-			const content = await this.renderPageEntry(page);
-			if (dryRun || content === undefined) continue;
+			const content = await this.#renderPage(page);
+			if (dryRun) continue;
 			this.#write(page.outputPath, content);
 			written++;
 		}

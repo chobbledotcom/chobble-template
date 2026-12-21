@@ -24,7 +24,7 @@ export default class UserConfig {
         compile(source: string, path: string): Promise<string>;
     };
     addGlobalData(name: string, data: unknown): this;
-    addTransform(name: string, callback: Callback): void;
+    transformHtml?: (html: string) => string | Promise<string>;
     addCollection(name: string, callback: Callback): void;
     #private;
 }

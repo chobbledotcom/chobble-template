@@ -216,7 +216,6 @@ const createMockEleventyConfig = () => ({
   addCollection: createMapMethod("collections"),
   addFilter: createMapMethod("filters"),
   addShortcode: createMapMethod("shortcodes"),
-  addTransform: createMapMethod("transforms"),
   addGlobalData: createMapMethod("globalData"),
   on: createMapMethod("eventHandlers"),
   addWatchTarget: createArrayMethod("watchTargets"),

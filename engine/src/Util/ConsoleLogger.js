@@ -39,10 +39,6 @@ export default class ConsoleLogger {
 		print(message, "info");
 	}
 
-	warn(message) {
-		this.logWithOptions({ message, type: "warn" });
-	}
-
 	error(message) {
 		print(message, "error");
 	}
