@@ -11,5 +11,13 @@ Parameters (from block):
 
 {%- assign listItems = collections[block.collection] | prepareItemsTextList: page.url -%}
 {%- if block.intro_content or listItems.size > 0 -%}
-<p class="prose">{{- block.intro_content | renderContent: "md" | replace: "<p>", "" | replace: "</p>", "" -}}{% if block.intro_content and listItems.size > 0 %} {% endif %}{%- for item in listItems -%}<a href="{{ item.url }}{{ config.internal_link_suffix }}">{{ item.name }}</a>{{ item.separator }}{%- endfor -%}</p>
+<p class="prose">
+  {%- if block.intro_content -%}
+    {{- block.intro_content | renderContent: "md" | replace: "<p>", "" | replace: "</p>", "" -}}
+    {% if listItems.size > 0 %} {% endif %}
+  {%- endif -%}
+  {%- for item in listItems -%}
+    <a href="{{ item.url }}{{ config.internal_link_suffix }}">{{ item.name }}</a>{{ item.separator }}
+  {%- endfor -%}
+</p>
 {%- endif -%}

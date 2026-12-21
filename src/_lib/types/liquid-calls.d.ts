@@ -57,7 +57,7 @@ export type Filters = {
   isoDate: typeof formatIso;
   markdown(text: string | Nil): string;
   removePattern(text: string, pattern: string | Nil): string;
-  renderContent(content: string | Nil, syntax: "md"): string;
+  renderContent(content: string, syntax: "md"): string;
   snippet_blocks(name: string, language?: string): { type: string }[];
 
   // Selection and sorting keep the original collection's item fields.
