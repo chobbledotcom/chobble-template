@@ -27,10 +27,6 @@ import { frozenSet } from "#utils/fp/set.js";
 // exceeds the default timeout.
 vi.setConfig({ testTimeout: 5000 });
 
-// Scans every src and test file; under the full suite's parallel lanes that
-// exceeds the default timeout.
-vi.setConfig({ testTimeout: 5000 });
-
 const THIS_FILE = "test/unit/code-quality/single-use-functions.test.js";
 
 // ============================================

@@ -11,23 +11,15 @@ import {
 } from "#engine/TemplatePermalink.js";
 import { fromISOtoDateUTC } from "#engine/Util/DateParse.js";
 import { useSharedSite } from "#test/test-site-factory.js";
-import {
-  createTempFile,
-  fs,
-  path,
-  rootDir,
-  withTempDir,
-} from "#test/test-utils.js";
+import { runEngine } from "#test/test-utils/run-engine.js";
+import { createTempFile, fs, path, withTempDir } from "#test/test-utils.js";
 
 const readIndex = (dir) =>
   fs.readFileSync(path.join(dir, "_site/index.html"), "utf8");
 
 const buildWithConfig = (dir, config) => {
   createTempFile(dir, ".eleventy.js", config);
-  execFileSync(process.execPath, [path.join(rootDir, "engine/cli.js")], {
-    cwd: dir,
-    stdio: "pipe",
-  });
+  runEngine(dir);
 };
 
 describe("front matter", () => {
@@ -523,6 +515,7 @@ test("a post edit refreshes collection bodies and navigation in a layout include
   });
 });
 
+// This subprocess waits for two real filesystem debounce and rebuild cycles.
 test("moving a page between tags rebuilds the former listing only once", () => {
   withTempDir("tag-change", (dir) => {
     fs.mkdirSync(path.join(dir, "src"));

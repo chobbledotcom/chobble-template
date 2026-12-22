@@ -408,6 +408,21 @@ describe("getBlockTemplate", () => {
   });
 });
 
+test("blank YAML fields receive both block and nested defaults", () => {
+  const [cta] = normaliseBlocks([
+    {
+      type: "cta",
+      content: "Visit",
+      style: null,
+      button: { text: "Go", href: "/", variant: null, size: "" },
+    },
+  ]);
+  expect(cta).toMatchObject({
+    style: "band",
+    button: { variant: "secondary", size: "" },
+  });
+});
+
 describe("contact-form defaults", () => {
   const formOf = (block) =>
     normaliseBlocks([{ type: "contact-form", ...block }], "test")[0];

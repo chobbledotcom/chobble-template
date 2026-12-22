@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
-import { inspect } from "node:util";
+import { normalizePageTags } from "./CollectionNames.js";
 import { isPlainObject, mergeData } from "./Merge.js";
 import { getData, setData } from "./DataPath.js";
 import { BuildError } from "../Errors.js";
@@ -111,35 +111,10 @@ class TemplateData {
 		return data;
 	}
 
-	static #tags(tags, file) {
-		if (!tags) return [];
-		if (typeof tags === "string") return tags.split(",");
-		if (Array.isArray(tags)) return tags;
-		const source = file ? ` in template: ${file}` : "";
-		throw new Error(`String or Array expected for \`tags\`${source}. Received: ${inspect(tags, { depth: null })}`);
-	}
-
 	static cleanupData(data, file) {
 		checkReservedData(data, file);
-		if ("tags" in data) data.tags = [...new Set(this.#tags(data.tags, file).map(String))];
+		if ("tags" in data) data.tags = normalizePageTags(data.tags, file);
 		return data;
-	}
-
-	static getIncludedCollectionNames(data) {
-		const exclude = data.eleventyExcludeFromCollections;
-		if (exclude === true) return [];
-		// Merging layout, directory and page data can repeat a tag. Index each
-		// page just once, even if the author also supplied the implicit "all".
-		const names = new Set(["all"]);
-		for (const tag of this.#tags(data.tags)) {
-			const name = String(tag);
-			if (name) names.add(name);
-		}
-		if (typeof exclude === "string") names.delete(exclude);
-		else if (Array.isArray(exclude)) {
-			for (const name of exclude) names.delete(name);
-		}
-		return names;
 	}
 }
 

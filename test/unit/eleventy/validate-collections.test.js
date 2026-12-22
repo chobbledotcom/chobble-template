@@ -6,63 +6,166 @@ import {
   fs,
   path,
   srcDir,
-  withTempDir,
+  withTempDirAsync,
 } from "#test/test-utils.js";
 
-const getHandler = (dir) => {
+const validateTemplateCollections = (dir) => {
   const config = createMockEleventyConfig();
   configureCollectionValidation(config, dir);
-  return config.eventHandlers["eleventy.before"];
+  return config.eventHandlers["eleventy.before"]();
 };
 
+const checkFiles = (files) =>
+  withTempDirAsync("collection-validation", async (dir) => {
+    for (const [name, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      createTempFile(dir, name, content);
+    }
+    await validateTemplateCollections(dir);
+  });
+
 describe("configureCollectionValidation", () => {
-  test("reports every unresolved reference, even after valid ones on the same line", () => {
-    withTempDir("collection-references", (dir) => {
-      fs.mkdirSync(path.join(dir, "views/nested"), { recursive: true });
-      createTempFile(dir, "app.js", 'config.addCollection("products", fn);');
-      createTempFile(dir, "team.json", '{ "tags": ["team"] }');
-      createTempFile(dir, "walks.json", '{ "tags": "walks" }');
-      createTempFile(
-        dir,
-        "views/nested/index.html",
-        `{{ collections.products.size }} {{ collections.all }}
-{{ collections.team }} {{ collections["walks"] }} {{ collections['missing'] }}
-{{ collections.size }} {{ collections.typo }} {{ collections["absent"] }} {{ collections.length }}`,
-      );
-      expect(getHandler(dir)).toThrow(
-        new Error(`Unregistered collection references found:
-  - views/nested/index.html:2 → collections.missing
-  - views/nested/index.html:3 → collections.typo
-  - views/nested/index.html:3 → collections.absent
-
-Register via addCollection() or fix the typo.`),
-      );
-    });
+  test.each([
+    ["pages/index.html", "collections.nonexistent", "nonexistent"],
+    ["deeply/nested/dir/page.html", "collections.deep", "deep"],
+    ["views/page.liquid", "collections.missing", "missing"],
+    ["views/page.html", "collections['typo']", "typo"],
+    ["views/page.html", 'collections["missing"]', "missing"],
+  ])("reports the file, line and name for %s: %s", async (file, expression, name) => {
+    await expect(
+      checkFiles({ [file]: `Heading\n{{ ${expression} }}` }),
+    ).rejects.toThrow(`${file}:2 → collections.${name}`);
   });
 
-  test("rescans registrations and Liquid files on subsequent builds", () => {
-    withTempDir("collection-rebuild", (dir) => {
-      const validate = getHandler(dir);
-      createTempFile(dir, "page.liquid", "{{ collections.posts }}");
-      expect(validate).toThrow("page.liquid:1 → collections.posts");
-      createTempFile(dir, "posts.js", 'export default { tags: ["posts"] };');
-      createTempFile(dir, "other.liquid", "{{ collections.other }}");
-      expect(validate).toThrow(
-        new Error(
-          "Unregistered collection references found:\n  - other.liquid:1 → collections.other\n\nRegister via addCollection() or fix the typo.",
-        ),
-      );
+  test("reports only unresolved references across static registrations and page and layout tags", async () => {
+    const result = checkFiles({
+      "collections/collections.js":
+        'eleventyConfig.addCollection("products", fn);',
+      "team/team.json": '{ "tags": ["team"] }',
+      "_posts/story.md": "---\ntags: stories\n---\nStory",
+      "walks/walks.json": '{ "tags": "walks" }',
+      "_layouts/article.html":
+        "---\ntags: [articles, hidden]\n---\n{{ content }}",
+      "story.md":
+        "---\nlayout: ./article\ntags: special\neleventyExcludeFromCollections: hidden\n---",
+      "views/page.html": `{{ collections.products.size }} {{ collections.all }}
+{{ collections.team }} {{ collections.walks }}
+{{ collections['special'] }} {{ collections.articles }} {{ collections['stories'] }}
+{{ collections.size }} {{ collections.length }}
+{{ collections.hidden }}`,
     });
+    await expect(result).rejects.toThrow(
+      new Error(
+        "Unregistered collection references found:\n  - views/page.html:5 → collections.hidden\n\nRegister via addCollection() or fix the typo.",
+      ),
+    );
   });
 
-  test("stays valid after a child site deletes the demo collection directories", () => {
-    withTempDir("child-site-removal", (tempDir) => {
+  test("inherits directory layouts unless a sidecar or page disables them", async () => {
+    const result = checkFiles({
+      "_layouts/post.html": "---\ntags: news\n---\n{{ content }}",
+      "_layouts/custom.html": "---\ntags: custom\n---\n{{ content }}",
+      "_layouts/hidden.html": "---\ntags: drafts\n---\n{{ content }}",
+      "news/news.11tydata.js": 'export default { layout: "post" };',
+      "news/local/first.md": "No header",
+      "news/highlight.11tydata.js": 'export default { layout: "custom" };',
+      "news/highlight.md": "Highlight",
+      "drafts/drafts.11tydata.js": 'export default { layout: "hidden" };',
+      "drafts/private.md": "---\nlayout: false\n---",
+      "drafts/other.md": "Other",
+      "drafts/other.11tydata.js": "export default { layout: false };",
+      "index.html":
+        "{{ collections.news }} {{ collections.custom }} {{ collections.drafts }}",
+    });
+    await expect(result).rejects.toThrow(
+      "found:\n  - index.html:1 → collections.drafts\n\nRegister",
+    );
+  });
+
+  test.each([
+    [{}, "articles", "features"],
+    [
+      { "_data/layout.js": 'export default "feature";' },
+      "features",
+      "articles",
+    ],
+    [
+      { "post.11tydata.js": "export default { layout: false };" },
+      "general",
+      "articles",
+    ],
+  ])("resolves global defaults below module and local overrides: %j", async (files, active, inactive) => {
+    const result = checkFiles({
+      "_data/layout.json": '"article"',
+      "_data/tags.json": '["general"]',
+      "_layouts/article.html": "---\ntags: articles\n---\n{{ content }}",
+      "_layouts/feature.html": "---\ntags: features\n---\n{{ content }}",
+      "post.md": "Post without a header",
+      "_includes/nav.html": `{{ collections.general }} {{ collections.${active} }} {{ collections.${inactive} }}`,
+      ...files,
+    });
+    await expect(result).rejects.toThrow(
+      `found:\n  - _includes/nav.html:1 → collections.${inactive}\n\nRegister`,
+    );
+  });
+
+  test("applies directory and page exclusions after layout data but before front matter", async () => {
+    const result = checkFiles({
+      "_layouts/article.html":
+        "---\ntags: special\neleventyExcludeFromCollections: true\n---",
+      "news/news.11tydata.js":
+        'export default { layout: "article", eleventyExcludeFromCollections: false };',
+      "news/local/story.md": "No header",
+      "news/local/draft.md": "---\ntags: draft\n---",
+      "news/local/draft.11tydata.js":
+        'export default { "override:eleventyExcludeFromCollections": ["draft"] };',
+      "news/open.md":
+        "---\ntags: visible\neleventyExcludeFromCollections: false\n---",
+      "news/open.11tydata.js":
+        "export default { eleventyExcludeFromCollections: true };",
+      "index.html":
+        "{{ collections.special }} {{ collections.visible }} {{ collections.draft }}",
+    });
+    await expect(result).rejects.toThrow(
+      "found:\n  - index.html:1 → collections.draft\n\nRegister",
+    );
+  });
+
+  test("merges literal global module tags with JSON before exclusions", async () => {
+    const result = checkFiles({
+      "_data/tags.json": '["original"]',
+      "_data/tags.js": `export default ["special", 'more', "hidden"];`,
+      "_data/eleventyExcludeFromCollections.js": 'export default ["hidden"];',
+      "post.md": "No front matter",
+      "_includes/nav.html":
+        "{{ collections.original }} {{ collections.special }} {{ collections.more }} {{ collections.hidden }}",
+    });
+    await expect(result).rejects.toThrow(
+      "found:\n  - _includes/nav.html:1 → collections.hidden\n\nRegister",
+    );
+  });
+
+  test("invalid metadata cannot suppress an independent collection error", async () => {
+    const result = checkFiles({
+      "invalid.md": "---\ntags: [broken\n---",
+      "wrong.md": "---\ntags: 1\n---",
+      "post.md":
+        "---\ntags: [public, hidden]\neleventyExcludeFromCollections: [hidden]\n---",
+      "index.html": "{{ collections.public }} {{ collections.hidden }}",
+    });
+    await expect(result).rejects.toThrow(
+      "found:\n  - index.html:1 → collections.hidden\n\nRegister",
+    );
+  });
+
+  test("stays valid after a child site deletes the demo collection directories", async () => {
+    await withTempDirAsync("child-site-removal", async (dir) => {
       const removable = ["news", "guide-pages", "guide-categories"];
-      fs.cpSync(srcDir, tempDir, {
+      fs.cpSync(srcDir, dir, {
         recursive: true,
         filter: (source) => !removable.includes(path.relative(srcDir, source)),
       });
-      expect(getHandler(tempDir)).not.toThrow();
+      await validateTemplateCollections(dir);
     });
   });
 });

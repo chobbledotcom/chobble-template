@@ -9,7 +9,7 @@
   own slots before and after the menu; quote-link.html sits before the latter.
 {%- endcomment -%}
 {%- assign navItems = collections.navigationLinks.menus[pageLanguage.code] -%}
-{%- assign activeKey = page.navigationParent | default: navigationParent | default: eleventyNavigation.key -%}
+{%- assign activeKey = navigationParent | default: eleventyNavigation.key -%}
 {%- assign anchoredUrl = page.url | append: config.internal_link_suffix -%}
 <nav
   class="site-nav"

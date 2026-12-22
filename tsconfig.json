@@ -62,12 +62,19 @@
   },
   "contentMappers": [
     {
-      "package": "@chobble/pages-cms-mapper",
-      "include": ["**/.pages.yml"]
+      "package": "@chobble/content-mapper",
+      "include": ["**/.pages.yml", "**/*.html", "**/*.liquid", "**/*.md", "**/*.yaml", "**/*.yml", "**/*.css", "**/*.scss"]
     }
   ],
   "include": [
     ".pages.yml",
+    "src/**/*.html",
+    "src/**/*.liquid",
+    "src/**/*.md",
+    "src/**/*.yaml",
+    "src/**/*.yml",
+    "src/css/**/*.css",
+    "src/css/**/*.scss",
     "src/**/*.js",
     "src/_lib/types/**/*.d.ts",
     ".eleventy.js",
