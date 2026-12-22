@@ -70,7 +70,7 @@ const scopes = () => {
       .join("\n")}
   }`;
   return {
-    inputs: `Includes<${shared}, ${paths.map((path) => JSON.stringify(path)).join(" | ")}>`,
+    inputs: `Includes<${shared}, keyof LiquidPartials>`,
     authored: Object.fromEntries(
       Object.keys(schemas).map((type) => [type, blockType(type, true)]),
     ),
