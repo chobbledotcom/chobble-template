@@ -1,15 +1,20 @@
-import { registerFilters } from "#eleventy/register.js";
-import {
-  createFieldIndexer,
-  createTagCollection,
-} from "#utils/collection-utils.js";
+import { ROOT_DIR } from "#lib/paths.js";
+import { buildDocsReferences } from "#utils/docs-references.js";
+import { groupByWithCache } from "#utils/fp/memoize.js";
 import { normaliseSlug } from "#utils/slug-utils.js";
 
-/** Index guides by category for O(1) lookups, cached per guides array */
-const indexByGuideCategory = createFieldIndexer("guide-category");
+/** @typedef {import("#lib/types").EleventyCollectionItem & {data: {"guide-category"?: string}}} Guide */
+
+const indexByGuideCategory = groupByWithCache(
+  /** @param {Guide} guide */
+  (guide) => {
+    const category = guide.data["guide-category"];
+    return category ? [normaliseSlug(category)] : [];
+  },
+);
 
 /**
- * @param {import("#lib/types").EleventyCollectionItem[]} guidePages
+ * @param {Guide[]} guidePages
  * @param {string} categorySlug
  * @returns {import("#lib/types").EleventyCollectionItem[]}
  */
@@ -45,39 +50,16 @@ const guidesForProperty = (guides, propertySlug) => {
   });
 };
 
-/**
- * The guide collections are registered by the library rather than only by
- * the demo content directory tags, so a child site can delete
- * `src/guide-pages` and `src/guide-categories` without unregistering the
- * collections that shared block templates reference. Both handlers keep the
- * plain tag-collection behavior: every tagged item, in build order.
- *
- * @type {(api: import("#lib/types").EleventyCollectionApi) => import("#lib/types").EleventyCollectionItem[]}
- */
-const createGuidePagesCollection = createTagCollection("guide-pages");
-const createGuideCategoriesCollection = createTagCollection("guide-categories");
-
-/** @param {*} eleventyConfig */
-const configureGuides = (eleventyConfig) => {
-  /* jscpd:ignore-start -- declaration data: registered filter map */
-  registerFilters(eleventyConfig)({
-    guidesByCategory,
-    generalGuides,
-    guidesForProperty,
-  });
-  /* jscpd:ignore-end */
-  eleventyConfig.addCollection("guide-pages", createGuidePagesCollection);
-  eleventyConfig.addCollection(
-    "guide-categories",
-    createGuideCategoriesCollection,
+/** @param {import("#lib/types").UserConfig} config */
+export const configureGuides = (config) => {
+  // Shared templates still need empty collections when a fork drops the guides.
+  for (const tag of ["guide-pages", "guide-categories"]) {
+    config.addCollection(tag, (api) => api.getFilteredByTag(tag));
+  }
+  config.addCollection(
+    "docsReferences",
+    buildDocsReferences.bind(null, ROOT_DIR),
   );
 };
 
-export {
-  configureGuides,
-  createGuideCategoriesCollection,
-  createGuidePagesCollection,
-  generalGuides,
-  guidesByCategory,
-  guidesForProperty,
-};
+export { generalGuides, guidesByCategory, guidesForProperty };
