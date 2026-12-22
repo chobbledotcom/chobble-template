@@ -17,6 +17,7 @@ export const runTypeScript = (...args) =>
 const partials = {
   "src/_includes/design-system/button.html": "",
   "src/_includes/design-system/hero-content.html": "",
+  "src/_includes/form/field.html": "",
   "src/_includes/form/scoped-field.html": "",
   "src/_includes/hashtag-text.html": "",
   "src/_includes/list-item-link.html": "",
