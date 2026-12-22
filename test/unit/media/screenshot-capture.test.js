@@ -8,9 +8,8 @@ const page = {
   waitForTimeout: vi.fn(() => Promise.resolve()),
   screenshot: vi.fn(() => Promise.resolve()),
 };
-const context = { newPage: vi.fn(() => Promise.resolve(page)) };
 const browser = {
-  newContext: vi.fn(() => Promise.resolve(context)),
+  newPage: vi.fn(() => Promise.resolve(page)),
   close: vi.fn(() => Promise.resolve()),
 };
 const launchMock = vi.fn(() => Promise.resolve(browser));
@@ -36,7 +35,7 @@ describe("screenshot", () => {
         timeout: 1234,
       });
 
-      expect(browser.newContext).toHaveBeenLastCalledWith(
+      expect(browser.newPage).toHaveBeenLastCalledWith(
         expect.objectContaining({ viewport: { width: 375, height: 667 } }),
       );
       expect(page.goto).toHaveBeenLastCalledWith("http://localhost:9/about/", {
@@ -65,7 +64,7 @@ describe("screenshot", () => {
         viewport: "nonsense",
         timeout: 1,
       });
-      expect(browser.newContext).toHaveBeenLastCalledWith(
+      expect(browser.newPage).toHaveBeenLastCalledWith(
         expect.objectContaining({ viewport: { width: 1280, height: 800 } }),
       );
 
@@ -78,6 +77,17 @@ describe("screenshot", () => {
       expect(page.screenshot).toHaveBeenLastCalledWith(
         expect.objectContaining({ fullPage: true }),
       );
+    });
+  });
+
+  test("closes Chromium when navigation fails", async () => {
+    await withTempDirAsync("screenshot-failure", async (outputDir) => {
+      browser.close.mockClear();
+      page.goto.mockRejectedValueOnce(new Error("navigation failed"));
+      await expect(screenshot("/", { outputDir })).rejects.toThrow(
+        "navigation failed",
+      );
+      expect(browser.close).toHaveBeenCalledOnce();
     });
   });
 

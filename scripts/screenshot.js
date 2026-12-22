@@ -2,10 +2,10 @@
 
 /* jscpd:ignore-start -- import block; deliberately mirrors lighthouse.js */
 import {
-  getViewports,
   screenshot,
   screenshotAllViewports,
   screenshotMultiple,
+  VIEWPORTS,
 } from "#media/screenshot.js";
 import {
   COMMON_OPTIONS_HELP,
@@ -64,7 +64,7 @@ const PARSE_OPTIONS = {
 
 const showViewports = () => {
   console.log("\nAvailable viewports:");
-  for (const [name, vp] of Object.entries(getViewports())) {
+  for (const [name, vp] of Object.entries(VIEWPORTS)) {
     console.log(`  ${name}: ${vp.width}x${vp.height}`);
   }
   process.exit(0);
