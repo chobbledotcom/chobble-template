@@ -6,6 +6,15 @@ export const TEMPLATE_EXTENSIONS = Object.freeze(["html", "liquid", "md"]);
 /** @param {string} file */
 export const isTemplate = (file) => TEMPLATE_EXTENSIONS.includes(path.extname(file).slice(1).toLowerCase());
 
+// An explicit false, null or empty string suppresses both the wrapper and
+// its data. Only front matter hasn't already passed through mergeData.
+/** @param {Record<string, unknown>} frontMatter @param {Record<string, unknown>} local @param {Record<string, unknown>} global */
+export function layoutKey(frontMatter, local, global) {
+	if (Object.hasOwn(frontMatter, "override:layout")) return frontMatter["override:layout"];
+	if (Object.hasOwn(frontMatter, "layout")) return frontMatter.layout;
+	return Object.hasOwn(local, "layout") ? local.layout : global.layout;
+}
+
 /** @param {string} path @param {(file: string) => boolean} exists */
 export function findLayout(path, exists) {
 	if (isTemplate(path) && exists(path)) return path;

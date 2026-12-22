@@ -3,7 +3,6 @@
  *
  * FAST_INACCURATE_BUILDS=1 enables multiple optimizations:
  * - Placeholder images (skips image processing and LQIP)
- * - Simplified filter_attributes (uses mock values)
  * - Skip linkification (URLs/emails/phones not auto-linked)
  *
  * PLACEHOLDER_IMAGES=1 only enables placeholder images without other optimizations.

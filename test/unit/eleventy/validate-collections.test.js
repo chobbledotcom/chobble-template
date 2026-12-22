@@ -109,6 +109,28 @@ describe("configureCollectionValidation", () => {
     );
   });
 
+  test("applies directory and page exclusions after layout data but before front matter", async () => {
+    const result = checkFiles({
+      "_layouts/article.html":
+        "---\ntags: special\neleventyExcludeFromCollections: true\n---",
+      "news/news.11tydata.js":
+        'export default { layout: "article", eleventyExcludeFromCollections: false };',
+      "news/local/story.md": "No header",
+      "news/local/draft.md": "---\ntags: draft\n---",
+      "news/local/draft.11tydata.js":
+        'export default { "override:eleventyExcludeFromCollections": ["draft"] };',
+      "news/open.md":
+        "---\ntags: visible\neleventyExcludeFromCollections: false\n---",
+      "news/open.11tydata.js":
+        "export default { eleventyExcludeFromCollections: true };",
+      "index.html":
+        "{{ collections.special }} {{ collections.visible }} {{ collections.draft }}",
+    });
+    await expect(result).rejects.toThrow(
+      "found:\n  - index.html:1 → collections.draft\n\nRegister",
+    );
+  });
+
   test("merges literal global module tags with JSON before exclusions", async () => {
     const result = checkFiles({
       "_data/tags.json": '["original"]',
