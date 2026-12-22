@@ -34,7 +34,7 @@ declare function $edge<T, K extends keyof T>(value: T, key: K): T[K];
 declare function $contains(value: unknown, needle: unknown): boolean;
 declare function $range(from: number, to: number): number[];
 declare function $lookup<T, K extends keyof NonNullable<T> | null | undefined>(object: T, key: K):
-  K extends keyof NonNullable<T> ? NonNullable<T>[K] : undefined;
+  T extends null | undefined ? undefined : K extends keyof T ? T[K] : undefined;
 import type { ArrayEntry } from "#lib/types/liquid-scope.js";
 type Entry<T> = T extends readonly unknown[] ? ArrayEntry<T> :
   T extends string ? T :
@@ -280,8 +280,9 @@ export const projectTemplate = async (
   isBlock,
 ) => {
   const context = newContext();
-  // A whole-object spread loses the narrower block type inside a split case.
-  if (isBlock) context.bindings.set("block", "$scope.block");
+  // Include the narrowed block explicitly: spreading $scope loses split variants.
+  // Like any initial value it can be reassigned, unlike a loop binding.
+  if (isBlock) context.assigned.set("block", "$block");
   const body = project((block ? blockParser : parser).parse(content), context);
   const declarations = Array.from(
     context.assigned,

@@ -22,10 +22,21 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
       {% unless forloop.last %}{{ links.first.text }}{% endunless %}{% endfor %}
       {% endcase %}`,
     "blocks/hero": `{% comment %}{{ block.bad }}{% endcomment %}
+      {% if block.image %}{% assign name = block.image %}{% endif %}
+      {{ name | renderContent: "md" }}
       {% if block.image %}{% image block.image, block.image_alt %}{% endif %}
       {% assign button = block.buttons | first %}{{ button.text }}
       {% assign final = block.buttons | last %}{{ final.href }}
+      {% assign hero = block %}
+      {% for block in block.buttons %}
+        {% assign block = hero %}{{ block.href }}
+      {% endfor %}
       {% include "design-system/hero-content.html", block: block %}`,
+    "blocks/cta": `{% assign key = "text" %}
+      {% if block.button %}
+        {{ block.button[key] | renderContent: "md" }}
+        {% assign block = block.button %}{{ block.href }}
+      {% endif %}`,
     "blocks/markdown": "{{ block.compact | default: true, allow_false: true }}",
     "blocks/faqs": `{% for faq in block.items %}{% if faq.question and faq.answer %}
       {{ faq.answer | renderContent: "md" }}{% endif %}
@@ -83,7 +94,11 @@ beforeAll(() => {
 {% if faq.answer == blank %}{{ faq.answer | renderContent: "md" }}{% endif %}{% endfor %}`,
     "blocks/stats": `{{ block.items['first'].tyop }}
 {% for item in block.items offset: contnue %}{{ item }}{% endfor %}`,
-    "blocks/cta": `{% include "design-system/button.html", text: "a", href: "/", variant: "primary", typo: true %}`,
+    "blocks/cta": `{% include "design-system/button.html", text: "a", href: "/", variant: "primary", typo: true %}
+{% assign key = "text" %}{{ block.button[key] | renderContent: "md" }}
+{% if block.button %}{% assign block = block.button %}
+{{ block.content }}
+{% include "design-system/blocks/markdown.html" %}{% endif %}`,
     "blocks/image-background": `{% image 123, "alt" %}`,
     "blocks/include": "{% include block.flie %}",
     split: `{% case block.type %}{% when "split-image" %}{{ block.figure_html }}{% endcase %}`,
@@ -117,6 +132,12 @@ test.each([
   ["quoted first property", /stats\.html\(1,\d+\).*'tyop'/],
   ["unknown offset", /stats\.html\(2,\d+\).*'contnue'/],
   ["include argument", /cta\.html\(1,\d+\).*'typo'/],
+  ["dynamic key on an optional button", /cta\.html\(2,\d+\).*undefined/],
+  ["field on a reassigned block", /cta\.html\(4,\d+\).*'content'/],
+  [
+    "reassigned block inherited by an include",
+    /cta\.html\(5,\d+\).*not assignable/,
+  ],
   ["shortcode argument", /image-background\.html\(1,10\).*not assignable/],
   ["dynamic include path", /include\.html\(1,\d+\).*'flie'/],
   ["wrong split variant", /split\.html\(1,\d+\).*'figure_html'/],

@@ -81,6 +81,9 @@ eleventyComputed:
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
 {% for link in links %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
+{% assign first_link = links | first %}{% assign last_link = links | last %}
+{% if first_link.href %}{{ first_link.href | renderContent: "md" }}{% endif %}
+{% if last_link.href %}{{ last_link.href | renderContent: "md" }}{% endif %}
 {% assign selected = links | slice: 0, 2 %}
 {% for link in selected %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
 {{ links[1].href }} {{ selected | map: 'href' | join: ',' }} {{ links | map: 'href' | join: ',' }}`,
