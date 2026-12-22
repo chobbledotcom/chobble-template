@@ -66,14 +66,15 @@ ordinary feature tests must still exercise production behavior.
 **Bad:**
 ```javascript
 // Tests source text - breaks on any rename or reformat
-const source = readFileSync("src/_lib/collections/news.js", "utf-8");
+const source = readFileSync("src/_lib/collections/listings.js", "utf-8");
 expect(source).toContain("sortByDateDescending");
 ```
 
 **Good:**
 ```javascript
 // Tests behavior - the registered collection returns sorted items
-const collection = configureAndGetCollection(configureNews, "news", items);
+const { collections } = createMockEleventyConfig(configureListings);
+const collection = collections.news(collectionApi(items));
 expect(collection.map((item) => item.data.title)).toEqual(["newer", "older"]);
 ```
 

@@ -14,14 +14,7 @@ import {
 // Test Helpers to reduce duplication
 // ============================================
 
-/**
- * Create a configured file utils mock config.
- */
-const createConfiguredMock = () => {
-  const mockConfig = createMockEleventyConfig();
-  configureFileUtils(mockConfig);
-  return mockConfig;
-};
+const createConfiguredMock = () => createMockEleventyConfig(configureFileUtils);
 
 /**
  * Run a test with configured file utils in a mocked CWD.

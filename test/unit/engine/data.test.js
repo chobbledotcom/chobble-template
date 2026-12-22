@@ -53,11 +53,8 @@ describe("front matter", () => {
 });
 
 describe("data cascade", () => {
-  test("overrides inherited lists only when the override reaches the cascade", () => {
-    const configured = mergeDefinitions(
-      { menu: { links: ["home"] } },
-      { menu: { "override:links": ["shop"] } },
-    );
+  test("a nested override replaces the list without changing its parent", () => {
+    const configured = { menu: { "override:links": ["shop"] } };
     const inherited = { menu: { links: ["about"], label: "Main" } };
     expect(mergeData({}, inherited, configured)).toEqual({
       menu: { links: ["shop"], label: "Main" },

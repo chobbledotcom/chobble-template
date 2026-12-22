@@ -25,8 +25,11 @@ import { findLayout, isTemplate } from "#engine/TemplateFileSlug.js";
 import { SRC_DIR } from "#lib/paths.js";
 import { frozenSet } from "#utils/fp/set.js";
 
-/** Liquid properties that look like collection names but are not */
-const IGNORED_PROPERTIES = frozenSet(["size", "length"]);
+const ADD_COLLECTION = /\.addCollection\(\s*"([^"]+)"/g;
+const TAG_ARRAY = /"?tags"?\s*:\s*\[\s*"([^"]+)"\s*\]/g;
+const TAG_STRING = /"?tags"?\s*:\s*"([^"]+)"/g;
+const DOT_ACCESS = /collections\.([a-zA-Z_][\w-]*)/g;
+const BRACKET_ACCESS = /collections\[(["'])([^\r\n]+?)\1\]/g;
 
 /** Match literal names without executing directory modules. */
 const ADD_COLLECTION_PATTERN = /\.addCollection\(\s*["']([^"']+)["']/g;
@@ -223,7 +226,7 @@ export const configureCollectionValidation = (
       const details = violations.join("\n");
       throw new Error(
         "Unregistered collection references found:\n" +
-          `${details}\n\nRegister via addCollection() or fix the typo.`,
+          `${violations.join("\n")}\n\nRegister via addCollection() or fix the typo.`,
       );
     }
   });

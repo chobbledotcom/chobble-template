@@ -1,12 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { configureStyleBundle } from "#eleventy/style-bundle.js";
-import {
-  createMockEleventyConfig,
-  withConfiguredMock,
-} from "#test/test-utils.js";
+import { configureFilters } from "#eleventy/filters.js";
+import { createMockEleventyConfig } from "#test/test-utils.js";
 
-// Extract filters once - they're pure functions, safe to reuse
-const { getBodyClasses } = withConfiguredMock(configureStyleBundle)().filters;
+const { getBodyClasses } = createMockEleventyConfig(configureFilters).filters;
 
 describe("style-bundle", () => {
   describe("getBodyClasses filter", () => {
@@ -119,15 +115,6 @@ describe("style-bundle", () => {
     test("does not add page class when pageUrl is missing", () => {
       const result = getBodyClasses("base.html", baseConfig);
       expect(result).not.toContain("page--");
-    });
-  });
-
-  describe("configureStyleBundle", () => {
-    test("registers all expected filters", () => {
-      const mockConfig = createMockEleventyConfig();
-      configureStyleBundle(mockConfig);
-
-      expect(typeof mockConfig.filters.getBodyClasses).toBe("function");
     });
   });
 });

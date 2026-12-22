@@ -11,18 +11,6 @@ import {
   normaliseSlug,
 } from "#utils/slug-utils.js";
 
-/**
- * Directory data for every content collection, keyed by the directory under
- * src/ that holds it.
- *
- * Each `src/<collection>/<collection>.11tydata.js` only re-exports its entry
- * here, so the collection's behaviour is template code while its directory
- * holds nothing but content. A site that drops a collection deletes the
- * directory without deleting logic its tests (or a later re-enable) rely on;
- * the test site factory writes the same one-line re-export into the sites it
- * builds.
- */
-
 /** @param {*} data */
 const categorySlug = (data) =>
   data["guide-category"] ? normaliseSlug(data["guide-category"]) : undefined;
@@ -31,7 +19,8 @@ const categorySlug = (data) =>
 const propertySlug = (data) =>
   data.property ? normaliseSlug(data.property) : undefined;
 
-const DIRECTORY_DATA = {
+/** Defaults keyed by input-relative directory, independent of the site's content. */
+export const directoryData = {
   pages: {
     tags: ["pages"],
     eleventyComputed: {
@@ -110,15 +99,3 @@ const DIRECTORY_DATA = {
     eleventyExcludeFromCollections: false,
   },
 };
-
-/**
- * The directory data for one collection's `src/<collection>/` directory, or
- * undefined for a directory that is not a template collection.
- * @param {string} collection
- */
-const directoryData = (collection) =>
-  /** @type {Record<string, object | undefined>} */ (DIRECTORY_DATA)[
-    collection
-  ];
-
-export { directoryData };

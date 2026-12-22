@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { configureIconify } from "#media/iconify.js";
+import { configureFilters } from "#eleventy/filters.js";
 import {
+  createMockEleventyConfig,
   fs,
   path,
-  withConfiguredMock,
   withMockFetch,
   withSubDirAsync,
 } from "#test/test-utils.js";
@@ -13,7 +13,7 @@ const SAMPLE_SVG =
 const ICONS_SUBDIR = "src/assets/icons/iconify";
 
 const { icon, renderIcon, socialIcon } =
-  withConfiguredMock(configureIconify)().filters;
+  createMockEleventyConfig(configureFilters).filters;
 
 describe("iconify", () => {
   describe("icon filter validation", () => {

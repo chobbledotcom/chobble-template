@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
-import { LOCAL_DATA_SUFFIX } from "./Data/TemplateData.js";
 import { TEMPLATE_EXTENSIONS } from "./TemplateFileSlug.js";
 import TemplatePassthrough from "./TemplatePassthrough.js";
 import { dirContains } from "./Util/PathNormalizer.js";
@@ -35,7 +34,7 @@ export class Files {
 		this.dataGlob = `${data}**/*.{json,js}`;
 		this.ignoreFiles = new Set(["./.eleventyignore", `${input}.eleventyignore`, "./.gitignore"]);
 
-		const ignored = new Set();
+		const ignored = new Set(["**/node_modules/**", ".git/**"]);
 		for (const file of this.ignoreFiles) readIgnores(file, ignored);
 		if (!dirContains(output, input)) ignored.add(`${output}**`);
 		const dependencies = new Set();
@@ -44,15 +43,9 @@ export class Files {
 		}
 
 		// Layouts, data and static files trigger rebuilds but are not templates.
-		this.templateIgnores = [...ignored, ...config.ignores, ...dependencies, ...this.passthrough.globs];
-		this.watchIgnores = [...ignored, ...config.watchIgnores];
-		this.watchTargets = [
-			this.templateGlob,
-			`${input}**/*${LOCAL_DATA_SUFFIX}`,
-			...dependencies,
-			...this.passthrough.globs,
-			...this.ignoreFiles,
-		];
+		this.templateIgnores = [...ignored, ...dependencies, ...this.passthrough.globs];
+		this.watchIgnores = [...ignored];
+		this.watchTargets = [input, ...this.ignoreFiles];
 	}
 
 	getFiles() {
