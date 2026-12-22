@@ -163,7 +163,11 @@ const assign = (node, context) => {
   const name = id.content;
   const body = captured ? project(node.templates, context) : "";
   const value = assignmentValue(node, context.locals);
-  const local = context.assigned.get(name) || `$local${context.assigned.size}`;
+  const current = context.assigned.get(name);
+  const local =
+    current && current !== "$scope.block"
+      ? current
+      : `$local${context.assigned.size}`;
   context.assigned.set(name, local);
   return [body, span(id, local), " = ", value, ";\n"];
 };
@@ -280,14 +284,14 @@ export const projectTemplate = async (
   isBlock,
 ) => {
   const context = newContext();
-  // Include the narrowed block explicitly: spreading $scope loses split variants.
-  // Like any initial value it can be reassigned, unlike a loop binding.
-  if (isBlock) context.assigned.set("block", "$block");
-  const body = project((block ? blockParser : parser).parse(content), context);
-  const declarations = Array.from(
-    context.assigned,
-    ([key, name]) =>
-      `let ${name}; ${name} = $initial($scope, ${JSON.stringify(key)});\n`,
+  // Keep the schema type until an actual assignment. An uninitialized let
+  // loses it under noImplicitAny: false; spreading $scope loses split narrowing.
+  if (isBlock) context.assigned.set("block", "$scope.block");
+  const body = project(parser.parse(content), context);
+  const declarations = Array.from(context.assigned, ([key, name]) =>
+    name === "$scope.block"
+      ? ""
+      : `let ${name}; ${name} = $initial(${JSON.stringify(key)});\n`,
   );
   // The computed field can read its own pre-computation value.
   const input =
