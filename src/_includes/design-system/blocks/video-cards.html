@@ -13,7 +13,7 @@ Parameters (via block object):
 
 {%- include "design-system/block-intro.html" -%}
 
-<ul class="items video-cards{% if block.expand %} expanded{% endif %}" role="list">
+<ul class="items{% if block.expand %} expanded{% endif %}" role="list">
   {%- for video in block.videos -%}
   <li>
     {%- include "design-system/video-facade.html", video_id: video.id, name: video.name, thumbnail_url: video.thumbnail_url -%}
