@@ -269,7 +269,6 @@ export {
   cleanupTempDir,
   // Collection API mocks
   collectionApi,
-  createConsoleCapture,
   createExtractor,
   createFrontmatter,
   // Temp file management
