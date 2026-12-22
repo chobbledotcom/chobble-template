@@ -26,6 +26,7 @@ import {
   split,
 } from "#utils/fp/array.js";
 import { fromPairs, frozenObject } from "#utils/fp/object.js";
+import { parseBodyClasses } from "#utils/theme.js";
 
 export const SCOPES = ["header", "nav", "article", "form", "button"];
 
@@ -62,7 +63,6 @@ export function parseThemeContent(themeContent) {
   if (!themeContent) return { root: {}, scopes: {}, bodyClasses: [] };
 
   const rootMatch = themeContent.match(/:root\s*\{([^}]*)\}/s);
-  const classesMatch = themeContent.match(/\/\* body_classes: (.+) \*\//);
 
   const parsedScopePairs = SCOPES.flatMap((scope) => {
     const pattern =
@@ -76,12 +76,7 @@ export function parseThemeContent(themeContent) {
   return {
     root: rootMatch ? parseCssBlock(rootMatch[1]) : {},
     scopes: fromPairs(parsedScopePairs),
-    bodyClasses: classesMatch
-      ? pipe(
-          split(","),
-          map((s) => s.trim()),
-        )(classesMatch[1])
-      : [],
+    bodyClasses: parseBodyClasses(themeContent),
   };
 }
 

@@ -1,17 +1,14 @@
 import { describe, expect, test } from "vitest";
+import { configureGuides } from "#collections/guides.js";
+import { configureFilters } from "#eleventy/filters.js";
 import {
-  configureGuides,
-  createGuideCategoriesCollection,
-  createGuidePagesCollection,
-  generalGuides,
-  guidesByCategory,
-  guidesForProperty,
-} from "#collections/guides.js";
-import {
-  collectionApi,
   createMockEleventyConfig,
   expectResultTitles,
 } from "#test/test-utils.js";
+
+const { generalGuides, guidesByCategory, guidesForProperty } =
+  createMockEleventyConfig(configureFilters).filters;
+const { collections } = createMockEleventyConfig(configureGuides);
 
 /** Create a guide page with name and category */
 const guide = (name, category) => ({
@@ -115,61 +112,30 @@ describe("guides", () => {
     expect(pagesCopy).toEqual(originalPages);
   });
 
-  test("Adds guidesByCategory filter", () => {
-    const mockConfig = createMockEleventyConfig();
-
-    configureGuides(mockConfig);
-
-    expect(typeof mockConfig.filters.guidesByCategory).toBe("function");
-    expect(mockConfig.filters.guidesByCategory).toBe(guidesByCategory);
+  test("groups bare and CMS references under the same category", () => {
+    const pages = guides([
+      ["One", "widgets"],
+      ["Two", "guide-categories/widgets.md"],
+      ["Three", "guide-categories/widgets"],
+    ]);
+    expectResultTitles(guidesByCategory(pages, "widgets"), [
+      "One",
+      "Two",
+      "Three",
+    ]);
   });
 
-  test("Adds generalGuides filter", () => {
-    const mockConfig = createMockEleventyConfig();
-
-    configureGuides(mockConfig);
-
-    expect(mockConfig.filters.generalGuides).toBe(generalGuides);
-  });
-
-  test("Adds guidesForProperty filter", () => {
-    const mockConfig = createMockEleventyConfig();
-
-    configureGuides(mockConfig);
-
-    expect(mockConfig.filters.guidesForProperty).toBe(guidesForProperty);
-  });
-
-  test("Registers the guide-pages collection on Eleventy config", () => {
-    const mockConfig = createMockEleventyConfig();
-
-    configureGuides(mockConfig);
-
-    expect(mockConfig.collections["guide-pages"]).toBe(
-      createGuidePagesCollection,
-    );
-  });
-
-  test("Registers the guide-categories collection on Eleventy config", () => {
-    const mockConfig = createMockEleventyConfig();
-
-    configureGuides(mockConfig);
-
-    expect(mockConfig.collections["guide-categories"]).toBe(
-      createGuideCategoriesCollection,
-    );
-  });
-
-  test("guide-pages collection keeps every guide page in order", () => {
-    const pages = [
-      { data: { name: "First", tags: ["guide-pages"] } },
-      { data: { name: "Hidden", tags: ["guide-pages"], no_index: true } },
-      { data: { name: "Last", tags: ["guide-pages"] } },
-    ];
-
-    const result = createGuidePagesCollection(collectionApi(pages));
-
-    expectResultTitles(result, ["First", "Hidden", "Last"]);
+  test("keeps guide pages in build order without mixing in categories", () => {
+    const tagged = {
+      "guide-pages": [
+        guide("Zebra"),
+        { data: { name: "Apple", no_index: true } },
+      ],
+      "guide-categories": [guideCategory("Help")],
+    };
+    const api = { getFilteredByTag: (tag) => tagged[tag] };
+    expectResultTitles(collections["guide-pages"](api), ["Zebra", "Apple"]);
+    expectResultTitles(collections["guide-categories"](api), ["Help"]);
   });
 });
 

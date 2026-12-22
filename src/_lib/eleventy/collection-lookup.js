@@ -14,7 +14,6 @@
  * {% assign author = collections.team | getBySlug: authorSlug %}
  */
 
-import { registerFilters } from "#eleventy/register.js";
 import { unique } from "#utils/fp/array.js";
 import { indexBy } from "#utils/fp/memoize.js";
 import { normaliseSlug } from "#utils/slug-utils.js";
@@ -116,23 +115,3 @@ export const getItemsByPath = (collection, paths) => {
   };
   return unique(paths.flatMap(resolvePath));
 };
-
-/**
- * Configure collection lookup filter for Eleventy.
- *
- * Replaces O(n) patterns like:
- *   {% assign item = collection | where: "fileSlug", slug | first %}
- *
- * With O(1) lookups:
- *   {% assign item = collection | getBySlug: slug %}
- *
- * If the slug is not found, the build will fail with an error indicating
- * the problematic slug - this catches data errors early.
- *
- * @param {import("#lib/types").UserConfig} eleventyConfig
- */
-export const configureCollectionLookup = (eleventyConfig) =>
-  registerFilters(eleventyConfig)({
-    getBySlug,
-    getItemsByPath,
-  });

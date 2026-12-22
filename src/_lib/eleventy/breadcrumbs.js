@@ -8,7 +8,6 @@
  */
 
 import strings from "#data/strings.js";
-import { registerFilters } from "#eleventy/register.js";
 import { canonicalUrl } from "#utils/canonical-url.js";
 import { translationForUrl } from "#utils/i18n.js";
 
@@ -17,35 +16,6 @@ const PARENT_URL_MAP = {
   [strings.news_name]: `/${strings.news_permalink_dir}/`,
   [strings.guide_name]: `/${strings.guide_permalink_dir}/`,
   [strings.product_name]: `/${strings.product_permalink_dir}/`,
-};
-
-/**
- * The URL of the collection index a page sits under, in the page's own
- * language. A named parent has a base-language index whose counterpart, if the
- * site has paired one, comes from the translation groups; anything else is the
- * page's own first path segment under its language prefix. For the base
- * language, whose prefix is "/", both read exactly as they did before any of
- * this existed.
- * @param {string|undefined} navigationParent - Navigation parent name
- * @param {string} pageUrl - The current page's URL
- * @param {import("#lib/types").Language} pageLanguage - The page's language
- * @param {Array<Record<string, string>>} translations - Pages that say the same
- *   thing, keyed by language code
- * @returns {string}
- */
-const getIndexUrl = (navigationParent, pageUrl, pageLanguage, translations) => {
-  const baseIndex =
-    navigationParent === undefined
-      ? undefined
-      : PARENT_URL_MAP[navigationParent];
-  if (baseIndex) {
-    const group = translationForUrl(baseIndex, translations);
-    const translated = group ? group[pageLanguage.code] : undefined;
-    return translated === undefined ? baseIndex : translated;
-  }
-  const withinLanguage = pageUrl.slice(pageLanguage.home_url.length);
-  const [segment] = withinLanguage.split("/").filter(Boolean);
-  return `${pageLanguage.home_url}${segment}/`;
 };
 
 /**
@@ -71,12 +41,21 @@ const breadcrumbsFilter = (
   const home = { label: pageLanguage.home_label, url: pageLanguage.home_url };
   if (page.url === home.url) return [];
 
-  const indexUrl = getIndexUrl(
-    navigationParent,
-    page.url,
-    pageLanguage,
-    translations,
-  );
+  // Prefer a translated collection index; otherwise infer the parent from
+  // the first segment after the language prefix for unnamed collections.
+  const getIndexUrl = () => {
+    const base = navigationParent && PARENT_URL_MAP[navigationParent];
+    if (base) {
+      const translated = translationForUrl(base, translations)?.[
+        pageLanguage.code
+      ];
+      return translated === undefined ? base : translated;
+    }
+    const withinLanguage = page.url.slice(home.url.length);
+    const [segment] = withinLanguage.split("/").filter(Boolean);
+    return `${home.url}${segment}/`;
+  };
+  const indexUrl = getIndexUrl();
 
   if (page.url === indexUrl) {
     return [home, { label: navigationParent || title, url: null }];
@@ -130,24 +109,4 @@ const withSchemaLanguage = (meta, pageLanguage) => ({
   language: pageLanguage.hreflang,
 });
 
-/**
- * Configure breadcrumbs in Eleventy
- * @param {import("#lib/types").UserConfig} eleventyConfig
- */
-const configureBreadcrumbs = (eleventyConfig) => {
-  /* jscpd:ignore-start -- declaration data: registered filter map */
-  registerFilters(eleventyConfig)({
-    breadcrumbsFilter,
-    withSchemaBreadcrumbs,
-    withSchemaLanguage,
-  });
-  /* jscpd:ignore-end */
-};
-
-export {
-  breadcrumbsFilter,
-  configureBreadcrumbs,
-  getIndexUrl,
-  withSchemaBreadcrumbs,
-  withSchemaLanguage,
-};
+export { breadcrumbsFilter, withSchemaBreadcrumbs, withSchemaLanguage };

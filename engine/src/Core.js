@@ -1,10 +1,11 @@
+import { posix as path } from "node:path";
 import { styleText } from "node:util";
 import pkg from "../package.json" with { type: "json" };
-import TemplateData from "./Data/TemplateData.js";
 import { BuildError, formatError } from "./Errors.js";
 import { Files } from "./Files.js";
+import { reloadEvent } from "./Serve.js";
 import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
-import TemplateWriter from "./TemplateWriter.js";
+import { writeSite } from "./TemplateWriter.js";
 import ConsoleLogger, { reportFatal } from "./Util/ConsoleLogger.js";
 import { fileKey, stripDotSlash } from "./Util/PathNormalizer.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
@@ -14,6 +15,7 @@ export default class Core {
 	#modules;
 	#watcher;
 	#server;
+	#port;
 	#pending;
 	#timer;
 	#building = false;
@@ -21,11 +23,6 @@ export default class Core {
 
 	constructor(options = {}) {
 		this.options = options;
-		this.incremental = options.incremental ?? false;
-	}
-
-	static getVersion() {
-		return pkg.version;
 	}
 
 	// The file index and compiled functions cannot survive a change of directories.
@@ -36,24 +33,6 @@ export default class Core {
 		this.#logger.isVerbose = !this.options.quietMode;
 	}
 
-	#createWriter(changes) {
-		const { config } = this;
-		if (!this.files || !changes.length) this.files = new Files(config);
-		const templateData = new TemplateData(config, this.files);
-
-		// A layout, include or global data change requires a full build.
-		const incremental = this.incremental &&
-			changes.every((file) => config.directories.isTemplateFile(file));
-		const build = {
-			config,
-			templateData,
-			dryRun: this.options.dryRun ?? false,
-			trackCollections: this.incremental,
-			incrementalFiles: incremental ? changes : [],
-		};
-		return new TemplateWriter(build, this.files);
-	}
-
 	async write() {
 		await this.#build([]);
 	}
@@ -62,10 +41,14 @@ export default class Core {
 		const start = performance.now();
 		if (!this.config || reset) await this.#configure();
 		else if (!changes.length) this.config.templateCache.clear();
-		const writer = this.#createWriter(reset ? [] : changes);
 		const { config } = this;
-		await config.emit("eleventy.before");
-		const result = await writer.write();
+		if (reset || !this.files || !changes.length) this.files = new Files(config);
+		try {
+			await config.emit("eleventy.before");
+		} catch (cause) {
+			throw new BuildError("Error running eleventy.before", cause);
+		}
+		const result = await writeSite(config, this.files, reset ? [] : changes, this.options);
 		await config.emit("eleventy.after", { dir: config.directories });
 		this.#logBuild(result, performance.now() - start);
 		return result.copies;
@@ -98,12 +81,9 @@ export default class Core {
 		const { Watch } = await import("./Watch.js");
 		await this.#watcher?.close();
 		if (this.#closing) return;
-		const watcher = new Watch(this.config);
-		this.#watcher = watcher;
-		await watcher.start(this.files, this.#modules.files());
-		for (const event of ["add", "change", "unlink"]) {
-			watcher.on(event, (path) => this.#enqueue(event, path));
-		}
+		this.#watcher = new Watch();
+		await this.#watcher.start(this.files, this.#modules.files(),
+			(event, path) => this.#enqueue(event, path));
 	}
 
 	#enqueue(event, path) {
@@ -132,7 +112,7 @@ export default class Core {
 					if (!(error instanceof BuildError)) throw error;
 					const message = formatError(error);
 					this.#logger.error(`Watch build failed:\n${message}`);
-					this.#server?.sendError(message);
+					this.#server?.broadcast({ type: "eleventy.error", message });
 				}
 			}
 			if (!this.#closing) this.#logger.log("Waiting…");
@@ -147,7 +127,7 @@ export default class Core {
 	async #rebuild(batch) {
 		const changes = Array.from(batch.keys());
 		const affected = this.#modules.invalidate(changes);
-		const reset = affected.has(CONFIG_FILE) || changes.some(this.#watcher.resetsConfig);
+		const reset = affected.has(CONFIG_FILE);
 		const ignoresChanged = changes.some((file) => this.files.ignoreFiles.has(file));
 		for (const [file, event] of batch) {
 			if (event !== "change") this.files = undefined;
@@ -160,13 +140,23 @@ export default class Core {
 		if (this.#closing) return;
 		if (reset || ignoresChanged) await this.#startWatch();
 		else this.#watcher.addModules(this.#modules.takeNewFiles());
-		await this.#server?.reload(this.config, changes, copies);
+		const server = this.#server;
+		if (!server) return;
+		const { directories, pathPrefix } = this.config;
+		if (server.dir !== directories.output || server.prefix !== path.join("/", pathPrefix, "/")) {
+			await server.close();
+			if (!this.#closing) await this.serve(this.#port);
+		} else {
+			server.broadcast(reloadEvent(server.prefix, this.config, changes, copies));
+		}
 	}
 
 	async serve(port) {
-		const { default: Serve } = await import("./Serve.js");
-		this.#server = new Serve(this.#logger, port);
-		return this.#server.start(this.config);
+		const { default: DevServer } = await import("@chobble/dev-server");
+		const { directories, pathPrefix } = this.config;
+		this.#port = port;
+		this.#server = new DevServer(directories.output, { logger: this.#logger, pathPrefix });
+		return (await this.#server.serve(port)).href;
 	}
 
 	close() {
