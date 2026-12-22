@@ -298,8 +298,8 @@ export const projectTemplate = async (
   paths,
 ) => {
   const context = newContext(paths);
-  // A whole-object spread loses the narrower block type inside a split case.
-  if (schema) context.bindings.set("block", "$scope.block");
+  // Keep split variants narrowed in includes until an explicit reassignment.
+  if (schema) context.assigned.set("block", "$block");
   const nodes = block
     ? blockParser.parse(content)
     : parser.parse(content, file);

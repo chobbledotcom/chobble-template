@@ -56,8 +56,9 @@ const pageScope = (file, scopes, { data, pagination, computed }, block) => {
     : "";
   return `
     import type { Scope, Includes, PaginationSource, PipeDelimited } from "#lib/types/liquid-scope.js";
-    type Inputs = Includes<${scopes.shared}, ${scopes.targets.RenderFile}>;
-    type Embedded = ${scopes.targets.embedded};
+    declare global { interface LiquidPartials { ${partial} } }
+    type Inputs = Includes<${scopes.shared}, keyof LiquidPartials | ${scopes.targets.RenderFile}>;
+    type Embedded = keyof LiquidPartials | ${scopes.targets.embedded};
     const $front = ${JSON.stringify(data)} as const;
     type SourcePath = ${JSON.stringify(pagination ? pagination.source : [])};
     type AliasPath = ${JSON.stringify(pagination ? pagination.alias : [])};
