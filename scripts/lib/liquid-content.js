@@ -114,7 +114,7 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
     collectStrings(yaml, false, node, fragments, key);
     const target = pagePath(data, key);
     const replaced = replacedPath(effective, target);
-    if (target[0] === "blocks") setPageData(effective, target, node);
+    setPageData(effective, target, node);
     // Mask only the overwritten input, leaving sibling fields and any
     // other uses of the same YAML anchor in the original page intact.
     if (getData(remaining, replaced) !== undefined)
