@@ -25,10 +25,10 @@ export async function loadConfig(options, logger) {
 
 	Object.freeze(config.directories);
 	if (config.stylesheet) {
-		const { name, compile } = config.stylesheet;
+		const { name } = config.stylesheet;
 		const { input, output } = config.directories;
 		config.stylesheet = {
-			name, compile, inputPath: `${input}${name}.scss`,
+			...config.stylesheet, inputPath: `${input}${name}.scss`,
 			...outputLocations(`${name}.css`, output),
 		};
 	}

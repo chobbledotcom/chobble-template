@@ -22,6 +22,8 @@ export default class UserConfig {
     stylesheet?: {
         name: string;
         compile(source: string, path: string): Promise<string>;
+        /** Opt into stylesheet-only rebuild and reload for inputs that cannot affect HTML. */
+        cssOnly?(file: string): boolean;
     };
     addGlobalData(name: string, data: unknown): this;
     transformHtml?: (html: string) => string | Promise<string>;

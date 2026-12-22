@@ -189,7 +189,7 @@ const popupSlideAlts = (dialog) =>
   [...dialog.querySelectorAll(".popup-slide img")].map((img) => img.alt);
 
 // ============================================
-// Curried Factory Functions for Mock Config
+// Mock config
 // ============================================
 
 const createMapMethod = (propName) =>
@@ -198,13 +198,18 @@ const createMapMethod = (propName) =>
     this[propName][name] = value;
   };
 
-const createMockEleventyConfig = () => ({
-  addCollection: createMapMethod("collections"),
-  addFilter: createMapMethod("filters"),
-  addShortcode: createMapMethod("shortcodes"),
-  on: createMapMethod("eventHandlers"),
-  pathPrefix: "/",
-});
+/** Optionally apply a synchronous configurator before returning the mock. */
+const createMockEleventyConfig = (configure) => {
+  const config = {
+    addCollection: createMapMethod("collections"),
+    addFilter: createMapMethod("filters"),
+    addShortcode: createMapMethod("shortcodes"),
+    on: createMapMethod("eventHandlers"),
+    pathPrefix: "/",
+  };
+  configure?.(config);
+  return config;
+};
 
 // ============================================
 // Test Fixture Factories
@@ -245,22 +250,6 @@ const expectResultTitles = expectDataArray("name");
 const collectionApi = (items) => ({
   getFilteredByTag: () => items,
 });
-
-// ============================================
-// Curried Config Mock Factories
-// ============================================
-
-/** Run a configurator and expose its registered callbacks. */
-const withConfiguredMock = (configureFn) => () => {
-  const mockConfig = createMockEleventyConfig();
-  configureFn(mockConfig);
-  return {
-    mockConfig,
-    filters: mockConfig.filters || {},
-    collections: mockConfig.collections || {},
-    shortcodes: mockConfig.shortcodes || {},
-  };
-};
 
 // ============================================
 // Exports
@@ -333,9 +322,7 @@ export {
   srcDir,
   TEST_FILES,
   toData,
-  // Curried config mock factories
   withChdirAsync,
-  withConfiguredMock,
   withMockedCwd,
   withMockedCwdAsync,
   withMockedProcessExit,

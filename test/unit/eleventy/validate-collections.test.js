@@ -1,168 +1,57 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { configureCollectionValidation } from "#eleventy/validate-collections.js";
 import {
   createMockEleventyConfig,
+  createTempFile,
+  fs,
+  path,
   srcDir,
   withTempDir,
 } from "#test/test-utils.js";
 
-/**
- * Helper: set up the plugin and return the eleventy.before handler.
- */
-const getHandler = (srcDir) => {
-  const mockConfig = createMockEleventyConfig();
-  configureCollectionValidation(mockConfig, srcDir);
-  return mockConfig.eventHandlers["eleventy.before"];
-};
-
-/**
- * Helper: create a file inside a temp directory, creating parent dirs.
- */
-const writeFile = (base, relativePath, content) => {
-  const fullPath = path.join(base, relativePath);
-  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-  fs.writeFileSync(fullPath, content);
-};
-
-/**
- * Helper: set up a temp dir with app.js and views/page.html, then call fn with the handler.
- */
-const withPageHandler = (label, html, fn) => {
-  withTempDir(label, (tempDir) => {
-    writeFile(tempDir, "app.js", "");
-    writeFile(tempDir, "views/page.html", html);
-    fn(getHandler(tempDir));
-  });
+const getHandler = (dir) => {
+  const config = createMockEleventyConfig();
+  configureCollectionValidation(config, dir);
+  return config.eventHandlers["eleventy.before"];
 };
 
 describe("configureCollectionValidation", () => {
-  test("registers an eleventy.before event handler", () => {
-    const mockConfig = createMockEleventyConfig();
-    configureCollectionValidation(mockConfig);
-    expect(mockConfig.eventHandlers["eleventy.before"]).toBeDefined();
-  });
-
-  test("does not throw when all collection references are registered", () => {
-    withTempDir("valid-collections", (tempDir) => {
-      writeFile(
-        tempDir,
-        "collections/collections.js",
-        'eleventyConfig.addCollection("products", fn);',
+  test("reports every unresolved reference, even after valid ones on the same line", () => {
+    withTempDir("collection-references", (dir) => {
+      fs.mkdirSync(path.join(dir, "views/nested"), { recursive: true });
+      createTempFile(dir, "app.js", 'config.addCollection("products", fn);');
+      createTempFile(dir, "team.json", '{ "tags": ["team"] }');
+      createTempFile(dir, "walks.json", '{ "tags": "walks" }');
+      createTempFile(
+        dir,
+        "views/nested/index.html",
+        `{{ collections.products.size }} {{ collections.all }}
+{{ collections.team }} {{ collections["walks"] }} {{ collections['missing'] }}
+{{ collections.size }} {{ collections.typo }} {{ collections["absent"] }} {{ collections.length }}`,
       );
-      writeFile(
-        tempDir,
-        "pages/index.html",
-        "<p>{{ collections.products.size }}</p>",
+      expect(getHandler(dir)).toThrow(
+        new Error(`Unregistered collection references found:
+  - views/nested/index.html:2 → collections.missing
+  - views/nested/index.html:3 → collections.typo
+  - views/nested/index.html:3 → collections.absent
+
+Register via addCollection() or fix the typo.`),
       );
-      const handler = getHandler(tempDir);
-      expect(() => handler()).not.toThrow();
     });
   });
 
-  test("throws when template references an unregistered collection", () => {
-    withTempDir("unregistered-collection", (tempDir) => {
-      writeFile(tempDir, "app.js", "");
-      writeFile(
-        tempDir,
-        "pages/index.html",
-        "<p>{{ collections.nonexistent }}</p>",
+  test("rescans registrations and Liquid files on subsequent builds", () => {
+    withTempDir("collection-rebuild", (dir) => {
+      const validate = getHandler(dir);
+      createTempFile(dir, "page.liquid", "{{ collections.posts }}");
+      expect(validate).toThrow("page.liquid:1 → collections.posts");
+      createTempFile(dir, "posts.js", 'export default { tags: ["posts"] };');
+      createTempFile(dir, "other.liquid", "{{ collections.other }}");
+      expect(validate).toThrow(
+        new Error(
+          "Unregistered collection references found:\n  - other.liquid:1 → collections.other\n\nRegister via addCollection() or fix the typo.",
+        ),
       );
-      const handler = getHandler(tempDir);
-      expect(() => handler()).toThrow(/Unregistered collection references/);
-    });
-  });
-
-  test("error message includes file path and line number", () => {
-    withTempDir("error-details", (tempDir) => {
-      writeFile(tempDir, "app.js", "");
-      writeFile(
-        tempDir,
-        "pages/shop.html",
-        "line one\n{{ collections.bogus }}\n",
-      );
-      const handler = getHandler(tempDir);
-      expect(() => handler()).toThrow(/pages\/shop\.html:2/);
-    });
-  });
-
-  test("error message includes the unregistered collection name", () => {
-    withPageHandler("error-name", "{{ collections.typoName }}", (handler) => {
-      expect(() => handler()).toThrow(/collections\.typoName/);
-    });
-  });
-
-  test("detects bracket notation references", () => {
-    withPageHandler(
-      "bracket-notation",
-      '{{ collections["missing"] }}',
-      (handler) => {
-        expect(() => handler()).toThrow(/collections\.missing/);
-      },
-    );
-  });
-
-  test("ignores collections.size and collections.length", () => {
-    withPageHandler(
-      "ignored-props",
-      "{{ collections.size }}\n{{ collections.length }}",
-      (handler) => {
-        expect(() => handler()).not.toThrow();
-      },
-    );
-  });
-
-  test("discovers tag-based collections from JSON directory data", () => {
-    withTempDir("tag-collections", (tempDir) => {
-      writeFile(tempDir, "team/team.json", '{ "tags": ["team"] }');
-      writeFile(tempDir, "views/page.html", "{{ collections.team }}");
-      expect(() => getHandler(tempDir)()).not.toThrow();
-    });
-  });
-
-  test("discovers tag-based collections from string-format tags in JSON", () => {
-    withTempDir("string-tag-collections", (tempDir) => {
-      writeFile(tempDir, "walks/walks.json", '{ "tags": "walks" }');
-      writeFile(tempDir, "views/page.html", "{{ collections.walks }}");
-      expect(() => getHandler(tempDir)()).not.toThrow();
-    });
-  });
-
-  test("always includes the built-in 'all' collection", () => {
-    withTempDir("builtin-all", (tempDir) => {
-      writeFile(tempDir, "views/page.html", "{{ collections.all }}");
-      expect(() => getHandler(tempDir)()).not.toThrow();
-    });
-  });
-
-  test("scans .liquid files for collection references", () => {
-    withTempDir("liquid-files", (tempDir) => {
-      writeFile(tempDir, "app.js", "");
-      writeFile(tempDir, "views/page.liquid", "{{ collections.missing }}");
-      const handler = getHandler(tempDir);
-      expect(() => handler()).toThrow(/collections\.missing/);
-    });
-  });
-
-  test("finds files in nested subdirectories", () => {
-    withTempDir("nested-dirs", (tempDir) => {
-      writeFile(tempDir, "app.js", "");
-      writeFile(
-        tempDir,
-        "deeply/nested/dir/page.html",
-        "{{ collections.deep }}",
-      );
-      const handler = getHandler(tempDir);
-      expect(() => handler()).toThrow(/collections\.deep/);
-    });
-  });
-
-  test("accepts collections registered via addCollection", () => {
-    withTempDir("registered-collections", (tempDir) => {
-      writeFile(tempDir, "lib.js", '.addCollection("items", fn);');
-      writeFile(tempDir, "views/page.html", "{{ collections.items }}");
-      expect(() => getHandler(tempDir)()).not.toThrow();
     });
   });
 
@@ -173,8 +62,7 @@ describe("configureCollectionValidation", () => {
         recursive: true,
         filter: (source) => !removable.includes(path.relative(srcDir, source)),
       });
-
-      expect(() => getHandler(tempDir)()).not.toThrow();
+      expect(getHandler(tempDir)).not.toThrow();
     });
   });
 });

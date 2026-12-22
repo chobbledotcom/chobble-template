@@ -22,7 +22,7 @@ async function writeStylesheet({ inputPath, outputPath, compile }, dryRun) {
 
 async function render(config, files, paths, changes, { incremental, dryRun }) {
 	const { stylesheet } = config;
-	if (stylesheet && changes.length && changes.every((file) => file.endsWith(".scss"))) {
+	if (changes.length && changes.every((file) => stylesheet?.cssOnly?.(file))) {
 		return { graph: config.usesGraph, skipCount: paths.length, writeCount: await writeStylesheet(stylesheet, dryRun) };
 	}
 
@@ -34,7 +34,11 @@ async function render(config, files, paths, changes, { incremental, dryRun }) {
 		// Keep discovery order even when sidecars finish in a different order.
 		const entry = { inputPath, template };
 		entries.set(inputPath, entry);
-		entry.data = await template.getData(templateData);
+		try {
+			entry.data = await template.getData(templateData);
+		} catch (error) {
+			throw new TemplateError(`Having trouble reading data for "${inputPath}"`, error);
+		}
 	}));
 	const graph = new TemplateDepGraph(entries.values(), config.collections);
 	// Deletions, sidecars and other untracked inputs need a full render.

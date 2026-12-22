@@ -3,7 +3,7 @@ import { posix as path } from "node:path";
 export function reloadEvent(prefix, { directories, stylesheet }, files, copies) {
 	let sass = false;
 	for (const file of files) {
-		if (stylesheet && file.endsWith(".scss")) sass = true;
+		if (stylesheet?.cssOnly?.(file)) sass = true;
 		else if (!file.endsWith(".css") || file.startsWith(directories.includes)) {
 			return { type: "eleventy.reload" };
 		}

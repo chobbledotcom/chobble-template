@@ -682,6 +682,8 @@ test.each([
   ['{{ "carousel" | validateBlock }}', "Unknown block: carousel"],
   ["---\npermalink: ../escape.html\n---", "must stay inside"],
   ["---\npagination: { data: cities, size: 0 }\n---", "positive integer"],
+  ["---\ndate: not-a-date\n---", "not-a-date"],
+  ["---\ndate: [2025]\n---", "Expected a Date or ISO date string"],
   [
     `---\neleventyComputed:\n  label: '{{ collections.all.size | validateBlock }}'\n---`,
     "Unknown block: 1",
@@ -744,6 +746,7 @@ const stylesheetConfig = `
     config.addWatchTarget("src/css/");
     config.stylesheet = {
       name: "css/main",
+      cssOnly: file => file.endsWith("/_palette.scss"),
       compile: source => compileString(source, {loadPaths: ["src/css"]}).css,
     };
     return { dir: { input: "src" }, pathPrefix: "/project/" };
@@ -789,6 +792,35 @@ test("a watched partial refreshes the prefixed bundle without rendering pages", 
       fs.readFileSync(path.join(dir, "_site/css/main.css"), "utf8"),
     ).toContain("color: blue");
     expect(readIndex(dir)).toBe("Preserved");
+  });
+}, 10_000);
+
+test("a watched Sass input used by page data rebuilds HTML and requests a full reload", () => {
+  withTempDir("serve-theme", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/css"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "src/_data"));
+    createTempFile(dir, "src/css/main.scss", '@use "theme";');
+    createTempFile(dir, "src/css/theme.scss", "body { color: red; }");
+    createTempFile(
+      dir,
+      "src/_data/theme.js",
+      `import { readFileSync } from "node:fs";
+       export default () => readFileSync("src/css/theme.scss", "utf8");`,
+    );
+    createTempFile(dir, "src/index.html", "<textarea>{{ theme }}</textarea>");
+    createTempFile(dir, ".eleventy.js", stylesheetConfig);
+    const result = withReloadSocket(
+      dir,
+      `const update = once(socket, "message");
+       writeFileSync("src/css/theme.scss", "body { color: blue; }");
+       const [message] = await update;
+       console.log(message.data);`,
+    );
+    expect(result).toContain('{"type":"eleventy.reload"}');
+    expect(readIndex(dir)).toBe("<textarea>body { color: blue; }</textarea>");
+    expect(
+      fs.readFileSync(path.join(dir, "_site/css/main.css"), "utf8"),
+    ).toContain("color: blue");
   });
 }, 10_000);
 

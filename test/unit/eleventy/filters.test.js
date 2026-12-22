@@ -2,16 +2,18 @@ import { describe, expect, test } from "vitest";
 import { configureFilters } from "#eleventy/filters.js";
 import { createMockEleventyConfig, expectProp } from "#test/test-utils.js";
 
-const registeredFilters = () => {
-  const mockConfig = createMockEleventyConfig();
-  configureFilters(mockConfig);
-  return mockConfig.filters;
-};
+const {
+  schemaJson,
+  splitHashtags,
+  removePattern,
+  prepareItemsTextList,
+  cacheBust,
+} = createMockEleventyConfig(configureFilters).filters;
 
 test("schemaJson keeps a logo URL distinct from a sized publisher image", () => {
   const url = "https://example.org";
   const src = `${url}/logo.png`;
-  const json = registeredFilters().schemaJson({
+  const json = schemaJson({
     site: { url, logo: { src, width: 512, height: 256 } },
     organization: { url, logo: src, founders: [] },
   });
@@ -29,7 +31,7 @@ test("schemaJson keeps a logo URL distinct from a sized publisher image", () => 
 
 describe("structured data", () => {
   const url = "https://example.org";
-  const json = registeredFilters().schemaJson({
+  const json = schemaJson({
     site: { url },
     organization: {
       url,
@@ -65,8 +67,6 @@ describe("structured data", () => {
 });
 
 describe("splitHashtags", () => {
-  const { splitHashtags } = registeredFilters();
-
   test("returns a single non-tag segment when there are no hashtags", () => {
     expect(splitHashtags("Just some prose, nothing tagged.")).toEqual([
       { text: "Just some prose, nothing tagged.", isTag: false },
@@ -131,8 +131,6 @@ describe("splitHashtags", () => {
 });
 
 describe("removePattern", () => {
-  const { removePattern } = registeredFilters();
-
   test("returns input unchanged when pattern is empty", () => {
     expect(removePattern("Service in Town A", "")).toBe("Service in Town A");
   });
@@ -165,7 +163,6 @@ describe("removePattern", () => {
 });
 
 describe("prepareItemsTextList", () => {
-  const { prepareItemsTextList } = registeredFilters();
   const expectNames = expectProp("name");
   const expectSeparators = expectProp("separator");
 
@@ -245,8 +242,6 @@ describe("prepareItemsTextList", () => {
 });
 
 describe("cacheBust", () => {
-  const { cacheBust } = registeredFilters();
-
   const withRunMode = (mode, fn) => {
     const originalRunMode = process.env.ELEVENTY_RUN_MODE;
     if (mode === undefined) {

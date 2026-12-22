@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { configureReviews } from "#collections/reviews.js";
-import { collectionApi, withConfiguredMock } from "#test/test-utils.js";
+import { collectionApi, createMockEleventyConfig } from "#test/test-utils.js";
 
-const configured = withConfiguredMock(configureReviews)();
+const configured = createMockEleventyConfig(configureReviews);
 const { minimumRating } = configured.filters;
 
 /** Reviews from [name, dateStr, rating, extra data] tuples. */

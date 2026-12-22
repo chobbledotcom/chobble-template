@@ -13,39 +13,27 @@ import { configureNavigation } from "#collections/navigation.js";
 import { configureNews } from "#collections/news.js";
 import { configureProducts } from "#collections/products.js";
 import { configureReviews } from "#collections/reviews.js";
-import { configureBlocks } from "#eleventy/blocks.js";
-import { configureBreadcrumbs } from "#eleventy/breadcrumbs.js";
-import { configureCollectionLookup } from "#eleventy/collection-lookup.js";
 import { configureFileUtils } from "#eleventy/file-utils.js";
 import { configureFilters } from "#eleventy/filters.js";
 import { createHtmlTransform } from "#eleventy/html-transform.js";
 import { configureScreenshots } from "#eleventy/screenshots.js";
-import { configureStyleBundle } from "#eleventy/style-bundle.js";
 import { configureCollectionValidation } from "#eleventy/validate-collections.js";
-import { configureVideo } from "#eleventy/video.js";
-import { configureIconify } from "#media/iconify.js";
 import { configureImages, processAndWrapImage } from "#media/image.js";
 import { configureUnusedImages } from "#media/unused-images.js";
 
 /** Site subsystems in registration order. */
 const CONFIGURATORS = [
-  configureBlocks,
-  configureBreadcrumbs,
-  configureCollectionLookup,
   configureFilters,
   configureFileUtils,
   configureGuides,
   configureDocsReferences,
   configureImages,
-  configureIconify,
   configureNavigation,
   configureNews,
   configureProducts,
   configureReviews,
   configureScreenshots,
-  configureStyleBundle,
   configureUnusedImages,
-  configureVideo,
   configureJsBundler,
 ];
 
@@ -55,6 +43,8 @@ export default async function (eleventyConfig) {
   eleventyConfig.stylesheet = {
     name: "css/design-system-bundle",
     compile: compileScss,
+    // The active theme also supplies the editor source and body classes.
+    cssOnly: (file) => file.endsWith(".scss") && !file.endsWith("/theme.scss"),
   };
   eleventyConfig.liquidCache = !getConfig().disable_liquid_cache;
   eleventyConfig.transformHtml = createHtmlTransform(processAndWrapImage);
