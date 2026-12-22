@@ -81,7 +81,8 @@ export const logErrors = (errors) => {
   if (!errors.length) return false;
   console.error(`\nErrors: ${errors.length}`);
   for (const err of errors) {
-    console.error(`  ${err.viewport ?? err.pagePath}: ${err.error}`);
+    const label = "viewport" in err ? err.viewport : err.pagePath;
+    console.error(`  ${label}: ${err.error}`);
   }
   return true;
 };
@@ -114,7 +115,7 @@ export const runCli = async (parsed, options, run) => {
       ...options,
       outputDir: resolve(values["output-dir"]),
       outputPath: values.output,
-      baseUrl: server?.baseUrl ?? values["base-url"],
+      baseUrl: server ? server.baseUrl : values["base-url"],
       timeout: Number.parseInt(values.timeout, 10),
     });
     if (failed) process.exitCode = 1;
