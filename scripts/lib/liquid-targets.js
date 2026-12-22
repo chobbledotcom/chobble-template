@@ -26,6 +26,9 @@ const beneath = (files, directory) =>
 /** @param {string} file */
 const withStem = (file) => [file, file.slice(0, -posix.extname(file).length)];
 
+/** @param {string} name */
+const filePaths = (name) => [name, `./${name}`, `/${name}`];
+
 /** @param {string[]} pages @param {string[]} sources */
 const itemPaths = (pages, sources) => {
   const names = new Set(pages);
@@ -38,11 +41,8 @@ const itemPaths = (pages, sources) => {
     }
   }
   return Array.from(names).flatMap((name) => [
-    name,
-    `./${name}`,
-    `/${name}`,
-    `src/${name}`,
-    `./src/${name}`,
+    ...filePaths(name),
+    ...rooted(`src/${name}`),
   ]);
 };
 
@@ -119,7 +119,7 @@ const pathTargets = (files, sources, templates) => {
   return {
     ...imageTargets(files),
     ...includeTargets(files),
-    Download: alternatives(files.flatMap((name) => [name, `/${name}`])),
+    Download: alternatives(files.flatMap(filePaths)),
     Snippet: alternatives(snippetNames(pages)),
     Category: alternatives(
       sources
@@ -131,6 +131,12 @@ const pathTargets = (files, sources, templates) => {
   };
 };
 
+/** @param {import("oxc-parser").PropertyKey} key */
+const literalName = (key) => {
+  if (key.type === "Identifier") return key.name;
+  if (key.type === "Literal") return String(key.value);
+};
+
 /** @param {import("oxc-parser").ObjectExpression} object @param {string} source */
 const directoryMap = (object, source) =>
   Object.fromEntries(
@@ -138,12 +144,12 @@ const directoryMap = (object, source) =>
       if (
         entry.type !== "Property" ||
         entry.computed ||
-        entry.value.type !== "ObjectExpression" ||
-        (entry.key.type !== "Identifier" && entry.key.type !== "Literal")
+        entry.value.type !== "ObjectExpression"
       )
         return [];
       const { key, value } = entry;
-      const dir = key.type === "Identifier" ? key.name : String(key.value);
+      const dir = literalName(key);
+      if (dir === undefined) return [];
       const fields = source.slice(value.start, value.end);
       return [[dir, literalCollectionFields(fields, dir)]];
     }),
@@ -178,13 +184,16 @@ const configuredFields = ({ config, modules }) => {
   };
   /** @param {keyof typeof defaults} field @param {string} name */
   const readBinding = (field, name) => {
-    const source = imports.has(name) ? modules[imports.get(name)] : config;
+    const { source, exported } = imports.get(name) ?? {
+      source: config,
+      exported: name,
+    };
     if (!source) return;
     new Visitor({
       VariableDeclarator({ id, init }) {
         if (
           id.type === "Identifier" &&
-          id.name === name &&
+          id.name === exported &&
           init?.type === "ObjectExpression"
         )
           collect(field, init, source);
@@ -196,7 +205,13 @@ const configuredFields = ({ config, modules }) => {
       const file = source.value
         .replace(/^#collections\//, "_lib/collections/")
         .replace(/^\.\/src\//, "");
-      for (const binding of specifiers) imports.set(binding.local.name, file);
+      for (const binding of specifiers) {
+        if (binding.type !== "ImportSpecifier") continue;
+        imports.set(binding.local.name, {
+          source: modules[file],
+          exported: literalName(binding.imported),
+        });
+      }
     },
     AssignmentExpression({ left, right }) {
       const field = cascadeField(left);
