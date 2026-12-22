@@ -31,7 +31,7 @@ declare function $edge<T, K extends keyof T>(value: T, key: K): T[K];
 declare function $contains(value: unknown, needle: unknown): boolean;
 declare function $range(from: number, to: number): number[];
 declare function $lookup<T, K extends keyof NonNullable<T> | null | undefined>(object: T, key: K):
-  K extends keyof NonNullable<T> ? NonNullable<T>[K] : undefined;
+  T extends null | undefined ? undefined : K extends keyof T ? T[K] : undefined;
 type Entry<T> = T extends readonly (infer V)[] ? V : T extends string ? T :
   T extends object ? { [K in keyof T]-?: [K, T[K]] }[keyof T] : never;
 declare function $each<T extends object | string | null | undefined>(value: T): Entry<T>[];
@@ -267,8 +267,9 @@ const project = (nodes, context) =>
 /** @param {string} content @param {string} scope @param {boolean} isBlock */
 export const projectTemplate = async (content, scope, isBlock) => {
   const context = newContext();
-  // A whole-object spread loses the narrower block type inside a split case.
-  if (isBlock) context.bindings.set("block", "$scope.block");
+  // Include the narrowed block explicitly: spreading $scope loses split variants.
+  // Like any initial value it can be reassigned, unlike a loop binding.
+  if (isBlock) context.assigned.set("block", "$block");
   const body = project(parser.parse(content), context);
   const declarations = Array.from(
     context.assigned,

@@ -36,11 +36,15 @@ const projectFile = async (source, file, scopes) => {
   const { data, content } = partial
     ? { data: {}, content: source }
     : parseFrontMatter(source);
+  // watchedFiles can't discover new files. Let TypeScript merge the paths of
+  // the partials currently in the project, even when a caller hasn't changed.
+  const key = JSON.stringify(name);
   const scope = `
     import type { Scope, Includes, PipeDelimited } from "#lib/types/liquid-scope.js";
+    declare global { interface LiquidPartials { ${partial ? `${key}: true` : ""} } }
     type Inputs = ${scopes.inputs};
     const $front = ${JSON.stringify(data)};
-    declare const $scope: Scope<${JSON.stringify(name)}, Inputs, ${block || "never"}, typeof $front>;
+    declare const $scope: Scope<${key}, Inputs, ${block || "never"}, typeof $front>;
   `;
   return projectTemplate(
     content.padStart(source.length),

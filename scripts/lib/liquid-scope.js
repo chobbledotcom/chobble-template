@@ -1,6 +1,4 @@
 /** Load the live block registry in a fresh process for each mapper project. */
-import { globSync } from "tinyglobby";
-import { join, SRC_DIR } from "#lib/paths.js";
 import { runIfMain } from "#scripts/lib/is-main-module.js";
 import {
   CONTAINER_FIELDS,
@@ -59,9 +57,6 @@ const blockType = (type) => {
 
 const scopes = () => {
   const templates = Map.groupBy(Object.keys(schemas), getBlockTemplate);
-  const paths = globSync(["**/*.html", "**/*.liquid"], {
-    cwd: join(SRC_DIR, "_includes"),
-  }).sort();
   const shared = `{
     formField: ${valueType(schemas["contact-form"].fields)};
     links: ${fieldType(schemas["icon-links"].items)};
@@ -70,7 +65,7 @@ const scopes = () => {
       .join("\n")}
   }`;
   return {
-    inputs: `Includes<${shared}, ${paths.map((path) => JSON.stringify(path)).join(" | ")}>`,
+    inputs: `Includes<${shared}, keyof LiquidPartials>`,
     blocks: Object.fromEntries(
       Array.from(templates, ([template, types]) => [
         template,
