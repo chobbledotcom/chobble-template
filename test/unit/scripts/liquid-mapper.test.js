@@ -22,6 +22,8 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
       {% unless forloop.last %}{{ links.first.text }}{% endunless %}{% endfor %}
       {% endcase %}`,
     "blocks/hero": `{% comment %}{{ block.bad }}{% endcomment %}
+      {% if block.image %}{% assign name = block.image %}{% endif %}
+      {{ name | renderContent: "md" }}
       {% if block.image %}{% image block.image, block.image_alt %}{% endif %}
       {% assign button = block.buttons | first %}{{ button.text }}
       {% assign final = block.buttons | last %}{{ final.href }}
