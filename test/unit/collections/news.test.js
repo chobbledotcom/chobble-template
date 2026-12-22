@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { configureNews, createNewsCollection } from "#collections/news.js";
+import { configureListings } from "#collections/listings.js";
 import {
   collectionApi,
   createMockEleventyConfig,
   expectResultTitles,
 } from "#test/test-utils.js";
+
+const { collections } = createMockEleventyConfig(configureListings);
 
 /** Create news posts from an array of [name, dateStr, options] tuples */
 const newsPostItems = (tuples) =>
@@ -21,7 +23,7 @@ describe("news-collection", () => {
       ["Post 3", "2024-01-03"],
     ]);
 
-    const result = createNewsCollection(collectionApi(posts));
+    const result = collections.news(collectionApi(posts));
 
     expectResultTitles(result, ["Post 3", "Post 1"]);
   });
@@ -33,7 +35,7 @@ describe("news-collection", () => {
       ["Newest", "2024-01-30"],
     ]);
 
-    const result = createNewsCollection(collectionApi(posts));
+    const result = collections.news(collectionApi(posts));
 
     expectResultTitles(result, ["Newest", "Middle", "Oldest"]);
   });
@@ -45,7 +47,7 @@ describe("news-collection", () => {
       ["Post 3", "2024-01-03"],
     ]);
 
-    const result = createNewsCollection(collectionApi(posts));
+    const result = collections.news(collectionApi(posts));
 
     expect(result.length).toBe(3);
   });
@@ -56,13 +58,13 @@ describe("news-collection", () => {
       ["Post 2", "2024-01-02", { no_index: true }],
     ]);
 
-    const result = createNewsCollection(collectionApi(posts));
+    const result = collections.news(collectionApi(posts));
 
     expect(result.length).toBe(0);
   });
 
   test("Returns empty array when collection is empty", () => {
-    const result = createNewsCollection(collectionApi([]));
+    const result = collections.news(collectionApi([]));
 
     expect(result.length).toBe(0);
   });
@@ -74,17 +76,9 @@ describe("news-collection", () => {
       ["No property", "2024-01-03"],
     ]);
 
-    const result = createNewsCollection(collectionApi(posts));
+    const result = collections.news(collectionApi(posts));
 
     expectResultTitles(result, ["No property", "Explicit false"]);
-  });
-
-  test("Configures news collection on Eleventy config", () => {
-    const mockConfig = createMockEleventyConfig();
-
-    configureNews(mockConfig);
-
-    expect(typeof mockConfig.collections.news).toBe("function");
   });
 
   test("Collection function is pure and does not modify inputs", () => {
@@ -95,7 +89,7 @@ describe("news-collection", () => {
     const originalLength = posts.length;
     const originalFirst = { ...posts[0].data };
 
-    createNewsCollection(collectionApi(posts));
+    collections.news(collectionApi(posts));
 
     expect(posts.length).toBe(originalLength);
     expect(posts[0].data).toEqual(originalFirst);

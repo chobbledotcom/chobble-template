@@ -1,6 +1,6 @@
 import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
-import { mergeData, mergeDefinitions } from "#engine/Data/Merge.js";
+import { mergeData } from "#engine/Data/Merge.js";
 
 describe("front matter", () => {
   test("JSON headers stop at the fence and leave Markdown rules alone", () => {
@@ -24,11 +24,8 @@ describe("front matter", () => {
 });
 
 describe("data cascade", () => {
-  test("overrides inherited lists only when the override reaches the cascade", () => {
-    const configured = mergeDefinitions(
-      { menu: { links: ["home"] } },
-      { menu: { "override:links": ["shop"] } },
-    );
+  test("a nested override replaces the list without changing its parent", () => {
+    const configured = { menu: { "override:links": ["shop"] } };
     const inherited = { menu: { links: ["about"], label: "Main" } };
     expect(mergeData({}, inherited, configured)).toEqual({
       menu: { links: ["shop"], label: "Main" },

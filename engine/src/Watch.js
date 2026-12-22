@@ -1,76 +1,42 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { once } from "node:events";
-import { posix as path } from "node:path";
-import { normalizeSeparators, stripDotSlash } from "./Util/PathNormalizer.js";
 import chokidar from "chokidar";
-import picomatch from "picomatch";
 import { compileGlobs } from "./Util/GlobMatcher.js";
 
 export class Watch {
 	#chokidar;
 	#files = new Set();
 
-	constructor(config) {
-		this.config = config;
-	}
-
-	async start(files, modules) {
-		const roots = new Set();
-		const globs = [];
-		const targets = [...files.watchTargets];
-		const resets = [];
-		for (const [target, reset] of this.config.additionalWatchTargets) {
-			const file = normalizeSeparators(target || ".");
-			const pattern = statSync(file, { throwIfNoEntry: false })?.isDirectory() ? path.join(file, "**") : file;
-			targets.push(pattern);
-			if (reset) resets.push(pattern);
-		}
-		this.resetsConfig = compileGlobs(resets);
-		for (const target of targets) {
-			const pattern = stripDotSlash(target);
-			const { base, isGlob } = picomatch.scan(pattern);
-			if (isGlob) globs.push(pattern);
-			else this.#files.add(pattern);
-			roots.add(base || ".");
-		}
-		for (const file of modules) this.#files.add(stripDotSlash(file));
-		for (const file of this.#files) roots.add(file);
+	async start(files, modules, onChange) {
+		for (const target of files.watchTargets) this.#files.add(target);
+		for (const file of modules) this.#files.add(file);
 
 		const excluded = compileGlobs(files.watchIgnores);
-		const included = compileGlobs(globs);
 		const options = {
 			ignoreInitial: true,
 			awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 25 },
-			ignored: (file, stats) => {
-				if (file === ".") return false;
-				if (excluded(file)) return true;
-				// Chokidar probes paths before stat, then calls again with metadata.
-				if (!stats || stats.isDirectory()) return false;
-				return !this.#files.has(stripDotSlash(file)) && !included(file);
-			},
+			ignored: (file) => file !== "." && excluded(file),
 		};
 
 		// Missing paths count twice toward Chokidar's ready event. Add them
 		// only after existing files are listening or the first edit can be lost.
 		const existing = [];
 		const missing = [];
-		for (const root of roots) (existsSync(root) ? existing : missing).push(root);
+		for (const root of this.#files) (existsSync(root) ? existing : missing).push(root);
 		this.#chokidar = chokidar.watch(existing, options);
 		if (existing.length) await once(this.#chokidar, "ready");
 		if (missing.length) this.#chokidar.add(missing);
+		for (const event of ["add", "change", "unlink"]) {
+			this.#chokidar.on(event, (path) => onChange(event, path));
+		}
 	}
 
 	addModules(files) {
 		for (const file of files) {
-			const name = stripDotSlash(file);
-			if (this.#files.has(name)) continue;
-			this.#files.add(name);
-			this.#chokidar.add(name);
+			if (this.#files.has(file)) continue;
+			this.#files.add(file);
+			this.#chokidar.add(file);
 		}
-	}
-
-	on(event, callback) {
-		this.#chokidar.on(event, callback);
 	}
 
 	close() {

@@ -3,7 +3,7 @@ import { directoryData } from "#collections/directory-data.js";
 import { PLATTER } from "#test/fixtures/products.js";
 import { quoteItem } from "#utils/quote-item.js";
 
-const { eleventyComputed } = directoryData("guide-categories");
+const { eleventyComputed } = directoryData["guide-categories"];
 
 const categoryData = (overrides = {}) => ({
   name: "About the Accommodation",
@@ -50,7 +50,7 @@ describe("guide categories eleventyNavigation", () => {
 });
 
 describe("pages directory data", () => {
-  const { tags, eleventyComputed: computed } = directoryData("pages");
+  const { tags, eleventyComputed: computed } = directoryData.pages;
 
   test("Tags every page into the pages collection", () => {
     expect(tags).toEqual(["pages"]);
@@ -86,7 +86,7 @@ describe("pages directory data", () => {
 });
 
 describe("news directory data", () => {
-  const { tags, eleventyComputed: computed } = directoryData("news");
+  const { tags, eleventyComputed: computed } = directoryData.news;
 
   test("Dates a post from its file and tags it as news", () => {
     const date = new Date("2026-01-02");
@@ -96,7 +96,7 @@ describe("news directory data", () => {
 });
 
 describe("guide pages directory data", () => {
-  const { eleventyComputed: computed } = directoryData("guide-pages");
+  const { eleventyComputed: computed } = directoryData["guide-pages"];
   const guidePage = (overrides = {}) => ({
     page: { fileSlug: "check-in" },
     ...overrides,
@@ -144,12 +144,8 @@ describe("guide pages directory data", () => {
   });
 });
 
-test("Directories that are not template collections have no directory data", () => {
-  expect(directoryData("events")).toBeUndefined();
-});
-
 describe("products directory data", () => {
-  const { tags, eleventyComputed: computed } = directoryData("products");
+  const { tags, eleventyComputed: computed } = directoryData.products;
 
   test("Tags every product into the products collection", () => {
     expect(tags).toEqual(["products"]);
