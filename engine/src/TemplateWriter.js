@@ -2,11 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import TemplateData from "./Data/TemplateData.js";
 import Template from "./Template.js";
-import TemplateMap from "./TemplateMap.js";
+import { preparePages } from "./TemplateMap.js";
 import { BuildError } from "./Errors.js";
 import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
-
-class TemplateError extends BuildError {}
 
 async function writeStylesheet({ inputPath, outputPath, compile }, dryRun) {
 	try {
@@ -16,7 +14,7 @@ async function writeStylesheet({ inputPath, outputPath, compile }, dryRun) {
 		writeFileSync(outputPath, css);
 		return 1;
 	} catch (error) {
-		throw new TemplateError(`Having trouble building stylesheet ${inputPath}`, error);
+		throw new BuildError(`Having trouble building stylesheet ${inputPath}`, error);
 	}
 }
 
@@ -37,14 +35,14 @@ async function render(config, files, paths, changes, { incremental, dryRun }) {
 		try {
 			entry.data = await template.getData(templateData);
 		} catch (error) {
-			throw new TemplateError(`Having trouble reading data for "${inputPath}"`, error);
+			throw new BuildError(`Having trouble reading data for "${inputPath}"`, error);
 		}
 	}));
 	const graph = new TemplateDepGraph(entries.values(), config.collections);
 	// Deletions, sidecars and other untracked inputs need a full render.
 	const selected = changes.length && changes.every((file) => entries.has(file))
 		? graph.select(changes, config.usesGraph) : null;
-	await new TemplateMap(config).cache(entries, graph, selected, incremental);
+	await preparePages(config, entries, graph, selected, incremental);
 
 	const styles = stylesheet && !selected ? await writeStylesheet(stylesheet, dryRun) : 0;
 	const outputs = selected ? entries.values().filter(({ inputPath }) => selected.has(inputPath)) : entries.values();
@@ -53,7 +51,7 @@ async function render(config, files, paths, changes, { incremental, dryRun }) {
 			return await template.writePages(pages, dryRun);
 		} catch (error) {
 			const destinations = pages.map((page) => page.outputPath).join('", "');
-			throw new TemplateError(`Having trouble writing to "${destinations}" from "${inputPath}"`, error);
+			throw new BuildError(`Having trouble writing to "${destinations}" from "${inputPath}"`, error);
 		}
 	}));
 	return { graph, skipCount: entries.size - counts.length, writeCount: counts.reduce((sum, count) => sum + count, styles) };

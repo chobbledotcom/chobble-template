@@ -43,7 +43,11 @@ export default class Core {
 		else if (!changes.length) this.config.templateCache.clear();
 		const { config } = this;
 		if (reset || !this.files || !changes.length) this.files = new Files(config);
-		await config.emit("eleventy.before");
+		try {
+			await config.emit("eleventy.before");
+		} catch (cause) {
+			throw new BuildError("Error running eleventy.before", cause);
+		}
 		const result = await writeSite(config, this.files, reset ? [] : changes, this.options);
 		await config.emit("eleventy.after", { dir: config.directories });
 		this.#logBuild(result, performance.now() - start);

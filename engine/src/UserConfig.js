@@ -1,13 +1,11 @@
 import { mergeDefinitions } from "./Data/Merge.js";
 import { BuildError } from "./Errors.js";
 
-class UserConfigError extends BuildError {}
-
 const defaultIgnores = ["**/node_modules/**", ".git/**"];
 
 function register(registry, name, callback, kind) {
 	if (typeof callback !== "function") {
-		throw new UserConfigError(`Invalid definition for "${name}" ${kind}.`);
+		throw new BuildError(`Invalid definition for "${name}" ${kind}.`);
 	}
 	registry[name] = callback;
 }
@@ -61,7 +59,7 @@ export default class UserConfig {
 
 	addCollection(name, callback) {
 		if (Object.hasOwn(this.collections, name)) {
-			throw new UserConfigError(`config.addCollection(${name}) already exists. Try a different name for your collection.`);
+			throw new BuildError(`config.addCollection(${name}) already exists. Try a different name for your collection.`);
 		}
 		register(this.collections, name, callback, "Collection");
 	}
@@ -73,14 +71,14 @@ export default class UserConfig {
 
 	addPassthroughCopy(source, options) {
 		if (options !== undefined) {
-			throw new UserConfigError("addPassthroughCopy no longer accepts recursive-copy options.");
+			throw new BuildError("addPassthroughCopy no longer accepts recursive-copy options.");
 		}
 		if (typeof source === "string") {
 			this.passthroughCopies[source] = true;
 		} else {
 			for (const [input, output] of Object.entries(source)) {
 				if (typeof output !== "string") {
-					throw new UserConfigError(`Expected an output path for passthrough copy '${input}'.`);
+					throw new BuildError(`Expected an output path for passthrough copy '${input}'.`);
 				}
 				this.passthroughCopies[input] = output;
 			}

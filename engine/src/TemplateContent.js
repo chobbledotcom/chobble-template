@@ -9,10 +9,6 @@ import { BuildError } from "./Errors.js";
 
 const debug = debuglog("chobble:content");
 
-class TemplateContentFrontMatterError extends BuildError {}
-class TemplateContentCompileError extends BuildError {}
-class TemplateContentRenderError extends BuildError {}
-
 const hasLiquid = (text) => text.includes("{%") || text.includes("{{");
 
 class TemplateContent {
@@ -38,7 +34,7 @@ class TemplateContent {
 			this.#source = parseFrontMatter(source);
 			return TemplateData.cleanupData(this.#source.data, this.inputPath);
 		} catch (error) {
-			throw new TemplateContentFrontMatterError(
+			throw new BuildError(
 				`Having trouble reading front matter from template ${this.inputPath}`,
 				error,
 			);
@@ -56,7 +52,7 @@ class TemplateContent {
 				parsed = liquid.parse(source, this.inputPath);
 				compiled.set(source, parsed);
 			} catch (error) {
-				throw new TemplateContentCompileError(`Having trouble compiling template ${this.inputPath}`, error);
+				throw new BuildError(`Having trouble compiling template ${this.inputPath}`, error);
 			}
 		}
 		try {
@@ -69,7 +65,7 @@ class TemplateContent {
 			});
 		} catch (error) {
 			debug("Having trouble rendering %s: %O", this.inputPath, source);
-			throw new TemplateContentRenderError(`Having trouble rendering template ${this.inputPath}`, error);
+			throw new BuildError(`Having trouble rendering template ${this.inputPath}`, error);
 		}
 	}
 

@@ -6,7 +6,7 @@ import TemplateContent from "./TemplateContent.js";
 import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import { layoutChain, renderLayout } from "./TemplateLayout.js";
 import { templateFileInfo } from "./TemplateFileSlug.js";
-import ComputedData from "./Data/ComputedData.js";
+import { resolveComputed } from "./Data/ComputedData.js";
 import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
@@ -88,9 +88,9 @@ class Template extends TemplateContent {
 			if (isPlainObject(value)) {
 				this.#addFields(computed, value, `${key}.`);
 			} else if (typeof value === "string" || Array.isArray(value)) {
-				computed.add(key, (data) => this.#renderValue(value, data));
+				computed.set(key, (data) => this.#renderValue(value, data));
 			} else {
-				computed.add(key, value);
+				computed.set(key, value);
 			}
 		}
 	}
@@ -103,15 +103,15 @@ class Template extends TemplateContent {
 		}
 
 		checkReservedData(fields, this.inputPath);
-		const computed = new ComputedData();
+		const computed = new Map();
 		// A function-valued permalink must run only once for both fields.
 		let locations;
 		// Cache only a completed lookup: a read of a pending field interrupts it.
 		const resolve = async (input) => (locations ??= await this.#outputLocations(input));
-		computed.add("page.url", async (input) => (await resolve(input)).url);
-		computed.add("page.outputPath", async (input) => (await resolve(input)).outputPath);
+		computed.set("page.url", async (input) => (await resolve(input)).url);
+		computed.set("page.outputPath", async (input) => (await resolve(input)).outputPath);
 		this.#addFields(computed, fields);
-		const finish = await computed.setupData(data);
+		const finish = await resolveComputed(data, computed);
 		if (finish) deferred.push({ inputPath: this.inputPath, finish });
 	}
 
@@ -179,7 +179,7 @@ class Template extends TemplateContent {
 	async writePages(pages, dryRun) {
 		let written = 0;
 		for (const page of pages) {
-			// Collection-only content was already rendered by TemplateMap.
+			// Collection-only pages already have their rendered body.
 			if (page.outputPath === false) continue;
 			const content = await this.#renderPage(page);
 			if (dryRun) continue;

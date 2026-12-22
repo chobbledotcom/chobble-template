@@ -6,8 +6,6 @@ import { dirContains, normalizeSeparators } from "./Util/PathNormalizer.js";
 import { isDynamicPattern } from "tinyglobby";
 import { compileGlobs, findFiles } from "./Util/GlobMatcher.js";
 
-class PassthroughError extends BuildError {}
-
 function copyRule(source, target) {
 	const input = path.normalize(normalizeSeparators(source));
 	const dynamic = isDynamicPattern(input);
@@ -29,7 +27,7 @@ function destination(file, rule, dirs) {
 	}
 	const output = path.join(dirs.output, name);
 	if (!dirContains(dirs.output, output)) {
-		throw new PassthroughError(`Passthrough output must stay inside ${dirs.output}: ${output}`);
+		throw new BuildError(`Passthrough output must stay inside ${dirs.output}: ${output}`);
 	}
 	return output;
 }
@@ -47,7 +45,7 @@ async function writeFiles(plan) {
 				await directories.get(parent);
 				await copyFile(source, output);
 			} catch (error) {
-				throw new PassthroughError(`Could not copy ${source} to ${output}`, error);
+				throw new BuildError(`Could not copy ${source} to ${output}`, error);
 			}
 		}
 	};
@@ -79,7 +77,7 @@ export default class TemplatePassthrough {
 				const output = destination(file, this.rules[index], this.directories);
 				const previous = plan.get(output);
 				if (previous && previous !== file) {
-					throw new PassthroughError(`Both ${previous} and ${file} would copy to ${output}`);
+					throw new BuildError(`Both ${previous} and ${file} would copy to ${output}`);
 				}
 				plan.set(output, file);
 			}
