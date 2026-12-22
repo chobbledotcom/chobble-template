@@ -127,6 +127,7 @@ blocks:
 {% include './aside.html' %}
 {{ 'legal.txt' | renderFile: site }}
 {{ 'utils/map.xml' | renderFile: site }}
+{{ './files/spec.txt' | fileInfo | json }}
 {{ '/files/spec.txt' | fileInfo | json }}`,
   });
   expect(result.output).toBe("");
@@ -142,10 +143,10 @@ test("configured global and directory layouts take precedence over data files wi
     },
     { checkJs: false },
     {
-      ".eleventy.js": `import { directoryData } from "#collections/directory-data.js";
+      ".eleventy.js": `import { directoryData as sections } from "#collections/directory-data.js";
         export default config => {
           config.globalData = { layout: "default" };
-          config.directoryData = directoryData;
+          config.directoryData = sections;
         };`,
       "src/_data/layout.json": '"unused"',
       "src/index.md": "No explicit layout",
