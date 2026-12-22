@@ -8,30 +8,49 @@
 // =============================================================================
 
 .design-system {
-  .btn {
+  .btn,
+  .contact-form button,
+  .add-to-quote button,
+  .quote-items button {
     @include button-base;
-    @include focus-ring;
+  }
 
-    text-decoration: none;
+  .btn--primary,
+  .contact-form button,
+  .add-to-quote button {
+    @include primary-panel;
+
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+
+      @include primary-hover;
+    }
+
+    &:active:not(:disabled) {
+      transform: translateY(0);
+    }
+  }
+
+  .btn--secondary {
+    @include outline-button-colors(var(--color-link), var(--color-contrast-text));
+
+    background: transparent;
+  }
+
+  .btn--ghost,
+  .quote-items button {
+    @include surface(transparent);
+
+    &:hover:not(:disabled) {
+      background: var(--color-hover-bg);
+    }
+  }
+
+  .btn {
+    @include focus-ring;
 
     &:hover {
       text-decoration: none;
-    }
-
-    &--primary {
-      @include button-primary;
-
-      &:hover {
-        text-decoration: none;
-      }
-    }
-
-    &--secondary {
-      @include button-secondary;
-    }
-
-    &--ghost {
-      @include button-ghost;
     }
 
     &--lg {

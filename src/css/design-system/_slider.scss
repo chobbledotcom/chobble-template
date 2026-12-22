@@ -102,7 +102,9 @@
     }
 
     &[disabled] {
-      @include disabled-state;
+      pointer-events: none;
+      cursor: default;
+      opacity: 0.3;
     }
   }
 

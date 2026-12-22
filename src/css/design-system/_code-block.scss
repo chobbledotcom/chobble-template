@@ -14,10 +14,12 @@
     .code-block-toolbar {
       @include flex-between;
       @include compact-padding;
-      @include mono-label;
 
       gap: $space-sm;
       border-radius: $radius-md $radius-md 0 0;
+
+      @include mono-label($font-size-xs);
+
       color: $color-dark-text-muted;
       background: $color-dark-card-bg;
 

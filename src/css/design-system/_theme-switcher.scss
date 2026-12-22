@@ -3,12 +3,6 @@
 @use "../mixins" as *;
 // jscpd:ignore-end
 
-// =============================================================================
-// THEME SWITCHER BUTTON (Design System)
-// =============================================================================
-// Fixed button in the bottom-right corner for cycling through themes,
-// consistent with the legacy theme positioning.
-
 .design-system {
   #theme-switcher-button {
     cursor: pointer;
@@ -28,7 +22,18 @@
 
     font-size: $font-size-xl;
 
-    @include floating-button-style(1.1);
+    @include surface;
+
+    box-shadow: var(--shadow-sm);
+
+    transition:
+      transform $transition-fast,
+      box-shadow $transition-fast;
+
+    &:hover {
+      transform: scale(1.1);
+      box-shadow: var(--shadow-md);
+    }
 
     &:active {
       transform: scale(0.95);

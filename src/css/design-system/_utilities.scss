@@ -22,31 +22,6 @@
     @include flex-col($space-sm);
   }
 
-  .stack--lg {
-    @include flex-col($space-lg);
-  }
-
-  .stack--xl {
-    @include flex-col($space-xl);
-  }
-
-  // Horizontal flex row with gap
-  .row {
-    @include flex-row($space-md);
-  }
-
-  .row--sm {
-    @include flex-row($space-sm);
-  }
-
-  .row--lg {
-    @include flex-row($space-lg);
-  }
-
-  // ===========================================================================
-  // TEXT UTILITIES
-  // ===========================================================================
-
   .text-center {
     text-align: center;
   }
@@ -57,10 +32,6 @@
 
   .text-muted {
     @include muted-text;
-  }
-
-  .text-primary {
-    color: var(--color-link);
   }
 
   // ===========================================================================

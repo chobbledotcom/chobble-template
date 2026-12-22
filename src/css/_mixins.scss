@@ -1,4 +1,3 @@
-@use "sass:math";
 @use "variables" as *;
 @use "breakpoints" as breakpoint;
 
@@ -120,12 +119,6 @@
   }
 }
 
-// Monospace UI label (code block toolbar, etc.).
-@mixin mono-label($size: $font-size-xs) {
-  font-family: var(--font-family-mono);
-  font-size: $size;
-}
-
 // =============================================================================
 // CONTAINER & SPACING MIXINS
 // =============================================================================
@@ -175,31 +168,25 @@
   --section-padding-y: var(--section-padding-y-#{$token});
 }
 
-// Section vertical padding for a named context: a base token plus its
-// md+ override, e.g. @include section-padding-sm-md(main);
-@mixin section-padding-sm-md($base) {
-  @include section-padding-y(#{$base}-sm);
-
-  @include breakpoint.up("md") {
-    @include section-padding-y(#{$base}-md);
-  }
-}
-
 // Compact padded element (small controls, list rows).
 @mixin compact-padding {
   padding: $space-sm $space-md;
-}
-
-// Plain interactive row: inherits color, no underline.
-@mixin plain-row-link {
-  color: inherit;
-  text-decoration: none;
 }
 
 // Primary-colored block: contrast text on the page's link color.
 @mixin primary-panel {
   color: var(--color-contrast-text);
   background: var(--color-link);
+}
+
+@mixin primary-hover {
+  color: var(--color-contrast-text);
+  background: var(--color-link-hover);
+}
+
+@mixin surface($background: var(--color-bg)) {
+  color: var(--color-text);
+  background: $background;
 }
 
 // Kill smooth scrolling under prefers-reduced-motion.
@@ -269,7 +256,8 @@
     @include box-border;
   }
 
-  @include plain-row-link;
+  color: inherit;
+  text-decoration: none;
 }
 
 @mixin card-hover {
@@ -296,32 +284,6 @@
 // TYPOGRAPHY MIXINS
 // =============================================================================
 
-@mixin heading-xl {
-  font-size: $font-size-3xl;
-  font-weight: 700;
-  line-height: $line-height-tight;
-  letter-spacing: -0.02em;
-
-  @include breakpoint.up("md") {
-    font-size: $font-size-4xl;
-  }
-
-  @include breakpoint.up("lg") {
-    font-size: $font-size-5xl;
-  }
-}
-
-@mixin heading-lg {
-  font-size: $font-size-2xl;
-  font-weight: 700;
-  line-height: $line-height-tight;
-  letter-spacing: -0.01em;
-
-  @include breakpoint.up("md") {
-    font-size: $font-size-3xl;
-  }
-}
-
 @mixin heading-md {
   font-size: $font-size-xl;
   font-weight: 600;
@@ -347,9 +309,14 @@
   }
 }
 
-@mixin body-base {
+@mixin mono-label($size) {
+  font-family: var(--font-family-mono);
+  font-size: $size;
+}
+
+@mixin body-base($line-height: $line-height-normal) {
   font-size: $font-size-base;
-  line-height: $line-height-normal;
+  line-height: $line-height;
 }
 
 @mixin body-sm {
@@ -389,15 +356,6 @@
   text-decoration-style: var(--link-decoration-style);
 }
 
-// Hover state for buttons sitting on a contrast panel: link color on the
-// contrast background.
-@mixin contrast-button-hover {
-  &:hover {
-    color: var(--color-link);
-    background: var(--color-contrast-text);
-  }
-}
-
 // Outline button color override on colored/dark surfaces: border and text share
 // $fg, inverting on hover to $hover-fg on $hover-bg.
 @mixin outline-button-colors($fg, $hover-fg, $hover-bg: $fg) {
@@ -417,42 +375,6 @@
 
   &:hover {
     color: var(--color-link);
-  }
-}
-
-// Product card title + price typography. Used by the `.items` grid cards
-// (_items.scss) and the single-card `.buy-option-figure` in the
-// `split-buy-options` block (_buy-options.scss).
-@mixin product-card-typography($heading-selector: "h3") {
-  #{$heading-selector} {
-    @include heading-sm;
-
-    a {
-      @include link-card;
-    }
-  }
-
-  .price {
-    @include body-base;
-
-    font-weight: 600;
-    color: var(--color-link);
-  }
-}
-
-// FAQ definition list: question/answer pairs
-@mixin faqs-list {
-  @include flex-col($space-md);
-
-  dt {
-    @include heading-sm;
-  }
-
-  dd {
-    @include body-base;
-
-    line-height: $line-height-relaxed;
-    color: var(--color-text-muted);
   }
 }
 
@@ -510,47 +432,6 @@
   }
 }
 
-@mixin button-primary {
-  @include button-base;
-
-  color: var(--color-contrast-text);
-  background: var(--color-link);
-
-  &:hover:not(:disabled) {
-    transform: translateY(-1px);
-    color: var(--color-contrast-text);
-    background: var(--color-link-hover);
-  }
-
-  &:active:not(:disabled) {
-    transform: translateY(0);
-  }
-}
-
-@mixin button-secondary {
-  @include button-base;
-
-  border-color: var(--color-link);
-  color: var(--color-link);
-  background: transparent;
-
-  &:hover:not(:disabled) {
-    color: var(--color-contrast-text);
-    background: var(--color-link);
-  }
-}
-
-@mixin button-ghost {
-  @include button-base;
-
-  color: var(--color-text);
-  background: transparent;
-
-  &:hover:not(:disabled) {
-    background: var(--color-hover-bg);
-  }
-}
-
 // =============================================================================
 // UTILITY MIXINS
 // =============================================================================
@@ -572,29 +453,22 @@
   clip-path: inset(50%);
 }
 
-// Responsive iframe embed (maps, videos, etc.)
-@mixin iframe-embed($ratio-w: 16, $ratio-h: 9) {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: #{$ratio-w} / #{$ratio-h};
-  width: 100%;
-
-  iframe {
-    position: absolute;
-    inset: 0;
-
-    width: 100%;
-    height: 100%;
-    border: 0;
-  }
-}
-
-// Shared video-facade + video-wrapper styles.
-// Used anywhere a click-to-play video is rendered (cards, split-video, etc.)
-// so the look is consistent across the site. Scoping is left to the caller.
+// Shared by video cards and split-video blocks.
 @mixin video-media($radius: 0) {
   .video-wrapper {
-    @include iframe-embed;
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+
+    iframe {
+      position: absolute;
+      inset: 0;
+
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
   }
 
   .video-facade {
@@ -661,24 +535,6 @@
   }
 }
 
-// Edge-to-edge media wrapper: a block container framing an image to fill its
-// width. Shared by .image-link (items cards) and .menu-card-image (menu
-// cards) so the look can't drift between link and non-link media.
-@mixin edge-to-edge-media($border-radius: 0) {
-  overflow: hidden;
-  display: block;
-
-  .image-wrapper {
-    @include image-wrapper($border-radius: $border-radius);
-  }
-
-  img {
-    width: 100%;
-    height: auto;
-    object-fit: cover;
-  }
-}
-
 // Focus visible ring
 @mixin focus-ring {
   &:focus {
@@ -689,35 +545,6 @@
     outline: 2px solid var(--color-link);
     outline-offset: 2px;
   }
-}
-
-// =============================================================================
-// MEDIA BACKGROUND CONTENT
-// =============================================================================
-// Shared styles for video-background and image-background content overlays.
-// No background tint is applied — tint the source image or video if needed.
-
-// Floating button styling shared by cart-icon, theme-switcher, etc.
-// Caller provides positioning, dimensions, and font sizing.
-@mixin floating-button-style($hover-scale: 1.05) {
-  color: var(--color-text);
-  background: var(--color-bg);
-  box-shadow: var(--shadow-sm);
-  transition:
-    transform $transition-fast,
-    box-shadow $transition-fast;
-
-  &:hover {
-    transform: scale($hover-scale);
-    box-shadow: var(--shadow-md);
-  }
-}
-
-// Disabled link/button styling (visual-only; reduces opacity and blocks pointer)
-@mixin disabled-state($opacity: 0.3) {
-  pointer-events: none;
-  cursor: default;
-  opacity: $opacity;
 }
 
 // Vertical list of items with no marker, used for downloads, icon-links, etc.
@@ -731,136 +558,6 @@
   padding: 0;
 
   list-style: none;
-}
-
-@mixin media-background-container($ratio-w, $ratio-h) {
-  position: relative;
-
-  // `clip` (unlike `hidden`) doesn't create a scroll container, so the
-  // absolutely-positioned media (and parallax overflow) is trimmed to the box.
-  overflow: clip;
-
-  // Single stacking cell: the overlay figure and the aspect-ratio spacer
-  // (::before) both occupy 1/1, so the row grows to whichever is taller.
-  display: grid;
-  grid-template-columns: 1fr;
-
-  width: 100%;
-
-  background: $color-dark-bg;
-
-  // Enforce the aspect ratio as a *minimum* height via a spacer rather than
-  // the `aspect-ratio` property on this box. WebKit/Safari treats
-  // `aspect-ratio` combined with a non-visible `overflow` (clip or hidden) as
-  // a hard height and clips overlay content taller than the ratio, where
-  // Chrome and Firefox grow the box. A padding spacer sharing the overlay's
-  // grid cell lets the box grow in every engine while still falling back to
-  // the ratio when content is short. (Verified against WebKit 26 / Safari 26.)
-  //
-  // Uses ::after, not ::before — the `.image-background.tinted` overlay owns
-  // ::before, and a shared pseudo-element would inherit its `position:
-  // absolute` and stop reserving grid height.
-  &::after {
-    content: "";
-    grid-area: 1 / 1;
-
-    // Width-only contribution; percentage padding resolves against the grid
-    // area's width, so this stays 0-wide but reserves height = width * h/w.
-    width: 0;
-    padding-top: math.percentage(math.div($ratio-h, $ratio-w));
-
-    @include breakpoint.down("md") {
-      padding-top: math.percentage(math.div(3, 4));
-    }
-  }
-}
-
-@mixin media-background-cover-image {
-  .image-wrapper {
-    position: absolute;
-    inset: 0;
-
-    width: 100%;
-    height: 100%;
-
-    background-size: cover;
-  }
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-}
-
-@mixin media-background-content {
-  > figure {
-    // Remap the tint to the link color so tint-bg components (badges) pair
-    // it with the remapped contrast text instead of white-on-light.
-    --color-tint: var(--color-link);
-
-    @include contrast-text-vars;
-
-    position: relative;
-    z-index: 1;
-
-    // Share the single grid cell with the ::before spacer (1/1) so the row
-    // sizes to the taller of the two. In flow (not absolute) so tall content
-    // grows the container instead of being clipped by the minimum height.
-    grid-area: 1 / 1;
-
-    margin: 0;
-    padding: $space-lg;
-
-    @include flex-center;
-  }
-
-  figcaption {
-    @include container($width-default);
-    @include flex-col($space-lg, center, center);
-
-    max-width: 100%;
-    text-align: center;
-
-    .prose {
-      align-items: center;
-      max-width: $width-default;
-    }
-
-    h1, h2, h3, h4, h5, h6 {
-      color: var(--color-contrast-text);
-      text-shadow: var(--shadow-sm);
-    }
-
-    p {
-      color: var(--color-contrast-text-muted);
-      text-shadow: var(--shadow-sm);
-    }
-
-    // Buttons sit on arbitrary imagery, so pair --color-link with
-    // --color-contrast-text(-muted) — themes define these as a contrasting
-    // pair (same approach as .cta).
-    .btn, a.btn {
-      border-color: transparent;
-      color: var(--color-link);
-      background: var(--color-contrast-text-muted);
-
-      @include contrast-button-hover;
-    }
-
-    // a.btn--primary keeps specificity above the a.btn rule, which would
-    // otherwise win on element count and turn primary into the pale pill.
-    .btn--primary, a.btn--primary {
-      border-color: transparent;
-      color: var(--color-contrast-text);
-      background: var(--color-link);
-
-      &:hover {
-        color: var(--color-contrast-text);
-        background: var(--color-link-hover);
-      }
-    }
-  }
 }
 
 // Cover image: fills parent container, cropping as needed
