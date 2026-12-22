@@ -33,6 +33,11 @@ test("reports each undefined property at the original name, including nested fal
 @include /* note */ color(var(--typo));
 @function gap() { @return css-var("spce"); }
 @include color(css-var("color-" + $kind, var(--missing)));`,
+    "src/css/_comments.scss": `.card { color: var(// note
+--missing); }
+@include color(// var(--ignored)
+  var(--accent, // fallback
+    css-var("oops")));`,
   });
   expect(result.status).not.toBe(0);
   expect(result.output).toMatch(/card\.css\(2,39\).*--ghost/);
@@ -41,6 +46,9 @@ test("reports each undefined property at the original name, including nested fal
   expect(result.output).toMatch(/_tokens\.scss\(2,31\).*--typo/);
   expect(result.output).toMatch(/_tokens\.scss\(3,36\).*--spce/);
   expect(result.output).toMatch(/_tokens\.scss\(4,46\).*--missing/);
+  expect(result.output).toMatch(/_comments\.scss\(2,1\).*--missing/);
+  expect(result.output).toMatch(/_comments\.scss\(5,14\).*--oops/);
+  expect(result.output).not.toContain("--ignored");
 }, 15000);
 
 test("a malformed stylesheet reports a source diagnostic rather than stopping the mapper", () => {

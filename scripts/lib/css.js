@@ -42,8 +42,25 @@ const variable = (node) => {
     };
 };
 
-// Use the raw source: normalizing inline comments shifts subsequent offsets.
-/** @param {string} value @param {{ raw: string } | undefined} source
+/** @typedef {{ raw: string, scss?: string }} RawValue */
+
+// postcss-scss turns // comments into longer /* ... */ comments. References
+// keep their column, but the starts of subsequent lines move.
+/** @param {RawValue | undefined} source @param {number} index */
+const scssIndex = (source, index) => {
+  if (!source?.scss) return index;
+  let css = 0;
+  let scss = 0;
+  while (css < index) {
+    const end = source.raw.indexOf("\n", css);
+    if (end < 0 || end >= index) break;
+    css = end + 1;
+    scss = source.scss.indexOf("\n", scss) + 1;
+  }
+  return scss + index - css;
+};
+
+/** @param {string} value @param {RawValue | undefined} source
  * @param {number} offset @param {Part[]} uses */
 const checkValue = (value, source, offset, uses) => {
   const raw = source ? source.raw : value;
@@ -54,7 +71,11 @@ const checkValue = (value, source, offset, uses) => {
     if (ref)
       uses.push(
         "$css(",
-        propertySpan(ref.name, offset + ref.index, ref.length),
+        propertySpan(
+          ref.name,
+          offset + scssIndex(source, ref.index),
+          ref.length,
+        ),
         ");\n",
       );
   });
