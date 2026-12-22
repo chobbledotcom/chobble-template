@@ -1,147 +1,160 @@
-import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-  captureCliFailure,
-  mockExitThrow,
-  noop,
-  rootDir,
-} from "#test/test-utils.js";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as browser from "#media/browser-utils.js";
+import * as audits from "#media/lighthouse.js";
+import * as captures from "#media/screenshot.js";
+import { lighthouseMain as audit } from "#scripts/lighthouse.js";
+import { screenshotMain as capture } from "#scripts/screenshot.js";
+import { captureCliFailure, noop, rootDir } from "#test/test-utils.js";
 
-const startServer = vi.fn(async () => ({
-  baseUrl: "http://localhost:4242",
-  stop: vi.fn(),
-}));
-vi.mock("#media/browser-utils.js", () => ({
-  startServer: (...args) => startServer(...args),
-}));
-
-const { runCli, runCliWhenMain, stringListValue } = await import(
-  "#scripts/cli-utils.js"
-);
-
-const ORIGINAL_ARGV = [...process.argv];
-const setArgv = (...args) => {
-  process.argv.splice(
-    0,
-    process.argv.length,
-    ...ORIGINAL_ARGV.slice(0, 2),
-    ...args,
-  );
-};
-
-// Minimal tool wiring: no extra options, handler records what it was given.
-const makeHandlers = (handlerResult = false) => {
-  const handler = vi.fn(async () => handlerResult);
-  return {
-    handler,
-    handlers: {
-      selectHandler: () => handler,
-      getInput: ({ positionals }) => positionals[0],
-      buildOptions: () => ({ built: true }),
-      extraExitChecks: vi.fn(),
-    },
-  };
-};
-
-afterEach(() => {
-  process.argv.splice(0, process.argv.length, ...ORIGINAL_ARGV);
+const originalExitCode = process.exitCode;
+beforeEach(() => {
   process.exitCode = 0;
+  vi.spyOn(console, "log").mockImplementation(noop);
+});
+afterEach(() => {
+  process.exitCode = originalExitCode;
+  vi.restoreAllMocks();
 });
 
-describe("stringListValue", () => {
-  test("passes string arrays through and drops scalars", () => {
-    expect(stringListValue(["a", "b"])).toEqual(["a", "b"]);
-    expect(stringListValue("a")).toEqual([]);
-    expect(stringListValue(undefined)).toEqual([]);
-  });
+test.each([
+  [capture, "--help", "--all-viewports"],
+  [audit, "-h", "--threshold"],
+  [capture, "--list-viewports", "mobile:"],
+  [audit, "--list-categories", "accessibility"],
+])("%s prints %s without needing a page or server", async (main, flag, text) => {
+  await main([flag, "--serve", "missing"]);
+  expect(console.log).toHaveBeenCalledWith(expect.stringContaining(text));
 });
 
-// Run the tool CLI with stub handlers, capturing the failure it prints.
-const runCliExpectingFailure = () =>
-  captureCliFailure(() => runCli({}, "tool usage", makeHandlers().handlers));
+test.each([
+  [capture, [], "No page path provided"],
+  [audit, ["--serve", "definitely-missing-dir", "/"], "Directory not found"],
+  [capture, ["-a", "/", "/news/"], "exactly one page"],
+  [capture, ["-a", "-o", "one.png", "/"], "--output"],
+  [capture, ["-o", "one.png", "/", "/news/"], "--output"],
+  [audit, ["-p", "-o", "one.html", "/", "/news/"], "--output"],
+  [audit, ["--threshold", "seo=101", "/"], "Invalid threshold"],
+])("%s rejects %j before starting Chrome", async (main, args, message) => {
+  const { errors, exitError } = await captureCliFailure(() => main(args));
+  expect(exitError).toBe("exit:1");
+  expect(errors[0]).toContain(message);
+});
 
-describe("runCli", () => {
-  test("prints usage and exits 0 for --help", async () => {
-    setArgv("--help");
-    const exitSpy = mockExitThrow();
-    const logSpy = vi.spyOn(console, "log").mockImplementation(noop);
+test("a single screenshot resolves relative directories and applies flags", async () => {
+  const shot = vi.spyOn(captures, "screenshot").mockResolvedValue({});
+  await capture([
+    "-v",
+    "mobile",
+    "-t",
+    "2500",
+    "-d",
+    "out",
+    "-u",
+    "http://localhost:9",
+    "/news/",
+  ]);
+  expect(shot).toHaveBeenCalledWith(
+    "/news/",
+    expect.objectContaining({
+      viewport: "mobile",
+      timeout: 2500,
+      outputDir: resolve("out"),
+      baseUrl: "http://localhost:9",
+    }),
+  );
+});
 
-    await expect(
-      runCli({}, "tool usage", makeHandlers().handlers),
-    ).rejects.toThrow("exit:0");
-    expect(logSpy).toHaveBeenCalledWith("tool usage");
-    logSpy.mockRestore();
-    exitSpy.mockRestore();
+test("a failed capture propagates after the temporary server closes", async () => {
+  const stop = vi.fn();
+  const baseUrl = "http://localhost:4321";
+  const serve = vi
+    .spyOn(browser, "startServer")
+    .mockResolvedValue({ baseUrl, stop });
+  const shot = vi
+    .spyOn(captures, "screenshot")
+    .mockRejectedValue(new Error("navigation failed"));
+  await expect(
+    capture(["--serve", rootDir, "--port", "0", "/"]),
+  ).rejects.toThrow("navigation failed");
+  expect(serve).toHaveBeenCalledWith(rootDir, 0);
+  expect(shot).toHaveBeenCalledWith("/", expect.objectContaining({ baseUrl }));
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+test("all viewports reports the failing viewport alongside saved captures", async () => {
+  vi.spyOn(captures, "screenshotAllViewports").mockResolvedValue({
+    results: [{ viewport: "desktop", path: "home.png" }],
+    errors: [{ pagePath: "/", viewport: "mobile", error: "timed out" }],
   });
+  const { errors } = await captureCliFailure(() => capture(["-a", "-p", "/"]));
+  expect(console.log).toHaveBeenCalledWith("  desktop: home.png");
+  expect(errors).toContain("  mobile: timed out");
+  expect(process.exitCode).toBe(1);
+});
 
-  test("rejects a call with no page path via usageError", async () => {
-    setArgv();
-
-    const { errors, exitError } = await runCliExpectingFailure();
-
-    expect(exitError).toBe("exit:1");
-    expect(errors).toContain("Error: No page path provided");
+test("multiple paths select batch mode even without --pages", async () => {
+  vi.spyOn(captures, "screenshotMultiple").mockResolvedValue({
+    results: [{ url: "http://localhost:9/", path: "home.png" }],
+    errors: [],
   });
+  await capture(["/", "/news/"]);
+  expect(console.log).toHaveBeenCalledWith("  http://localhost:9/: home.png");
+  expect(process.exitCode).toBe(0);
+});
 
-  test("rejects --serve with a missing directory", async () => {
-    setArgv("--serve", "definitely-missing-dir", "/");
+const report = {
+  url: "http://localhost:9/",
+  path: "report.json",
+  scores: { seo: 0.82, performance: null },
+  thresholds: {
+    passed: false,
+    failures: [{ category: "seo", actual: 82, expected: 90 }],
+  },
+};
 
-    const { errors, exitError } = await runCliExpectingFailure();
-
-    expect(exitError).toBe("exit:1");
-    expect(errors.join("\n")).toContain("Directory not found");
-  });
-
-  test("runs the selected handler with built options and input", async () => {
-    setArgv("/news/");
-    const { handler, handlers } = makeHandlers(false);
-
-    await runCli({}, "tool usage", handlers);
-
-    expect(handlers.extraExitChecks).toHaveBeenCalled();
-    expect(handler).toHaveBeenCalledWith("/news/", { built: true });
-    expect(process.exitCode).toBe(0);
-  });
-
-  test("starts and stops the dev server for --serve, failing on handler errors", async () => {
-    setArgv("--serve", rootDir, "--port", "4242", "/");
-    const logSpy = vi.spyOn(console, "log").mockImplementation(noop);
-    const { handler, handlers } = makeHandlers(true);
-
-    await runCli({}, "tool usage", handlers);
-
-    expect(startServer).toHaveBeenCalledWith(rootDir, 4242);
-    expect(handler).toHaveBeenCalledWith(
+test("repeated categories and threshold percentages drive a single audit", async () => {
+  const run = vi.spyOn(audits, "lighthouse").mockResolvedValue(report);
+  const { errors } = await captureCliFailure(() =>
+    audit([
+      "-c",
+      "seo",
+      "-c",
+      "performance",
+      "--threshold",
+      "seo=90",
+      "--threshold",
+      "performance=50",
+      "-f",
+      "json",
+      "-d",
+      rootDir,
+      "-o",
+      report.path,
       "/",
-      expect.objectContaining({ baseUrl: "http://localhost:4242" }),
-    );
-    const server = await startServer.mock.results.at(-1).value;
-    expect(server.stop).toHaveBeenCalled();
-    expect(process.exitCode).toBe(1);
-    logSpy.mockRestore();
-  });
+    ]),
+  );
+  expect(run).toHaveBeenCalledWith(
+    "/",
+    expect.objectContaining({
+      onlyCategories: ["seo", "performance"],
+      thresholds: { seo: 0.9, performance: 0.5 },
+      format: "json",
+      outputDir: rootDir,
+      outputPath: report.path,
+    }),
+  );
+  expect(console.log).toHaveBeenCalledWith("  performance: N/A");
+  expect(errors).toContain("  seo: 82 < 90");
+  expect(process.exitCode).toBe(1);
 });
 
-describe("runCliWhenMain", () => {
-  test("does nothing when the module is not the entry point", async () => {
-    const { handler, handlers } = makeHandlers();
-
-    await runCliWhenMain("file:///not/the/entry.js", {}, "usage", handlers);
-
-    expect(handler).not.toHaveBeenCalled();
+test("--pages with one path propagates batch threshold failures", async () => {
+  vi.spyOn(audits, "lighthouseMultiple").mockResolvedValue({
+    results: [report],
+    errors: [],
   });
-
-  test("runs the CLI when the module is the entry point", async () => {
-    setArgv("/about/");
-    const { handler, handlers } = makeHandlers();
-
-    await runCliWhenMain(
-      pathToFileURL(process.argv[1]).href,
-      {},
-      "usage",
-      handlers,
-    );
-
-    expect(handler).toHaveBeenCalledWith("/about/", { built: true });
-  });
+  await captureCliFailure(() => audit(["-p", "--threshold", "seo=90", "/"]));
+  expect(console.log).toHaveBeenCalledWith("  seo: 82");
+  expect(process.exitCode).toBe(1);
 });

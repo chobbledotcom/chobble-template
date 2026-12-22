@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 
-/* jscpd:ignore-start -- import block; deliberately mirrors lighthouse.js */
 import {
   screenshot,
   screenshotAllViewports,
   screenshotMultiple,
   VIEWPORTS,
 } from "#media/screenshot.js";
+/* jscpd:ignore-start -- shared browser CLI imports */
 import {
+  browserCommand,
   COMMON_OPTIONS_HELP,
   logErrors,
-  optionsBuilder,
-  runCliWhenMain,
+  runCli,
   usageError,
 } from "#scripts/cli-utils.js";
+import { runIfMain } from "#scripts/lib/is-main-module.js";
 
 /* jscpd:ignore-end */
 
@@ -54,22 +55,6 @@ Examples:
   node scripts/screenshot.js -o my-screenshot.png /
 `;
 
-/** @type {import("node:util").ParseArgsConfig["options"]} */
-const PARSE_OPTIONS = {
-  viewport: { type: "string", short: "v", default: "desktop" },
-  "output-dir": { type: "string", short: "d", default: "screenshots" },
-  "all-viewports": { type: "boolean", short: "a" },
-  "list-viewports": { type: "boolean" },
-};
-
-const showViewports = () => {
-  console.log("\nAvailable viewports:");
-  for (const [name, vp] of Object.entries(VIEWPORTS)) {
-    console.log(`  ${name}: ${vp.width}x${vp.height}`);
-  }
-  process.exit(0);
-};
-
 /**
  * @param {string | string[]} input - One path for all viewports or a list of pages
  * @param {object} options
@@ -87,41 +72,42 @@ const captureBatch = async (input, options) => {
   for (const result of results) {
     console.log(`  ${multiple ? result.url : result.viewport}: ${result.path}`);
   }
-  return logErrors(errors, (err) => (multiple ? err.pagePath : err.viewport));
+  return logErrors(errors);
 };
 
-/**
- * @param {string} pagePath
- * @param {object} options
- */
-const captureSinglePage = async (pagePath, options) => {
-  await screenshot(pagePath, options);
-  return false;
-};
-
-export const buildOptions = optionsBuilder((values) => ({
-  viewport: values.viewport,
-}));
-
-/** @param {{ positionals: string[], isMultiple: boolean, values: Record<string, unknown> }} parsed */
-export const getInput = ({ positionals, isMultiple, values }) => {
-  if (values["all-viewports"]) {
-    // -a captures one page across every viewport; extra paths would be
-    // silently dropped, so reject them instead.
-    if (positionals.length > 1) {
+export const screenshotMain = browserCommand(
+  {
+    usage: USAGE,
+    directory: "screenshots",
+    list: "viewports",
+    items: () =>
+      Object.entries(VIEWPORTS).map(
+        ([name, vp]) => `${name}: ${vp.width}x${vp.height}`,
+      ),
+    options: {
+      viewport: { type: "string", short: "v", default: "desktop" },
+      "all-viewports": { type: "boolean", short: "a" },
+    },
+  },
+  async (parsed) => {
+    const all = parsed.values["all-viewports"];
+    if (all && parsed.positionals.length > 1) {
       usageError("--all-viewports takes exactly one page path", USAGE);
     }
-    return positionals[0];
-  }
-  return isMultiple ? positionals : positionals[0];
-};
-
-await runCliWhenMain(import.meta.url, PARSE_OPTIONS, USAGE, {
-  getInput,
-  buildOptions,
-  extraExitChecks: (values) => {
-    if (values["list-viewports"]) showViewports();
+    if (all && parsed.values.output) {
+      usageError("--output cannot be used with --all-viewports", USAGE);
+    }
+    await runCli(
+      parsed,
+      { viewport: parsed.values.viewport },
+      async (input, options) => {
+        if (all) return captureBatch(parsed.positionals[0], options);
+        if (Array.isArray(input)) return captureBatch(input, options);
+        await screenshot(input, options);
+        return false;
+      },
+    );
   },
-  selectHandler: ({ isMultiple, values }) =>
-    isMultiple || values["all-viewports"] ? captureBatch : captureSinglePage,
-});
+);
+
+await runIfMain(import.meta.url, screenshotMain);

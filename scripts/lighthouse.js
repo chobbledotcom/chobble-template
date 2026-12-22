@@ -6,13 +6,13 @@ import {
   lighthouseMultiple,
 } from "#media/lighthouse.js";
 import {
+  browserCommand,
   COMMON_OPTIONS_HELP,
   logErrors,
-  optionsBuilder,
-  runCliWhenMain,
-  stringListValue,
+  runCli,
   usageError,
 } from "#scripts/cli-utils.js";
+import { runIfMain } from "#scripts/lib/is-main-module.js";
 
 const USAGE = `
 Lighthouse Tool - Run Lighthouse audits on rendered pages
@@ -53,23 +53,6 @@ Examples:
   node scripts/lighthouse.js -o my-report.html /
 `;
 
-/** @type {import("node:util").ParseArgsConfig["options"]} */
-const PARSE_OPTIONS = {
-  category: { type: "string", short: "c", multiple: true },
-  "output-dir": { type: "string", short: "d", default: "lighthouse-reports" },
-  format: { type: "string", short: "f", default: "html" },
-  threshold: { type: "string", multiple: true },
-  "list-categories": { type: "boolean" },
-};
-
-const showCategories = () => {
-  console.log("\nAvailable categories:");
-  for (const name of CATEGORIES) {
-    console.log(`  ${name}`);
-  }
-  process.exit(0);
-};
-
 /** @param {Awaited<ReturnType<typeof lighthouse>>} result */
 const logAudit = (result) => {
   console.log(`\nLighthouse audit complete for ${result.url}:`);
@@ -101,49 +84,38 @@ const auditPages = async (input, options) => {
   console.log(`\nCompleted: ${results.length} audits`);
   for (const result of results) logAudit(result);
   return (
-    logErrors(errors, (e) => e.pagePath) ||
-    results.some((result) => !result.thresholds.passed)
+    logErrors(errors) || results.some((result) => !result.thresholds.passed)
   );
 };
 
-/**
- * Parse repeated cat=score threshold flags into a 0-1 score map,
- * or null when no thresholds were requested.
- * @param {string[]} thresholdArgs
- */
-export const parseThresholds = (thresholdArgs) => {
-  if (thresholdArgs.length === 0) return null;
-
-  return Object.fromEntries(
-    thresholdArgs.map((arg) => {
-      const [category, scoreStr] = arg.split("=");
-      const score = Number.parseInt(scoreStr, 10);
+export const lighthouseMain = browserCommand(
+  {
+    usage: USAGE,
+    directory: "lighthouse-reports",
+    list: "categories",
+    items: () => CATEGORIES,
+    options: {
+      category: { type: "string", short: "c", multiple: true },
+      format: { type: "string", short: "f", default: "html" },
+      threshold: { type: "string", multiple: true },
+    },
+  },
+  async (parsed) => {
+    const thresholds = parsed.values.threshold?.map((arg) => {
+      const [category, value] = arg.split("=");
+      const score = Number.parseInt(value, 10);
       if (Number.isNaN(score) || score < 0 || score > 100) {
         usageError(`Invalid threshold: ${arg}. Score must be 0-100.`, USAGE);
       }
       return [category, score / 100];
-    }),
-  );
-};
-
-export const buildOptions = optionsBuilder((values) => {
-  const categories = stringListValue(values.category);
-  return {
-    onlyCategories: categories.length > 0 ? categories : null,
-    format: values.format,
-    thresholds: parseThresholds(stringListValue(values.threshold)),
-  };
-});
-
-/** @param {{ positionals: string[], isMultiple: boolean }} parsed */
-export const getInput = ({ positionals, isMultiple }) =>
-  isMultiple ? positionals : positionals[0];
-
-await runCliWhenMain(import.meta.url, PARSE_OPTIONS, USAGE, {
-  selectHandler: () => auditPages,
-  getInput,
-  buildOptions,
-  extraExitChecks: (values) => {
-    if (values["list-categories"]) showCategories();
+    });
+    const options = {
+      onlyCategories: parsed.values.category,
+      format: parsed.values.format,
+      thresholds: thresholds && Object.fromEntries(thresholds),
+    };
+    await runCli(parsed, options, auditPages);
   },
-});
+);
+
+await runIfMain(import.meta.url, lighthouseMain);
