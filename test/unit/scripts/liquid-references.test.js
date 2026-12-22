@@ -33,6 +33,8 @@ const checkReferences = (pages) =>
       "src/snippets/promo.md":
         "---\nblocks: [{ type: markdown, content: Offer }]\n---",
       "src/files/spec.txt": "Product specification",
+      "src/files/.spec.txt": "Hidden specification",
+      "src/.posts/story.md": "---\ntags: dotposts\n---\nStory",
       "src/images/card.svg": "<svg/>\n",
       "src/guide-categories/help.md": "# Help",
       "src/guide-categories/2026-01-01-support.md": "# Support",
@@ -99,7 +101,10 @@ blocks:
     videos: [{ id: dQw4w9WgXcQ, name: Video, thumbnail_url: "" }]
   - { type: items-array, items: [news/, src/news/spring.md, landing/, offers] }
   - type: downloads
-    items: [{ file: /files/spec.txt, label: Specification }]
+    items:
+      - { file: /files/spec.txt, label: Specification }
+      - { file: /files/.spec.txt, label: Hidden }
+  - { type: items, collection: dotposts }
   - { type: hero, content: News, image: card.svg }
   - { type: hero, content: Welcome, image: 'https://cdn.example.org/logo.png' }
   - { type: hero, content: Heading, image: '{{ page.url }}' }

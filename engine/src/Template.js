@@ -5,7 +5,7 @@ import { isPlainObject, mergeData } from "./Data/Merge.js";
 import TemplateContent from "./TemplateContent.js";
 import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import { layoutChain, renderLayout } from "./TemplateLayout.js";
-import { templateFileInfo } from "./TemplateFileSlug.js";
+import { layoutKey, templateFileInfo } from "./TemplateFileSlug.js";
 import { resolveComputed } from "./Data/ComputedData.js";
 import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
@@ -13,14 +13,6 @@ import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import { checkReservedData } from "./Util/ReservedData.js";
 
 const debug = debuglog("chobble:template");
-
-// An explicit false, null or empty string suppresses both the wrapper and
-// its data. Only front matter hasn't already passed through mergeData.
-function layoutKey(frontMatter, local, global) {
-	if (Object.hasOwn(frontMatter, "override:layout")) return frontMatter["override:layout"];
-	if (Object.hasOwn(frontMatter, "layout")) return frontMatter.layout;
-	return Object.hasOwn(local, "layout") ? local.layout : global.layout;
-}
 
 class Template extends TemplateContent {
 	constructor(inputPath, renderers) {

@@ -8,7 +8,7 @@ import {
   validPageTags,
 } from "#engine/Data/CollectionNames.js";
 import { mergeData } from "#engine/Data/Merge.js";
-import { findLayout, isTemplate } from "#engine/TemplateFileSlug.js";
+import { findLayout, isTemplate, layoutKey } from "#engine/TemplateFileSlug.js";
 import { SRC_DIR } from "#lib/paths.js";
 import { frozenSet } from "#utils/fp/set.js";
 
@@ -20,8 +20,17 @@ const ADD_COLLECTION_PATTERN = /\.addCollection\(\s*["']([^"']+)["']/g;
 const TAG_ARRAY_PATTERN = /(?:["']tags["']|\btags)\s*:\s*\[([^\]]*)\]/g;
 const TAG_STRING_PATTERN = /(?:["']tags["']|\btags)\s*:\s*["']([^"']+)["']/g;
 const TAG_ELEMENT_PATTERN = /["']([^"']+)["']/g;
-const DEFAULT_EXPORT_PATTERN =
-  /export\s+default\s+(?:["']([^"']*)["']|\[([^\]]*)\]|(true|false|null))\s*;?\s*$/;
+const LITERAL = /(?:["']([^"']*)["']|\[([^\]]*)\]|(true|false|null))/;
+const DEFAULT_EXPORT_PATTERN = new RegExp(
+  `export\\s+default\\s+${LITERAL.source}\\s*;?\\s*$`,
+);
+const LOCAL_FIELD_PATTERN = new RegExp(
+  /(?:^|[,{])\s*["']?((?:override:)?(?:layout|tags|eleventyExcludeFromCollections))["']?\s*:\s*/
+    .source +
+    LITERAL.source +
+    /(?=\s*[,}])/.source,
+  "g",
+);
 
 /** Match collections.NAME (dot notation) in templates */
 const DOT_ACCESS_PATTERN = /collections\.([a-zA-Z_][\w-]*)/g;
@@ -56,19 +65,23 @@ const readHeaders = (dir, paths) =>
 
 /** @typedef {Record<string, unknown>} Header */
 
-/** Static .11tydata.js values only: never execute project code in the mapper.
- * Check the page sidecar first, then the nearest directory and its parents.
- * @param {Awaited<ReturnType<typeof collectionSources>>} data @param {string} stem
- * @param {string} [dir] @returns {unknown} */
-const inheritedLayout = (data, stem, dir = path.posix.dirname(stem)) => {
-  const layout = data.modules[`${stem}.11tydata.js`]?.match(
-    /\blayout\b["']?\s*:\s*(?:["']([^"']*)["']|false|null)/,
+/** Read literal module fields without executing project code.
+ * @param {string} text @param {string} list @param {string} scalar */
+const literalField = (text, list, scalar) => {
+  if (list !== undefined) return captures(list, TAG_ELEMENT_PATTERN);
+  return scalar ? JSON.parse(scalar) : text;
+};
+
+/** Root and directory layers precede the page sidecar, as in TemplateData.
+ * @param {Record<string, Header>} layers @param {string} root @param {string} dir
+ * @returns {Header} */
+const directoryFields = (layers, root, dir) => {
+  if (!dir) return mergeData({}, layers[root]);
+  const { dir: parent, base } = path.posix.parse(dir);
+  return mergeData(
+    directoryFields(layers, root, parent),
+    layers[`${dir}/${base}`],
   );
-  if (layout) return layout[1];
-  if (!dir) return data.global.layout;
-  if (dir === ".") return inheritedLayout(data, data.root, "");
-  const next = path.posix.join(dir, path.posix.basename(dir));
-  return inheritedLayout(data, next, path.posix.dirname(dir));
 };
 
 /** @param {Record<string, Header | undefined>} layouts @param {unknown} key
@@ -89,9 +102,7 @@ const globalFields = (modules, extension) => {
   const parse = (source) => {
     const literal = source.match(DEFAULT_EXPORT_PATTERN);
     if (!literal) return;
-    const [, text, list, scalar] = literal;
-    if (list !== undefined) return captures(list, TAG_ELEMENT_PATTERN);
-    return scalar ? JSON.parse(scalar) : text;
+    return literalField(literal[1], literal[2], literal[3]);
   };
   return Object.fromEntries(
     ["layout", "tags", "eleventyExcludeFromCollections"].flatMap((key) => {
@@ -107,7 +118,11 @@ const globalFields = (modules, extension) => {
  * own overrides and exclusions have the same precedence as in the engine.
  * @param {string} srcDir */
 export const collectionSources = async (srcDir) => {
-  const files = globSync("**", { cwd: srcDir, onlyFiles: true }).sort();
+  const files = globSync("**", {
+    cwd: srcDir,
+    onlyFiles: true,
+    dot: true,
+  }).sort();
   const templates = files.filter(isTemplate);
   const sources = templates.filter(
     (name) => !/^(?:_data|_includes|_layouts|assets|files|images)\//.test(name),
@@ -152,17 +167,35 @@ export const buildRegisteredNames = (srcDir, index) => {
       captures(list, TAG_ELEMENT_PATTERN),
     ),
   ]);
+  const suffix = ".11tydata.js";
+  const layers = Object.fromEntries(
+    Object.entries(index.modules)
+      .filter(([file]) => file.endsWith(suffix))
+      .map(([file, source]) => {
+        const fields = Array.from(
+          source.matchAll(LOCAL_FIELD_PATTERN),
+          ([, key, text, list, scalar]) => {
+            const value = literalField(text, list, scalar);
+            return [
+              key,
+              key === "tags" ? normalizePageTags(value, file) : value,
+            ];
+          },
+        );
+        return [file.slice(0, -suffix.length), Object.fromEntries(fields)];
+      }),
+  );
   const tags = index.pages.flatMap((page = {}, i) => {
-    const key = Object.hasOwn(page, "override:layout")
-      ? "override:layout"
-      : "layout";
-    const layout = Object.hasOwn(page, key)
-      ? page[key]
-      : inheritedLayout(index, index.sources[i].replace(/\.[^.]+$/, ""));
+    const { dir, name } = path.posix.parse(index.sources[i]);
+    const local = directoryFields(layers, index.root, dir);
+    if (name !== (dir ? path.posix.basename(dir) : index.root))
+      mergeData(local, layers[path.posix.join(dir, name)]);
+    const layout = layoutKey(page, local, index.global);
     const data = mergeData(
       {},
       index.global,
       ...layoutChain(index.layouts, layout),
+      local,
       page,
     );
     return Array.from(getIncludedCollectionNames(data));
