@@ -8,14 +8,8 @@
 // =============================================================================
 // Configuration Types
 // =============================================================================
-export type {
-  ProductConfig,
-  ScreenshotConfig,
-  CartMode,
-  ProductMode,
-  SiteConfig,
-  SiteInfo,
-} from './config.d.ts';
+export type { ScreenshotConfig, SiteConfig, SiteInfo } from './config.d.ts';
+export type { PagesCMSFaq as Faq } from '../../../.pages.yml';
 
 // =============================================================================
 // Eleventy Types
@@ -26,6 +20,7 @@ export type { default as UserConfig } from "@chobble/engine/UserConfig";
 
 export type {
   // Page data
+  EleventyNav,
   EleventyPageData,
   EleventyComputedData,
   EleventyCollectionApi,
@@ -63,44 +58,6 @@ export type {
   EleventyCollectionItemData,
   EleventyCollectionItem,
 } from './eleventy.d.ts';
-
-// =============================================================================
-// Content Types (from PagesCMS + extensions)
-// =============================================================================
-export type {
-  // Short names
-  Spec,
-  Faq,
-  Option,
-  FilterAttribute,
-  OpeningTime,
-  EleventyNav,
-  Social,
-  Organization,
-  Image,
-  Block,
-  // PagesCMS prefixed names
-  PagesCMSEleventyNavigation,
-  PagesCMSImage,
-  PagesCMSOption,
-  PagesCMSFaq,
-  PagesCMSFilterAttribute,
-  PagesCMSOpeningTime,
-} from './content.d.ts';
-
-// =============================================================================
-// Filter System Types
-// =============================================================================
-export type {
-  FilterSet,
-  FilterCombination,
-  FilterAttributeData,
-  FilterOption,
-  FilterGroup,
-  ActiveFilter,
-  FilterUIData,
-  FilterConfigOptions,
-} from './filters.d.ts';
 
 // =============================================================================
 // Media/Image Types

@@ -4,7 +4,7 @@
  * Types for generating structured data (JSON-LD).
  */
 
-import type { Faq, Organization } from './content.d.ts';
+import type { PagesCMSFaq, PagesCMSOrganization } from '../../../.pages.yml';
 
 type Logo = { src: string; width: number; height: number };
 
@@ -12,7 +12,7 @@ type Logo = { src: string; width: number; height: number };
 export type PageSchema = SchemaOrgMeta & {
   site: { name: string; url: string; description?: string; logo?: Logo };
   language: string;
-  organization: Organization & {
+  organization: PagesCMSOrganization & {
     name: string;
     url: string;
     logo?: string | Logo;
@@ -29,7 +29,7 @@ export type SchemaOrgMeta = {
   title?: string;
   description?: string;
   image?: { src: string };
-  faq?: Faq[];
+  faq?: PagesCMSFaq[];
   breadcrumbs?: Array<{ name: string; url: string; position: number }>;
   name?: string;
   brand?: string;
