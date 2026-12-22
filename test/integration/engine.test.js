@@ -748,6 +748,30 @@ test.each([
   5000,
 );
 
+test("a page fix after a failed config reload rebuilds all outputs", () => {
+  withTempDir("watch-reset", (dir) => {
+    createTempFile(dir, ".eleventy.js", "export default () => {};");
+    createTempFile(dir, "index.liquid", "Original");
+    createTempFile(dir, "other.liquid", "---\nlayout: false\n---\n{{ title }}");
+
+    const result = withReloadSocket(
+      dir,
+      `const failure = once(socket, "message");
+       writeFileSync(".eleventy.js", 'export default config => { config.globalData = { layout: "missing", title: "Reloaded" }; };');
+       const [event] = await failure;
+       console.log(JSON.parse(event.data).type);
+       const fixed = once(socket, "message");
+       writeFileSync("index.liquid", "---\\nlayout: false\\n---\\nFixed");
+       await fixed;`,
+    );
+    expect(result).toContain("eleventy.error");
+    expect(readIndex(dir)).toBe("Fixed");
+    expect(
+      fs.readFileSync(path.join(dir, "_site/other/index.html"), "utf8"),
+    ).toBe("Reloaded");
+  });
+});
+
 test("a permalink cannot overwrite another input, even an unpublished one", () => {
   withTempDir("input-conflict", (dir) => {
     fs.mkdirSync(path.join(dir, "src"));

@@ -57,8 +57,8 @@ async function render(config, files, paths, changes, incremental) {
 }
 
 export async function writeSite(config, files, changes, { incremental }) {
-	// Layout, include and global data changes invalidate the whole site.
-	const inputs = incremental && changes.every((file) => config.directories.isTemplateFile(file))
+	// A failed config reload leaves no successful build to update incrementally.
+	const inputs = incremental && config.usesGraph && changes.every((file) => config.directories.isTemplateFile(file))
 		? changes : [];
 	const paths = await files.getFiles();
 	const [copies, { graph, writeCount, skipCount }] = await Promise.all([
