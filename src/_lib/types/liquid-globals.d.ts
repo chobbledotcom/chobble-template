@@ -1,6 +1,6 @@
 import type altTagsLookup from "#data/altTagsLookup.js";
-import type bodyClasses from "#data/body-classes.js";
 import type strings from "#data/strings.js";
+import type themeSource from "#data/themeSource.js";
 import type { SiteConfig } from "#lib/types/config.js";
 import type {
   BaseItemData,
@@ -99,7 +99,7 @@ export type Globals = Omit<BaseItemData, keyof ComputedFields> & PageFields & Co
   footerColumns: SiteConfig["footer_columns"];
   listItemFields: SiteConfig["list_item_fields"];
   altTagsLookup: typeof altTagsLookup;
-  "body-classes": typeof bodyClasses;
+  themeSource: ReturnType<typeof themeSource>;
   blockLayouts: Record<string, ColumnLayout | string>;
   collections: ItemCollections & {
     images: string[];
