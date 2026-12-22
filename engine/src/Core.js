@@ -113,6 +113,11 @@ export default class Core {
 					const message = formatError(error);
 					this.#logger.error(`Watch build failed:\n${message}`);
 					this.#server?.broadcast({ type: "eleventy.error", message });
+					// Retry every unpublished input, but only when another edit arrives.
+					const queued = this.#pending;
+					this.#pending = batch;
+					if (!queued.size) break;
+					for (const [file, event] of queued) batch.set(file, event);
 				}
 			}
 			if (!this.#closing) this.#logger.log("Waiting…");
@@ -130,7 +135,7 @@ export default class Core {
 		const reset = affected.has(CONFIG_FILE);
 		const ignoresChanged = changes.some((file) => this.files.ignoreFiles.has(file));
 		for (const [file, event] of batch) {
-			if (event !== "change") this.files = undefined;
+			if (!reset && event !== "change") this.files = undefined;
 			this.config.templateCache.delete(file);
 		}
 		this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
