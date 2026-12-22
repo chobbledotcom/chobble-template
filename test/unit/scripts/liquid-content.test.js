@@ -182,7 +182,7 @@ blocks:
     content: |
       {% capture field %}form/field.html{% endcapture %}
       {% include field, id: 'font', label: summary.heading, options: fonts %}
-      {{ themeScssContent }} {{ doc.slug }}
+      {{ themeSource.scss }} {{ doc.slug }}
   - type: markdown
     content: '{{ summary.parts.first | escape }}'
 ---
