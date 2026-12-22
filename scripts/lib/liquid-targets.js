@@ -184,10 +184,9 @@ const configuredFields = ({ config, modules }) => {
   };
   /** @param {keyof typeof defaults} field @param {string} name */
   const readBinding = (field, name) => {
-    const { source, exported } = imports.get(name) ?? {
-      source: config,
-      exported: name,
-    };
+    const binding = imports.get(name);
+    const source = binding ? binding.source : config;
+    const exported = binding ? binding.exported : name;
     if (!source) return;
     new Visitor({
       VariableDeclarator({ id, init }) {
