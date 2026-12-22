@@ -9,12 +9,10 @@
  * Usage: npm run generate-pages-yml
  */
 
-import { writeFile } from "node:fs/promises";
 import { loadCmsConfig } from "#scripts/customise-cms/config.js";
 import {
-  generateCompactYaml,
   runWithErrorHandling,
-  writeCmsArtifacts,
+  writePagesYaml,
 } from "#scripts/customise-cms/writer.js";
 
 // Freshness tests set PAGES_YML_OUTPUT_PATH to compare regenerated output
@@ -35,11 +33,7 @@ const main = async () => {
     );
   }
 
-  if (outputOverride) {
-    await writeFile(outputOverride, generateCompactYaml(config), "utf-8");
-  } else {
-    await writeCmsArtifacts(config);
-  }
+  await writePagesYaml(config, outputOverride);
 
   console.log(".pages.yml has been regenerated with:");
   console.log(`  - ${config.collections.length} collections`);

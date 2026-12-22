@@ -19,8 +19,7 @@
 		"#utils/*": "./src/_lib/utils/*",
 		"#public/*": "./src/_lib/public/*",
 		"#test/*": "./test/*",
-		"#scripts/*": "./scripts/*",
-		"#bin/*": "./bin/*"
+		"#scripts/*": "./scripts/*"
 	},
 	"scripts": {
 		"build": "rm -rf _site && node scripts/eleventy-build.js && npm run check:links",
@@ -28,7 +27,7 @@
 		"test": "node ./test/run-tests.js",
 		"test:unit": "vitest run test/unit",
 		"test:integration": "vitest run test/integration",
-		"typecheck": "tsc --noEmit --incremental --tsBuildInfoFile tsconfig.tsbuildinfo",
+		"typecheck": "tsc --noEmit --runExternalCode --incremental --tsBuildInfoFile tsconfig.tsbuildinfo",
 		"typecheck:strict": "node scripts/strict-typecheck-ratchet.js",
 		"cpd": "node scripts/cpd.js && node scripts/cpd.js src/_lib src/_data scripts --min-tokens 17 --ignore '**/index.js,**/customise-cms/**,**/mutation/**' --ignore-pattern 'import.*from' --max-gap-lines 3 --ignore-case && node scripts/cpd.js src/_lib src/_data scripts --min-tokens 32 --ignore '**/index.js,**/customise-cms/**,**/mutation/**' --ignore-pattern 'import.*from' --max-gap-lines 3 --ignore-identifiers --ignore-literals --similarity 0.85 && node scripts/cpd.js src/_lib/utils/fp --min-tokens 12 --max-gap-lines 3 && node scripts/cpd.js src/css/design-system --min-tokens 16 --max-gap-lines 3",
 		"cpd:ratchet": "node scripts/cpd-ratchet.js",
@@ -43,7 +42,6 @@
 		"precommit": "node test/precommit.js",
 		"customise-cms": "node scripts/customise-cms/index.js",
 		"generate-pages-yml": "node scripts/customise-cms/generate-full.js",
-		"generate-cms-types": "node scripts/generate-pages-cms-types.js",
 		"generate-blocks-reference": "node scripts/generate-blocks-reference.js",
 		"generate-developer-reference": "node scripts/generate-developer-reference.js",
 		"generate-references": "npm run generate-blocks-reference && npm run generate-pages-yml && npm run generate-developer-reference",
@@ -56,18 +54,19 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.11",
+		"@chobble/pages-cms-mapper": "file:scripts/pages-cms-mapper",
 		"@types/node": "^22.10.0",
 		"@vitest/coverage-istanbul": "^3.2.7",
 		"axe-core": "^4.13.0",
 		"happy-dom": "^20.9.0",
 		"jscpd": "5.2.0",
-		"knip": "^5.88.1",
+		"knip": "^6.57.0",
 		"oxc-parser": "^0.137.0",
 		"stylelint": "^17.10.0",
 		"stylelint-config-clean-order": "^8.0.1",
 		"stylelint-config-standard-scss": "^17.0.0",
 		"stylelint-order": "^8.1.1",
-		"typescript": "^5.9.3",
+		"typescript": "~7.1.2",
 		"vitest": "^3.2.4",
 		"zod": "^3.25.76"
 	},

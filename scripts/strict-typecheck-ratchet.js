@@ -20,8 +20,8 @@ import { frozenObject } from "#utils/fp/object.js";
 
 const STRICT_ERROR_BASELINE = frozenObject({});
 
-/** Matches one `path(line,col): error TScode: message` diagnostic line. */
-const ERROR_LINE = /^(.+?)\(\d+,\d+\): error TS\d+: /;
+/** Compiler and content mapper diagnostics, with or without a file location. */
+const ERROR_LINE = /^(?:(.+?)\(\d+,\d+\): )?error [\w-]+\d+:/m;
 
 /**
  * Append one diagnostic line to its file's bucket.
@@ -37,7 +37,7 @@ const recordError = (errorsByFile, file, line) => {
 
 /**
  * Group tsc diagnostic lines by the file they point at.
- * An "error TS" line with no file prefix is a project-level failure (bad
+ * A diagnostic with no file prefix is a project-level failure (bad
  * tsconfig, missing dependency), not type debt - those throw instead of
  * counting against the baseline.
  * @param {string} output
@@ -47,11 +47,11 @@ export const parseErrorsByFile = (output) => {
   const errorsByFile = new Map();
   for (const line of output.split("\n")) {
     const match = line.match(ERROR_LINE);
-    if (match) {
-      recordError(errorsByFile, match[1], line);
-    } else if (line.includes("error TS")) {
+    if (!match) continue;
+    if (!match[1]) {
       throw new Error(`tsc reported a project-level error: ${line}`);
     }
+    recordError(errorsByFile, match[1], line);
   }
   return errorsByFile;
 };
@@ -136,6 +136,7 @@ export const runStrictTsc = () => {
   const { status, output } = runToolCapture("npx", [
     "tsc",
     "--noEmit",
+    "--runExternalCode",
     "-p",
     "tsconfig.strict.json",
     "--pretty",
@@ -144,7 +145,7 @@ export const runStrictTsc = () => {
     "--tsBuildInfoFile",
     "tsconfig.strict.tsbuildinfo",
   ]);
-  if (status !== 0 && !output.includes("error TS")) {
+  if (status !== 0 && !ERROR_LINE.test(output)) {
     throw new Error(`tsc exited ${status} without diagnostics:\n${output}`);
   }
   return output;

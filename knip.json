@@ -1,25 +1,30 @@
 {
-	"$schema": "https://unpkg.com/knip@5/schema.json",
-	"entry": [
-		".eleventy.js",
-		"src/_data/**/*.{js,mjs}",
-		"src/**/*.11tydata.js",
-		"src/_lib/public/bundle.js",
-		"src/_lib/public/design-system.js",
-		"src/_lib/public/masonry.js",
-		"src/_lib/public/contact-form.js",
-		"src/_lib/public/bunny-video.js",
-		"src/_lib/public/quote.js",
-		"bin/profile-report.js",
-		"test/**/*.test.js",
-		"test/test-site-data-register.js",
-		"test/test-site-data-hooks.js"
-	],
-	"project": [
-		"**/*.{js,mjs}",
-		"!engine/**"
-	],
-	"ignore": [],
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"workspaces": {
+		".": {
+			"entry": [
+				".eleventy.js",
+				"src/_data/**/*.{js,mjs}",
+				"src/**/*.11tydata.js",
+				"src/_lib/public/bundle.js",
+				"src/_lib/public/design-system.js",
+				"src/_lib/public/masonry.js",
+				"src/_lib/public/contact-form.js",
+				"src/_lib/public/bunny-video.js",
+				"src/_lib/public/quote.js",
+				"bin/profile-report.js",
+				"test/**/*.test.js",
+				"test/test-site-data-register.js",
+				"test/test-site-data-hooks.js"
+			],
+			"project": [
+				"**/*.{js,mjs}",
+				"!engine/**"
+			],
+			"eleventy": false
+		},
+		"scripts/pages-cms-mapper": {}
+	},
 	"ignoreDependencies": [
 		"@biomejs/biome",
 		"jscpd",
@@ -28,6 +33,5 @@
 	],
 	"ignoreBinaries": [],
 	"ignoreExportsUsedInFile": true,
-	"rules": {},
-	"eleventy": false
+	"rules": {}
 }

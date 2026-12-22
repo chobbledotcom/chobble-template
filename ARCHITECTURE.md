@@ -34,7 +34,7 @@ These recur throughout the system and explain most of its shape:
    contrast and keyboard flow still need human review where automation cannot
    see rendered pixels.
 4. **Generated artifacts have exactly one source.** Block schemas feed the
-   block reference, the PagesCMS config, and the CMS types. The config and
+   block reference and the PagesCMS config. The config and
    site schemas feed the startup validation of `config.json` and
    `site.json`, the config defaults, the CMS site editor, and the tables in
    the Site Builder Reference, alongside `package.json` and the shared CMS
@@ -253,13 +253,17 @@ compare each artifact against its source and fail on drift:
 | --- | --- | --- |
 | `skills/chobble-template-site-builder/references/blocks.md` | block schemas and canonical examples | `npm run generate-blocks-reference` |
 | `.pages.yml` | block schemas and the saved `cms_config` | `npm run generate-pages-yml` |
-| `src/_lib/types/pages-cms-generated.d.ts` | `.pages.yml` | `npm run generate-cms-types` |
 | `docs/developer-reference.md` | `package.json`, the shared CMS definitions, and the site and config schemas | `npm run generate-developer-reference` |
 
 `npm run generate-references` runs the three generators in order and stops on
 the first failure. After changing a block schema, follow the full protocol in
 the [engineering guide](CLAUDE.md): schema module, template, SCSS partial,
-then regeneration and review of all four artifacts.
+then regeneration and review of all three artifacts.
+
+TypeScript 7.1 reads `.pages.yml` directly through the local PagesCMS content
+mapper. The typecheck scripts pass `--runExternalCode` to allow it to run.
+For editor support, use the workspace TypeScript version and allow the mapper
+in a trusted workspace. There is no CMS declaration file to regenerate.
 
 ## Quality Gates
 
@@ -304,7 +308,7 @@ Repository `docs/` publish alongside the site at `/docs/` on that deployment. To
   `src/_lib/utils/block-schema.js`, add the template under
   `src/_includes/design-system/blocks/` and its SCSS partial under
   `src/css/design-system/`, then run `npm run generate-references` and review
-  all four artifacts.
+  all three artifacts.
 - **A new site setting:** declare it in `src/_lib/config/config-schema.js`
   (type, choices, default, description), add it to `SiteConfig` in
   `src/_lib/types/config.d.ts`, read it from the merged `config`, and run

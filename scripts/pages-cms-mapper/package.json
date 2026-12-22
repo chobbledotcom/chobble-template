@@ -1,0 +1,16 @@
+{
+	"name": "@chobble/pages-cms-mapper",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"typescript": {
+		"contentMapper": {
+			"exec": ["node", "index.js"],
+			"extensions": [".yml"]
+		}
+	},
+	"dependencies": {
+		"vscode-jsonrpc": "^8.2.1",
+		"yaml": "^2.8.3"
+	}
+}

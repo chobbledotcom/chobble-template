@@ -9,12 +9,14 @@
  * - Specific collection item types (e.g., ProductCollectionItem) reduce need for defensive code
  */
 
-import type {
-  PagesCMSFaq,
-  PagesCMSFilterAttribute,
-  PagesCMSOpeningTime,
-} from './pages-cms-generated.d.ts';
-import type { EleventyNav } from './content.d.ts';
+import type { PagesCMSEleventyNavigation, PagesCMSFaq } from '../../../.pages.yml';
+
+/** Menu options available in front matter in addition to the CMS fields. */
+export type EleventyNav = PagesCMSEleventyNavigation & {
+  parent?: string;
+  title?: string;
+  pinned?: boolean;
+};
 
 /**
  * Eleventy page data (url, fileSlug, date, inputPath)
@@ -150,8 +152,6 @@ export type ReviewItemData = BaseItemData & {
  * Property-specific data fields
  */
 export type PropertyItemData = BaseItemData & {
-  /** Filter attributes for faceted search */
-  filter_attributes?: PagesCMSFilterAttribute[];
   /** Location slugs this property belongs to */
   locations: string[];
   /** Gallery image paths */
@@ -164,8 +164,6 @@ export type PropertyItemData = BaseItemData & {
  * Location-specific data fields
  */
 export type LocationItemData = BaseItemData & {
-  /** Opening times */
-  opening_times?: PagesCMSOpeningTime[];
   /** Address */
   address?: string;
   /** Phone number */
