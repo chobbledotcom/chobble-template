@@ -72,14 +72,27 @@ const literalField = (text, list, scalar) => {
   return scalar ? JSON.parse(scalar) : text;
 };
 
-/** Root and directory layers precede the page sidecar, as in TemplateData.
- * @param {Record<string, Header>} layers @param {string} root @param {string} dir
- * @returns {Header} */
-const directoryFields = (layers, root, dir) => {
-  if (!dir) return mergeData({}, layers[root]);
+/** @param {string} source @param {string} file */
+export const literalDirectoryFields = (source, file) =>
+  Object.fromEntries(
+    Array.from(
+      source.matchAll(LOCAL_FIELD_PATTERN),
+      ([, key, text, list, scalar]) => {
+        const value = literalField(text, list, scalar);
+        return [key, key === "tags" ? normalizePageTags(value, file) : value];
+      },
+    ),
+  );
+
+/** Each directory's own file overrides its configured defaults.
+ * @param {Record<string, Header>} layers @param {Record<string, Header>} defaults
+ * @param {string} root @param {string} dir @returns {Header} */
+const directoryFields = (layers, defaults, root, dir) => {
+  if (!dir) return mergeData({}, defaults?.["."], layers[root]);
   const { dir: parent, base } = path.posix.parse(dir);
   return mergeData(
-    directoryFields(layers, root, parent),
+    directoryFields(layers, defaults, root, parent),
+    defaults?.[dir],
     layers[`${dir}/${base}`],
   );
 };
@@ -143,7 +156,19 @@ export const collectionSources = async (srcDir) => {
     globalFields(modules, "json"),
     globalFields(modules, "js"),
   );
-  return { files, templates, sources, layouts, pages, modules, global, root };
+  const file = collectionConfigPath(srcDir);
+  const config = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  return {
+    files,
+    templates,
+    sources,
+    layouts,
+    pages,
+    modules,
+    global,
+    root,
+    config,
+  };
 };
 
 /** @param {string} source @param {RegExp} pattern */
@@ -154,12 +179,10 @@ const captures = (source, pattern) =>
 export const collectionConfigPath = (srcDir) =>
   path.join(path.dirname(srcDir), ".eleventy.js");
 
-/** @param {string} srcDir @param {Awaited<ReturnType<typeof collectionSources>>} index */
-export const buildRegisteredNames = (srcDir, index) => {
-  const config = collectionConfigPath(srcDir);
-  const registrations = fs.existsSync(config)
-    ? captures(fs.readFileSync(config, "utf-8"), ADD_COLLECTION_PATTERN)
-    : [];
+/** @param {Awaited<ReturnType<typeof collectionSources>>} index
+ * @param {Record<string, Header>} defaults */
+export const buildRegisteredNames = (index, defaults) => {
+  const registrations = captures(index.config, ADD_COLLECTION_PATTERN);
   const names = Object.entries(index.modules).flatMap(([file, source]) => [
     ...(file.endsWith(".js") ? captures(source, ADD_COLLECTION_PATTERN) : []),
     ...captures(source, TAG_STRING_PATTERN).flatMap((tags) => tags.split(",")),
@@ -171,23 +194,14 @@ export const buildRegisteredNames = (srcDir, index) => {
   const layers = Object.fromEntries(
     Object.entries(index.modules)
       .filter(([file]) => file.endsWith(suffix))
-      .map(([file, source]) => {
-        const fields = Array.from(
-          source.matchAll(LOCAL_FIELD_PATTERN),
-          ([, key, text, list, scalar]) => {
-            const value = literalField(text, list, scalar);
-            return [
-              key,
-              key === "tags" ? normalizePageTags(value, file) : value,
-            ];
-          },
-        );
-        return [file.slice(0, -suffix.length), Object.fromEntries(fields)];
-      }),
+      .map(([file, source]) => [
+        file.slice(0, -suffix.length),
+        literalDirectoryFields(source, file),
+      ]),
   );
   const tags = index.pages.flatMap((page = {}, i) => {
     const { dir, name } = path.posix.parse(index.sources[i]);
-    const local = directoryFields(layers, index.root, dir);
+    const local = directoryFields(layers, defaults, index.root, dir);
     if (name !== (dir ? path.posix.basename(dir) : index.root))
       mergeData(local, layers[path.posix.join(dir, name)]);
     const layout = layoutKey(page, local, index.global);
@@ -218,7 +232,10 @@ export const configureCollectionValidation = (
 ) => {
   eleventyConfig.on("eleventy.before", async () => {
     const index = await collectionSources(srcDir);
-    const registeredNames = buildRegisteredNames(srcDir, index);
+    const registeredNames = buildRegisteredNames(
+      index,
+      eleventyConfig.directoryData,
+    );
     const files = index.templates.filter((name) =>
       TEMPLATE_EXTENSIONS.has(path.extname(name)),
     );

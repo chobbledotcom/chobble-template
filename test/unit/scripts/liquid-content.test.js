@@ -16,6 +16,23 @@ const checkContent = (files) =>
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({
     "src/pages/blank.md": "---\nblocks:\n---",
+    "src/pages/blank-computed.md": `---
+blocks:
+eleventyComputed:
+  blocks[0].type: markdown
+  blocks[0].content: Hello
+---`,
+    "src/pages/null-computed.md": `---
+blocks: null
+eleventyComputed:
+  blocks[0].type: markdown
+  blocks[0].content: Hello
+---`,
+    "src/pages/nested-computed.md": `---
+blocks: [{ type: stats, items: null }]
+eleventyComputed:
+  blocks[0].items[0]: "2|Pages"
+---`,
     "src/pages/null.md": "---\nblocks: null\n---",
     "src/pages/disabled.md": "---\nblocks: false\n---",
     "src/pages/blocks.md": `---
@@ -74,6 +91,12 @@ eleventyComputed:
 ---
 {{ groups.first.title | join: ", " }} {{ groups[1].title | strip }}
 {{ groups[4].note | upcase }}`,
+    "src/pages/nested-links.md": `---
+links: [{ details: { title: Plain } }, { details: { title: Linked, href: /target/ } }]
+pagination: { data: links, size: 1, alias: current }
+---
+{% for link in links %}{% if link.details.href %}{{ link.details.href | renderContent: "md" }}{% endif %}{% endfor %}
+{% if current.details.href %}{{ current.details.href | renderContent: "md" }}{% endif %}`,
     "src/pages/replaced.md": `---
 count: '2'
 permalink: '/{% not_a_tag %}/'
@@ -382,6 +405,11 @@ blocks:
   - content: "{{ site.\\u0074ypo }}"`,
     "src/content.yaml": `example: &value "{{ site.typo }}"
 blocks: [{ content: *value }]`,
+    "src/pages/nested-typos.md": `---
+links: [{ details: { title: Plain } }, { details: { title: Linked, href: /target/ } }]
+---
+{% for link in links %}{{ link.details.hreff }}{% endfor %}
+{{ links[0].details.href }}`,
     "src/pages/typos.md": `---
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
@@ -504,6 +532,8 @@ test.each([
   ["escape in property name", /content\.yml\(5,23\).*'typo'/],
   ["aliased scalar", /content\.yaml\(1,26\).*'typo'/],
   ["snippet block", /form\.md\(2,\d+\).*'labl'/],
+  ["unknown nested key", /nested-typos\.md\(4,\d+\).*'hreff'/],
+  ["absent on the indexed object", /nested-typos\.md\(5,\d+\).*'href'/],
   ["absent on every row", /typos\.md\(4,\d+\).*'hreff'/],
   ["absent at an exact index", /typos\.md\(5,\d+\).*'href'/],
   ["unknown map key", /typos\.md\(6,\d+\).*hreff/],

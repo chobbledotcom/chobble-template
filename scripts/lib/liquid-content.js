@@ -86,6 +86,21 @@ const computedLeaves = (root, prefix = []) =>
 const pagePath = (data, key) =>
   Object.hasOwn(data, key) ? [key] : pathParts(key);
 
+/** YAML scalars carry locations but aren't containers. Replace a scalar
+ * ancestor before setPageData decides whether to create an array or a map.
+ * @param {Record<string, any>} data @param {string[]} target */
+const replacedPath = (data, target) => {
+  let branch = data;
+  for (let i = 0; i < target.length - 1; i++) {
+    branch = branch?.[target[i]];
+    if (!isScalar(branch)) continue;
+    const ancestor = target.slice(0, i + 1);
+    setPageData(data, ancestor, branch.value);
+    return ancestor;
+  }
+  return target;
+};
+
 /** @param {string} yaml @param {Fields} data @param {boolean} renderPage
  * @param {Fragment[]} [fragments] */
 const fieldFragments = (yaml, data, renderPage, fragments = []) => {
@@ -98,11 +113,12 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   const computed = definitions.map(({ key, source, node }) => {
     collectStrings(yaml, false, node, fragments, key);
     const target = pagePath(data, key);
+    const replaced = replacedPath(effective, target);
     setPageData(effective, target, node);
     // Mask only the overwritten input, leaving sibling fields and any
     // other uses of the same YAML anchor in the original page intact.
-    if (getData(remaining, target) !== undefined)
-      setPageData(remaining, target, undefined);
+    if (getData(remaining, replaced) !== undefined)
+      setPageData(remaining, replaced, undefined);
     return { key, source, target };
   });
   if (remaining.blocks) collectStrings(yaml, true, remaining.blocks, fragments);
