@@ -114,13 +114,31 @@ export const operand = (token, locals) => {
 /** @param {string} key */
 const literal = (key) => {
   if (key === "nil" || key === "null") return "undefined";
-  if (key === "empty" || key === "blank") return "$empty";
+  if (key === "empty" || key === "blank") return `$${key}`;
   return key;
+};
+
+/** @param {Part} part */
+const isBlankLiteral = (part) =>
+  typeof part === "object" && "text" in part && part.text === "$blank";
+
+/** @param {string} op @param {Part} left @param {Part} right @returns {Part | undefined} */
+const blankGuard = (op, left, right) => {
+  if (op !== "==" && op !== "!=") return;
+  if (!isBlankLiteral(left) && !isBlankLiteral(right)) return;
+  return [
+    op === "!=" ? "!" : "",
+    "$isBlank(",
+    isBlankLiteral(left) ? right : left,
+    ")",
+  ];
 };
 
 /** @param {Token} token @param {string} op @param {Part} left @param {Part} right @returns {Part} */
 const binary = (token, op, left, right) => {
   if (op === "contains") return ["$contains(", left, ",", right, ")"];
+  const guard = blankGuard(op, left, right);
+  if (guard) return guard;
   const operator = op === "and" ? "&&" : op === "or" ? "||" : op;
   const result = ["(", left, " ", span(token, operator), " ", right, ")"];
   // Liquid returns booleans, not operands. Double negation preserves narrowing.
