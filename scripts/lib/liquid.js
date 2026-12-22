@@ -129,7 +129,7 @@ export const transformLiquid = async (fileName, content, scopes) => {
 };
 
 /** @param {string} messageText @param {number} start @param {number} length */
-const diagnostic = (messageText, start, length) => ({
+export const diagnostic = (messageText, start, length) => ({
   extension: ".ts",
   text: "",
   diagnostics: [{ code: 4, messageText, start, length }],

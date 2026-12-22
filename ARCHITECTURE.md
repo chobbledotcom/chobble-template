@@ -265,6 +265,12 @@ There is no CMS declaration file to regenerate. `npm run typecheck:strict`
 checks `.html`, `.liquid`, `.md`, `.yaml` and `.yml` under `src/`. The
 coverage gate compares that inventory with TypeScript's file list.
 
+In `src/css/`, the mapper checks literal `var(--name)` references, including
+fallbacks, and the Sass `css-var("name", …)` helper against custom properties
+declared in CSS and SCSS. A theme can redefine the same name. This checks names,
+not selector scope or which partials a bundle imports. The build checks the
+compiled bundle, including interpolated names.
+
 The checker validates `blocks` in front matter and standalone YAML against
 the block schemas, even without Liquid. It checks block names, required
 fields, field types and nested keys. You can omit fields with defaults.
