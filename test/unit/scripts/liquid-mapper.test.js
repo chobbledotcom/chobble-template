@@ -28,7 +28,10 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
       {% include "design-system/hero-content.html", block: block %}`,
     "blocks/markdown": "{{ block.compact | default: true, allow_false: true }}",
     "blocks/faqs": `{% for faq in block.items %}{% if faq.question and faq.answer %}
-      {{ faq.answer | renderContent: "md" }}{% endif %}{% endfor %}`,
+      {{ faq.answer | renderContent: "md" }}{% endif %}
+      {% if faq.answer != blank %}{{ faq.answer | renderContent: "md" }}{% endif %}
+      {% unless blank == faq.answer %}{{ faq.answer | renderContent: "md" }}{% endunless %}
+      {% endfor %}`,
     "blocks/include": "{% include block.file %}",
     "blocks/features": `{% for item in block.items %}
       {% assign last_item = item %}{% capture label %}{{ item.name }}{% endcapture %}
@@ -75,7 +78,9 @@ beforeAll(() => {
 {{ block.compact | default: true, allow_false: "yes" }}
 {% assign both = block.content and block.content %}{{ both | renderContent: "md" }}
 {% assign either = block.content or block.content %}{{ either | renderContent: "md" }}`,
-    "blocks/faqs": `{% for faq in block.items %}{{ faq.answer | renderContent: "md" }}{% endfor %}`,
+    "blocks/faqs": `{% for faq in block.items %}{{ faq.answer | renderContent: "md" }}
+{% if faq.answer != empty %}{{ faq.answer | renderContent: "md" }}{% endif %}
+{% if faq.answer == blank %}{{ faq.answer | renderContent: "md" }}{% endif %}{% endfor %}`,
     "blocks/stats": `{{ block.items['first'].tyop }}
 {% for item in block.items offset: contnue %}{{ item }}{% endfor %}`,
     "blocks/cta": `{% include "design-system/button.html", text: "a", href: "/", variant: "primary", typo: true %}`,
@@ -107,6 +112,8 @@ test.each([
   ["and result as markdown", /markdown\.html\(8,\d+\).*boolean/],
   ["or result as markdown", /markdown\.html\(9,\d+\).*boolean/],
   ["optional FAQ answer as markdown", /faqs\.html\(1,\d+\).*undefined/],
+  ["empty does not exclude nil", /faqs\.html\(2,\d+\).*undefined/],
+  ["blank includes nil", /faqs\.html\(3,\d+\).*undefined/],
   ["quoted first property", /stats\.html\(1,\d+\).*'tyop'/],
   ["unknown offset", /stats\.html\(2,\d+\).*'contnue'/],
   ["include argument", /cta\.html\(1,\d+\).*'typo'/],
