@@ -127,9 +127,10 @@ arbitrary Eleventy projects. In order:
    [layouts reference](skills/chobble-template-site-builder/references/layouts.md)
    owns this chain in detail, including the section wrapper and column
    semantics.
-6. **Images.** Block images go through the shared eleventy-img/sharp
-   pipeline: responsive formats and sizes, aspect-ratio cropping, base64 LQIP
-   placeholders, and a content-hash cache under `.image-cache/`. The build
+6. **Images.** Block images go through `@chobble/image` in `image/`, a
+   build-time fork of Eleventy Image using Sharp. It produces responsive
+   formats and sizes, aspect-ratio crops, and base64 LQIP placeholders.
+   Generated variants are cached under `.image-cache/`. The build
    ends with an unused-image report so dead assets cannot accumulate quietly.
 7. **HTML transforms.** Output HTML passes through
    `src/_lib/transforms/` in phases: a fast string phase (URL and email

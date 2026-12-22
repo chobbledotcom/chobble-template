@@ -1,7 +1,7 @@
 /**
  * Media/image processing types
  *
- * Types for the image processing pipeline using eleventy-img.
+ * Types for the image processing pipeline using @chobble/image.
  */
 
 /**

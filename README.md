@@ -47,7 +47,7 @@ staying plain markdown in the repository for agents and forks.
   [languages reference](skills/chobble-template-site-builder/references/i18n.md).
 - **Theming** — CSS custom properties throughout, prebuilt themes, a
   visual theme editor at `/theme-editor/` with export.
-- **Images** — responsive `srcset` via eleventy-img, base64 LQIP placeholders,
+- **Images** — responsive `srcset` via `@chobble/image`, base64 LQIP placeholders,
   aspect-ratio cropping, unused-image detection.
 - **Accessibility** — `npm test` checks every built page with axe-core's
   automated WCAG 2.2 AA rules, including gallery coverage for blocks that

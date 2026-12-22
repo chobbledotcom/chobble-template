@@ -24,6 +24,11 @@
 				"!engine/**"
 			],
 			"eleventy": false
+		},
+		"image": {
+			"project": [
+				"**/*.js"
+			]
 		}
 	},
 	"ignoreDependencies": [

@@ -3,5 +3,4 @@
  * Imports from these modules type as `any` until given a typed declaration.
  */
 
-declare module "@11ty/eleventy-img";
 declare module "markdown-it";

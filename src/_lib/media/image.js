@@ -1,5 +1,5 @@
 /**
- * Image processing for Eleventy - wraps eleventy-img with cropping and LQIP.
+ * Image processing for Eleventy - wraps @chobble/image with cropping and LQIP.
  *
  * Entry points:
  * - configureImages(): Registers the image shortcode, filter and collection
@@ -28,11 +28,7 @@ import {
   sanitizeCropWidths,
 } from "#media/image-crop.js";
 import { computeExternalImageHtml } from "#media/image-external.js";
-import {
-  getEleventyImg,
-  LQIP_WIDTH,
-  shouldGenerateLqip,
-} from "#media/image-lqip.js";
+import { LQIP_WIDTH, shouldGenerateLqip } from "#media/image-lqip.js";
 import {
   prepareLqipMetadata,
   processFormats,
@@ -56,14 +52,14 @@ import { isExternalUrl } from "#utils/url-utils.js";
 /**
  * Deduplicated image processing — the expensive part.
  *
- * Runs eleventy-img, LQIP generation, and cropping, then returns
+ * Runs @chobble/image, LQIP generation, and cropping, then returns
  * intermediate data that can be combined with presentation attributes.
  * Only concurrent calls for the same processing tuple share work; settled
  * results are not retained, which avoids build-long memory growth for sites
  * with many distinct images.
  *
  * @param {ComputeImageProps} props - Image processing properties
- * @returns {Promise<{htmlMetadata: Record<string, Array<{width: number}>>, style: string}>}
+ * @returns {Promise<{htmlMetadata: import("@chobble/image").ImageMetadata, style: string}>}
  */
 const processImageData = dedupeAsync(
   async ({
@@ -76,7 +72,7 @@ const processImageData = dedupeAsync(
     const imagePath = normalizeImagePath(imageName);
     const metadata = await getMetadata(imagePath);
 
-    const { default: Image } = await getEleventyImg();
+    const { default: Image } = await import("@chobble/image");
 
     // Check if LQIP should be generated (skip for SVGs, transparent images, small files, or if noLqip is set)
     const generateLqip =
@@ -103,7 +99,6 @@ const processImageData = dedupeAsync(
       imagePath,
       {
         ...DEFAULT_IMAGE_OPTIONS,
-        svgShortCircuit: true,
         fixOrientation: true,
         ...getCropImageOptions(aspectRatio),
       },
@@ -184,13 +179,9 @@ const computeLocalImageHtml = async (props) => {
 
 /** @param {import("#lib/types").UserConfig} eleventyConfig */
 const configureImages = async (eleventyConfig) => {
-  const imageFiles = ["src/images/*.jpg"].flatMap((pattern) =>
-    globSync(pattern, { cwd: "." }),
-  );
-
-  // Images are written at build time, including in serve mode.
-  const { setupLogger } = await getEleventyImg();
-  setupLogger(eleventyConfig, {});
+  const imageFiles = globSync("src/images/*.jpg");
+  const { setupLogger } = await import("@chobble/image");
+  setupLogger(eleventyConfig);
 
   eleventyConfig.addShortcode("image", imageShortcode);
   eleventyConfig.addFilter("normalizeImageUrl", normalizeImageUrl);

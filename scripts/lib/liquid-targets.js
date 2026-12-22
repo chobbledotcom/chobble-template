@@ -173,7 +173,7 @@ const configuredFields = ({ config, modules }) => {
   const imports = new Map();
   const defaults = { directoryData: {}, globalData: {} };
   /** @param {keyof typeof defaults} field @param {import("oxc-parser").ObjectExpression} node @param {string} source */
-  const collect = (field, node, source) => {
+  const recordDefaults = (field, node, source) => {
     defaults[field] =
       field === "directoryData"
         ? directoryMap(node, source)
@@ -195,7 +195,7 @@ const configuredFields = ({ config, modules }) => {
           id.name === exported &&
           init?.type === "ObjectExpression"
         )
-          collect(field, init, source);
+          recordDefaults(field, init, source);
       },
     }).visit(parseSync("config-data.js", source).program);
   };
@@ -215,7 +215,8 @@ const configuredFields = ({ config, modules }) => {
     AssignmentExpression({ left, right }) {
       const field = cascadeField(left);
       if (!field) return;
-      if (right.type === "ObjectExpression") collect(field, right, config);
+      if (right.type === "ObjectExpression")
+        recordDefaults(field, right, config);
       if (right.type === "Identifier") readBinding(field, right.name);
     },
   }).visit(parseSync(".eleventy.js", config).program);

@@ -7,11 +7,7 @@
  * 2. Extract LQIP and prepare metadata for HTML generation
  * 3. Convert HTML to Element when requested
  */
-import {
-  extractLqipFromMetadata,
-  getEleventyImg,
-  removeLqip,
-} from "#media/image-lqip.js";
+import { extractLqipFromMetadata, removeLqip } from "#media/image-lqip.js";
 import { JPEG_FALLBACK_WIDTH } from "#media/image-utils.js";
 import { createHtml, parseHtml } from "#utils/dom-builder.js";
 import { join } from "#utils/fp/array.js";
@@ -32,13 +28,13 @@ export const wrapImageHtml = (innerHtml, { classes, style }) => {
 };
 
 /**
- * Metadata returned by eleventy-img: format name -> generated variants.
- * @typedef {Record<string, Array<{ width: number, outputPath: string }>>} ImageMetadata
+ * Metadata returned by @chobble/image: format name -> generated variants.
+ * @typedef {import("@chobble/image").ImageMetadata} ImageMetadata
  */
 
 /**
  * Process image through parallel webp + jpeg format generation.
- * @param {Function} imageFn - eleventy-img processing function
+ * @param {typeof import("@chobble/image").default} imageFn - Image processing function
  * @param {string} path - Image path or URL
  * @param {Object} baseOptions - Base options (outputDir, filenameFormat, etc.)
  * @param {(number | string)[]} webpWidths - Widths for webp format (includes "auto" for original)
@@ -69,7 +65,7 @@ export const processFormats = async (
  * and removes the LQIP-width entry from metadata.
  * @param {ImageMetadata} imageMetadata - Combined metadata from processFormats
  * @param {boolean} [shouldExtract=true] - Whether to extract LQIP
- * @returns {Promise<{bgImage: string|null, htmlMetadata: Record<string, Array<{ width: number }>>}>}
+ * @returns {Promise<{bgImage: string|null, htmlMetadata: ImageMetadata}>}
  */
 export const prepareLqipMetadata = async (
   imageMetadata,
@@ -87,9 +83,9 @@ export const prepareLqipMetadata = async (
 /**
  * Generate picture HTML and wrap it in the standard image wrapper.
  * Shared by both local and external image processing paths.
- * @param {Record<string, Array<{width: number}>>} htmlMetadata - Metadata without LQIP
+ * @param {ImageMetadata} htmlMetadata - Metadata without LQIP
  * @param {Record<string, string | null>} imgAttributes - Image element attributes
- * @param {Object} pictureAttributes - Picture element attributes
+ * @param {Record<string, string>} pictureAttributes - Picture element attributes
  * @param {Object} wrapperOptions
  * @param {string | null} [wrapperOptions.classes] - CSS classes
  * @param {string | null} [wrapperOptions.style] - CSS style string
@@ -101,25 +97,10 @@ export const wrapProcessedImage = async (
   pictureAttributes,
   { classes, style },
 ) => {
-  const { generateHTML } = await getEleventyImg();
-  const responsive = htmlMetadata.webp?.length > 1;
-  const html = generateHTML(
-    htmlMetadata,
-    responsive ? imgAttributes : { ...imgAttributes, sizes: undefined },
-    pictureAttributes,
-  );
+  const { generateHTML } = await import("@chobble/image");
+  const html = generateHTML(htmlMetadata, imgAttributes, { pictureAttributes });
 
-  // Eleventy drops sizes on the single JPEG fallback. The WebP source's
-  // auto only works if the lazy img itself opts in; without srcset, the
-  // only valid sizes value on that img is the bare keyword.
-  const needsAuto =
-    responsive &&
-    imgAttributes.loading === "lazy" &&
-    htmlMetadata.jpeg?.length === 1;
-  return wrapImageHtml(
-    needsAuto ? html.replace(/<img\b/, '$& sizes="auto"') : html,
-    { classes, style },
-  );
+  return wrapImageHtml(html, { classes, style });
 };
 
 /**
