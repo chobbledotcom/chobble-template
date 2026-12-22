@@ -6,7 +6,6 @@ import { text } from "node:stream/consumers";
 import { describe, expect, test, vi } from "vitest";
 import { ROOT_DIR } from "#lib/paths.js";
 import {
-  buildUrl,
   createBatchRunner,
   createPathContext,
   getChromePath,
@@ -31,29 +30,6 @@ describe("browser-utils path helpers", () => {
     });
   });
 
-  test("buildUrl joins page paths onto the base url", () => {
-    expect(buildUrl("/about/", "http://localhost:9")).toBe(
-      "http://localhost:9/about/",
-    );
-    expect(buildUrl("about/", "http://localhost:9")).toBe(
-      "http://localhost:9/about/",
-    );
-    expect(buildUrl("https://example.com/x", "http://localhost:9")).toBe(
-      "https://example.com/x",
-    );
-  });
-
-  test("sanitizes the page path into a hyphenated filename", () => {
-    const { outputPath } = createPathContext(
-      "/news/first/",
-      { outputDir: "/out", baseUrl: "http://localhost:9", outputPath: null },
-      {},
-      () => "-mobile.png",
-    );
-
-    expect(outputPath).toBe("/out/news-first-mobile.png");
-  });
-
   test("getDefaultOutputDir resolves under the repo root", () => {
     expect(getDefaultOutputDir("screenshots")).toBe(
       join(ROOT_DIR, "screenshots"),
@@ -68,17 +44,26 @@ describe("createPathContext", () => {
     outputPath: null,
   };
 
+  test.each([
+    ["news/first/", "http://localhost:9/news/first/"],
+    ["/news/first/", "http://localhost:9/news/first/"],
+    ["https://example.com/x", "https://example.com/x"],
+  ])("resolves the browser URL for %s", (page, expected) => {
+    expect(createPathContext(page, defaults, {}, () => ".png").url).toBe(
+      expected,
+    );
+  });
+
   test("merges options and builds url and output path", () => {
     const context = createPathContext(
-      "/contact/",
+      "/news/first/",
       defaults,
       { outputDir: "/custom", viewport: "tablet" },
       (opts) => `-${opts.viewport}.png`,
     );
 
     expect(context.opts.outputDir).toBe("/custom");
-    expect(context.url).toBe("http://localhost:9/contact/");
-    expect(context.outputPath).toBe("/custom/contact-tablet.png");
+    expect(context.outputPath).toBe("/custom/news-first-tablet.png");
   });
 
   test("an explicit outputPath wins over the builder", () => {

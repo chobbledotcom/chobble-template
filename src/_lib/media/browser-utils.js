@@ -19,23 +19,10 @@ export const BROWSER_ARGS = [
 export const DEFAULT_BASE_URL = "http://localhost:8080";
 export const DEFAULT_TIMEOUT = 10000;
 
-/** @param {string} pagePath */
-export const sanitizePagePath = (pagePath) =>
-  pagePath.replace(/^\//, "").replace(/\/$/, "").replace(/\//g, "-") || "home";
-
 /** @param {string} outputPath */
 export const prepareOutputDir = (outputPath) => {
   ensureDir(dirname(outputPath));
 };
-
-/**
- * @param {string} pagePath
- * @param {string} baseUrl
- */
-export const buildUrl = (pagePath, baseUrl) =>
-  isExternalUrl(pagePath)
-    ? pagePath
-    : `${baseUrl}${pagePath.startsWith("/") ? "" : "/"}${pagePath}`;
 
 /**
  * @template {{ outputDir: string, baseUrl: string, outputPath: string | null }} O
@@ -46,13 +33,16 @@ export const buildUrl = (pagePath, baseUrl) =>
  */
 export const createPathContext = (pagePath, defaults, options, fileEnding) => {
   const opts = { ...defaults, ...options };
-  return {
-    opts,
-    url: buildUrl(pagePath, opts.baseUrl),
-    outputPath:
-      opts.outputPath ||
-      join(opts.outputDir, `${sanitizePagePath(pagePath)}${fileEnding(opts)}`),
+  const url = isExternalUrl(pagePath)
+    ? pagePath
+    : `${opts.baseUrl}${pagePath.startsWith("/") ? "" : "/"}${pagePath}`;
+  const outputPath = () => {
+    const name =
+      pagePath.replace(/^\//, "").replace(/\/$/, "").replace(/\//g, "-") ||
+      "home";
+    return join(opts.outputDir, `${name}${fileEnding(opts)}`);
   };
+  return { opts, url, outputPath: opts.outputPath || outputPath() };
 };
 
 /**

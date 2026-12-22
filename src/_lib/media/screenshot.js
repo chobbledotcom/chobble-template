@@ -72,24 +72,23 @@ const capturePage = async (browser, pagePath, options) => {
  * @template T
  * @param {(capture: (path: string, options: object) => ReturnType<typeof capturePage>) => Promise<T>} run
  */
-const withScreenshots = (run) => {
+const withScreenshots = async (run) => {
   const launch = async () => {
     const { chromium } = await import("playwright");
     const executablePath = await ensureBrowserInstalled();
     return chromium.launch({ args: BROWSER_ARGS, executablePath });
   };
 
-  return launch().then(
-    async (browser) => {
-      try {
-        return await run(capturePage.bind(null, browser));
-      } finally {
-        await browser.close();
-      }
-    },
-    // A single shot rejects; batch callers report the failure for each target.
-    (error) => run(() => Promise.reject(error)),
-  );
+  const [session] = await Promise.allSettled([launch()]);
+  // A single shot rejects; batch callers report the failure for each target.
+  if (session.status === "rejected") {
+    return run(() => Promise.reject(session.reason));
+  }
+  try {
+    return await run(capturePage.bind(null, session.value));
+  } finally {
+    await session.value.close();
+  }
 };
 
 /** @param {string} pagePath */
