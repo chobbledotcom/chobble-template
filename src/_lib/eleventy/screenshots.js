@@ -27,14 +27,15 @@ export const configureScreenshots = (eleventyConfig) => {
 
   /** @param {{ dir: { output: string } }} event */
   const capture = async ({ dir }) => {
-    const urls = targets.urls;
-    if (!urls?.length) return;
+    if (!targets.urls?.length) return;
+    const paths = config.limit
+      ? targets.urls.slice(0, config.limit)
+      : targets.urls;
 
     const { startServer } = await import("#media/browser-utils.js");
     const { screenshotMultiple } = await import("#media/screenshot.js");
     const server = await startServer(dir.output, config.port);
     try {
-      const paths = config.limit ? urls.slice(0, config.limit) : urls;
       const { results, errors } = await screenshotMultiple(paths, {
         ...options,
         baseUrl: server.baseUrl,

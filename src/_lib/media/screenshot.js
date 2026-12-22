@@ -45,13 +45,12 @@ export const screenshot = async (pagePath, options = {}) => {
       extension: "png",
     },
   );
-  const viewport = opts.viewport;
-  log(`Taking screenshot of ${url} (${viewport})`);
+  log(`Taking screenshot of ${url} (${opts.viewport})`);
 
   /** @param {import("playwright").Browser} browser */
   const capturePage = async (browser) => {
     const page = await browser.newPage({
-      viewport: VIEWPORTS[viewport] || VIEWPORTS.desktop,
+      viewport: VIEWPORTS[opts.viewport] || VIEWPORTS.desktop,
       deviceScaleFactor: 1,
       reducedMotion: "reduce",
     });
@@ -63,7 +62,7 @@ export const screenshot = async (pagePath, options = {}) => {
     await page.waitForTimeout(100);
     await page.screenshot({
       path: outputPath,
-      fullPage: viewport === "full-page",
+      fullPage: opts.viewport === "full-page",
     });
   };
 
@@ -77,7 +76,7 @@ export const screenshot = async (pagePath, options = {}) => {
     await browser.close();
   }
   log(`Screenshot saved: ${outputPath}`);
-  return { success: true, path: outputPath, url, viewport };
+  return { success: true, path: outputPath, url, viewport: opts.viewport };
 };
 
 export const screenshotMultiple = createBatchRunner(screenshot);
