@@ -78,7 +78,7 @@ const applyDomTransforms = (html, config, processAndWrapImage) =>
     // slow: the contents needs the page's final headings, and nothing that
     // follows adds or renames one.
     processTableOfContents(document);
-    await processImages(document, config, processAndWrapImage);
+    await processImages(document, processAndWrapImage);
     encryptEmails(document);
     return dom.serialize();
   });

@@ -117,14 +117,15 @@ export const getIcon = dedupeAsync(
  * - Otherwise → returns value as-is (emoji, HTML entity, etc.)
  *
  * @param {string} icon - Icon value
+ * @param {string} [baseDir] - Site root holding the icon cache
  * @returns {Promise<string>} Rendered HTML
  */
-export const renderIcon = async (icon) => {
+export const renderIcon = async (icon, baseDir) => {
   if (!icon) return "";
 
   // Iconify IDs have format "prefix:name" (contains colon but no slash)
   if (typeof icon === "string" && icon.includes(":") && !icon.includes("/")) {
-    return getIcon(icon);
+    return getIcon(icon, baseDir);
   }
 
   if (typeof icon === "string" && icon.startsWith("/")) {

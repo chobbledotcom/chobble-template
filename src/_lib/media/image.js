@@ -129,15 +129,10 @@ const processImageData = dedupeAsync(
 );
 
 /**
- * Called from two paths with different imageName types:
- * 1. From transforms/images.js: extractImageOptions passes getAttribute("src") = string | null
- * 2. From imageShortcode: template syntax passes string directly
- *
  * @param {ImageProps} props - Image processing properties
  * @returns {Promise<string | Element>} Wrapped image HTML or Element
  */
 const processAndWrapImage = async ({
-  logName: _logName,
   returnElement = false,
   document = null,
   ...imageProps
@@ -266,7 +261,6 @@ const imageShortcode = async (
   assertStringOrFalsy(aspectRatio, "aspectRatio", imageName);
 
   return processAndWrapImage({
-    logName: `imageShortcode: ${imageName}`,
     imageName,
     alt,
     classes: toStringOrNull(classes),
@@ -276,7 +270,6 @@ const imageShortcode = async (
     loading: toStringOrNull(loading),
     noLqip,
     skipMaxWidth,
-    returnElement: false,
   });
 };
 

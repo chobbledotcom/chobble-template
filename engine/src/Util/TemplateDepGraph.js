@@ -1,6 +1,7 @@
 import { DependencyMap } from "./DependencyMap.js";
 import TemplateData from "../Data/TemplateData.js";
 import { pathParts } from "../Data/DataPath.js";
+import { BuildError } from "../Errors.js";
 
 // Template keys are the same ./paths used by discovery and watch events.
 const PREFIX = "collection:";
@@ -42,7 +43,7 @@ export class TemplateDepGraph {
 				if (source === name) {
 					// collections.all is snapshotted before its own paginators run.
 					if (name === "all") continue;
-					throw new Error(`Pagination in ${inputPath} both consumes and publishes ${data.pagination.data}`);
+					throw new BuildError(`Pagination in ${inputPath} both consumes and publishes ${data.pagination.data}`);
 				}
 				const tag = PREFIX + name;
 				if (source !== "all" && tag !== ALL && !Object.hasOwn(collections, name)) {

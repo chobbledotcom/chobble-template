@@ -1,14 +1,5 @@
-@use "sass:math";
 @use "variables" as *;
-@use "mixins" as *;
 @use "breakpoints" as breakpoint;
-
-// =============================================================================
-// SHARED NAVIGATION MIXINS
-// =============================================================================
-// Reusable navigation patterns shared by both nav.scss (legacy theme) and
-// design-system/_navigation.scss. Each consumer applies these mixins within
-// its own scoping context.
 
 // -----------------------------------------------------------------------------
 // BASE NAV
@@ -138,9 +129,15 @@
 // Collapsed menu (site-menu.js sets data-menu on the nav): a toggle button
 // opens a panel dropping from the bar. Closed, the panel is hidden from view,
 // pointer and keyboard alike, not just moved off-screen.
-@mixin nav-collapsed($gap, $transition) {
+@mixin collapsed-menu($mode) {
+  nav.site-nav[data-menu][data-collapse="#{$mode}"] {
+    @include -collapsed-panel;
+  }
+}
+
+@mixin -collapsed-panel {
   display: flex;
-  gap: $gap;
+  gap: $space-sm;
   align-items: center;
   justify-content: space-between;
 
@@ -172,7 +169,7 @@
 
     background: currentcolor;
 
-    transition: transform $transition, background $transition;
+    transition: transform $transition-normal, background $transition-normal;
   }
 
   .menu-toggle-icon {
@@ -218,7 +215,7 @@
     box-sizing: border-box;
     width: min(300px, 100%);
     max-height: calc(100dvh - 3rem);
-    padding: $gap;
+    padding: $space-sm;
     border-radius: var(--border-radius);
 
     visibility: hidden;
@@ -227,18 +224,18 @@
     box-shadow: var(--box-shadow);
 
     transition:
-      opacity $transition,
-      transform $transition,
-      visibility 0s linear $transition;
+      opacity $transition-normal,
+      transform $transition-normal,
+      visibility 0s linear $transition-normal;
 
     ul {
       display: flex;
       flex-direction: column;
-      gap: $gap;
+      gap: $space-sm;
     }
 
     li ul {
-      padding-inline-start: $gap;
+      padding-inline-start: $space-sm;
     }
   }
 
@@ -256,14 +253,6 @@
     .menu-toggle-icon::after {
       transition: none;
     }
-  }
-}
-
-// The menu of a nav whose collapse_menu setting is $mode, once site-menu.js
-// has set it up (it marks the nav with data-menu)
-@mixin nav-collapsed-when($mode, $gap, $transition) {
-  nav.site-nav[data-menu][data-collapse="#{$mode}"] {
-    @include nav-collapsed($gap, $transition);
   }
 }
 

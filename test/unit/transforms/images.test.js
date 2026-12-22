@@ -150,7 +150,7 @@ describe("images transform", () => {
     const runWithImageSpy = async (html) => {
       const dom = await loadDOM(html);
       const onImage = vi.fn(async () => createWrapper(dom.window.document));
-      await processImages(dom.window.document, {}, onImage);
+      await processImages(dom.window.document, onImage);
       return { dom, onImage };
     };
 
@@ -167,7 +167,7 @@ describe("images transform", () => {
         div.innerHTML = "<picture>processed</picture>";
         return div;
       });
-      await processImages(dom.window.document, {}, onImage);
+      await processImages(dom.window.document, onImage);
       expect(onImage).toHaveBeenCalledTimes(1);
       const [[captured]] = onImage.mock.calls;
       return { captured, dom };
@@ -221,8 +221,7 @@ describe("images transform", () => {
         '<html><body><img src="/images/a.jpg"><img src="/images/b.jpg"></body></html>',
       );
       const names = onImage.mock.calls.map(([opts]) => opts.imageName);
-      expect(names).toContain("/images/a.jpg");
-      expect(names).toContain("/images/b.jpg");
+      expect(names).toEqual(["/images/a.jpg", "/images/b.jpg"]);
     });
 
     test("does nothing when no images present", async () => {
@@ -233,7 +232,7 @@ describe("images transform", () => {
       const dom = await loadDOM(
         '<html><body><p><img src="/images/test.jpg"></p></body></html>',
       );
-      await processImages(dom.window.document, {}, async () => {
+      await processImages(dom.window.document, async () => {
         const div = createWrapper(dom.window.document);
         div.innerHTML = "<picture></picture>";
         return div;

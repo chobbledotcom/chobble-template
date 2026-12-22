@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import {
-  getCategories,
+  CATEGORIES,
   lighthouse,
   lighthouseMultiple,
 } from "#media/lighthouse.js";
@@ -64,7 +64,7 @@ const PARSE_OPTIONS = {
 
 const showCategories = () => {
   console.log("\nAvailable categories:");
-  for (const name of Object.keys(getCategories())) {
+  for (const name of CATEGORIES) {
     console.log(`  ${name}`);
   }
   process.exit(0);

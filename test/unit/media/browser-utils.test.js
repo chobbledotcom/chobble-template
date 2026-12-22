@@ -30,31 +30,6 @@ describe("browser-utils path helpers", () => {
     });
   });
 
-  test("sanitizes the page path into a hyphenated filename", () => {
-    const { outputPath } = createPathContext(
-      "/news/first/",
-      { outputDir: "/out", baseUrl: "http://localhost:9", outputPath: null },
-      {},
-      { suffix: "-mobile", extension: "png" },
-    );
-
-    expect(outputPath).toBe("/out/news-first-mobile.png");
-  });
-
-  test("path config resolves static and computed suffix parts", () => {
-    const { outputPath } = createPathContext(
-      "/a/",
-      { outputDir: "/out", baseUrl: "http://localhost:9", outputPath: null },
-      { viewport: "tablet" },
-      {
-        suffix: (opts) => `-${opts.viewport}`,
-        extension: "png",
-      },
-    );
-
-    expect(outputPath).toBe("/out/a-tablet.png");
-  });
-
   test("getDefaultOutputDir resolves under the repo root", () => {
     expect(getDefaultOutputDir("screenshots")).toBe(
       join(ROOT_DIR, "screenshots"),
@@ -70,30 +45,25 @@ describe("createPathContext", () => {
   };
 
   test.each([
-    ["/about/", "http://localhost:9/about/"],
-    ["about/", "http://localhost:9/about/"],
+    ["news/first/", "http://localhost:9/news/first/"],
+    ["/news/first/", "http://localhost:9/news/first/"],
     ["https://example.com/x", "https://example.com/x"],
-  ])("resolves the browser URL for %s", (pagePath, expected) => {
-    const { url } = createPathContext(
-      pagePath,
-      defaults,
-      {},
-      { extension: "png" },
+  ])("resolves the browser URL for %s", (page, expected) => {
+    expect(createPathContext(page, defaults, {}, () => ".png").url).toBe(
+      expected,
     );
-    expect(url).toBe(expected);
   });
 
   test("merges options and builds url and output path", () => {
     const context = createPathContext(
-      "/contact/",
+      "/news/first/",
       defaults,
-      { outputDir: "/custom" },
-      { suffix: "", extension: "png" },
+      { outputDir: "/custom", viewport: "tablet" },
+      (opts) => `-${opts.viewport}.png`,
     );
 
     expect(context.opts.outputDir).toBe("/custom");
-    expect(context.url).toBe("http://localhost:9/contact/");
-    expect(context.outputPath).toBe("/custom/contact.png");
+    expect(context.outputPath).toBe("/custom/news-first-tablet.png");
   });
 
   test("an explicit outputPath wins over the builder", () => {
@@ -101,24 +71,10 @@ describe("createPathContext", () => {
       "/contact/",
       defaults,
       { outputPath: "/exact/here.png" },
-      { extension: "png" },
+      () => ".png",
     );
 
     expect(context.outputPath).toBe("/exact/here.png");
-  });
-
-  test("builds paths from a path config", () => {
-    const context = createPathContext(
-      "/a/b/",
-      defaults,
-      {},
-      {
-        suffix: "-x",
-        extension: "webp",
-      },
-    );
-
-    expect(context.outputPath).toBe("/out/a-b-x.webp");
   });
 });
 

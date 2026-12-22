@@ -1,5 +1,4 @@
 // jscpd:ignore-start -- shared @use import block
-@use "sass:math";
 @use "../variables" as *;
 @use "../mixins" as *;
 @use "../breakpoints" as breakpoint;
@@ -55,14 +54,9 @@
 
       > li {
         will-change: transform;
-
         position: absolute;
         top: 0;
         left: 0;
-
-        transition:
-          border-color $transition-normal,
-          outline-color $transition-normal;
       }
     }
 
@@ -84,62 +78,43 @@
         border-color: var(--color-accent);
       }
 
-      // Shared inline padding for text content
-      h3,
-      .price,
-      p:not(.price) {
-        padding-inline: var(--item-padding-inline);
-      }
-
-      // Bottom padding on the card itself (images are always first,
-      // so this doesn't interfere with edge-to-edge media).
-      // Skip when the card only contains an image — bottom padding
-      // would look like dead space below an edge-to-edge thumbnail.
-      &:not(:has(> :not(.image-link))) {
-        padding-bottom: 0;
-      }
-
+      // Image-only cards sit flush against the bottom edge.
       &:has(> :not(.image-link)) {
         padding-bottom: var(--item-padding-inline);
       }
 
-      // =======================================================================
-      // MEDIA: edge-to-edge images & video
-      // =======================================================================
-
       .image-link {
-        @include edge-to-edge-media;
+        overflow: hidden;
+        display: block;
+
+        .image-wrapper {
+          @include image-wrapper($border-radius: 0);
+        }
+
+        img {
+          width: 100%;
+          height: auto;
+          object-fit: cover;
+        }
       }
 
       @include video-media;
 
-      // =======================================================================
-      // TEXT CONTENT
-      // =======================================================================
+      h3,
+      p {
+        padding-inline: var(--item-padding-inline);
+      }
 
-      @include product-card-typography;
+      h3 {
+        @include heading-sm;
 
-      p:not(.price) {
+        a {
+          @include link-card;
+        }
+      }
+
+      p {
         @include muted-body-sm;
-      }
-
-      // =======================================================================
-      // CARD BUTTONS
-      // =======================================================================
-
-      // "Read more" style call-to-action button pinned to the card foot
-      > .button {
-        @include button-primary;
-
-        margin-block-start: auto;
-        margin-inline: var(--item-padding-inline);
-      }
-    }
-
-    // Video cards variant - disable hover transform since videos are interactive
-    &.video-cards > li {
-      &:hover {
-        transform: none;
       }
     }
 

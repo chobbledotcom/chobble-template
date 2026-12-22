@@ -176,14 +176,12 @@ class Template extends TemplateContent {
 		return prefixHtml ? prefixHtml(content) : content;
 	}
 
-	async writePages(pages, dryRun) {
+	async writePages(pages) {
 		let written = 0;
 		for (const page of pages) {
 			// Collection-only pages already have their rendered body.
 			if (page.outputPath === false) continue;
-			const content = await this.#renderPage(page);
-			if (dryRun) continue;
-			this.#write(page.outputPath, content);
+			this.#write(page.outputPath, await this.#renderPage(page));
 			written++;
 		}
 		return written;

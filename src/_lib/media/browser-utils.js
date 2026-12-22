@@ -14,7 +14,6 @@ export const BROWSER_ARGS = [
   "--disable-dev-shm-usage",
   "--disable-gpu",
   "--no-zygote",
-  "--single-process",
 ];
 
 export const DEFAULT_BASE_URL = "http://localhost:8080";
@@ -26,77 +25,24 @@ export const prepareOutputDir = (outputPath) => {
 };
 
 /**
- * @typedef {{ outputDir: string, baseUrl: string, outputPath: string | null }} BaseOperationOptions
- */
-
-/**
- * @template {object} Options
- * @typedef {BaseOperationOptions & Options} OperationOptions
- */
-
-/**
- * @template {object} Options
- * @typedef {OperationOptions<Options>} OutputPathOpts
- */
-
-/**
- * @template {object} Options
- * @typedef {string | ((opts: OutputPathOpts<Options>) => string)} OutputPathValue
- */
-
-/**
- * @template {object} Options
- * @typedef {{ opts: OperationOptions<Options>, url: string, outputPath: string }} OperationContext
- */
-
-/**
- * @template {object} Options
- * @param {OutputPathValue<Options>} value
- * @param {OutputPathOpts<Options>} opts
- * @returns {string}
- */
-const resolveOutputPathValue = (value, opts) =>
-  typeof value === "function" ? value(opts) : value;
-
-/**
- * Create operation context using a path-builder config.
- * @template {object} O
+ * @template {{ outputDir: string, baseUrl: string, outputPath: string | null }} O
  * @param {string} pagePath
- * @param {OutputPathOpts<O>} defaultOpts
- * @param {Partial<OutputPathOpts<O>>} userOptions
- * @param {{ suffix?: OutputPathValue<O>, extension: OutputPathValue<O> }} pathConfig
- * @returns {OperationContext<O>}
+ * @param {O} defaults
+ * @param {Partial<O>} options
+ * @param {(opts: O) => string} fileEnding
  */
-export const createPathContext = (
-  pagePath,
-  defaultOpts,
-  userOptions,
-  pathConfig,
-) => {
-  const mergedOptions = { ...defaultOpts, ...userOptions };
-  const suffix = resolveOutputPathValue(
-    pathConfig.suffix === undefined ? "" : pathConfig.suffix,
-    mergedOptions,
-  );
-  const extension = resolveOutputPathValue(pathConfig.extension, mergedOptions);
+export const createPathContext = (pagePath, defaults, options, fileEnding) => {
+  const opts = { ...defaults, ...options };
   const url = isExternalUrl(pagePath)
     ? pagePath
-    : `${mergedOptions.baseUrl}${pagePath.startsWith("/") ? "" : "/"}${pagePath}`;
-  if (mergedOptions.outputPath) {
-    return { opts: mergedOptions, url, outputPath: mergedOptions.outputPath };
-  }
-  const name = pagePath
-    .replace(/^\//, "")
-    .replace(/\/$/, "")
-    .replace(/\//g, "-");
-  return {
-    opts: mergedOptions,
-    url,
-    outputPath: join(
-      mergedOptions.outputDir,
-      `${name || "home"}${suffix}.${extension}`,
-    ),
+    : `${opts.baseUrl}${pagePath.startsWith("/") ? "" : "/"}${pagePath}`;
+  const outputPath = () => {
+    const name =
+      pagePath.replace(/^\//, "").replace(/\/$/, "").replace(/\//g, "-") ||
+      "home";
+    return join(opts.outputDir, `${name}${fileEnding(opts)}`);
   };
+  return { opts, url, outputPath: opts.outputPath || outputPath() };
 };
 
 /**

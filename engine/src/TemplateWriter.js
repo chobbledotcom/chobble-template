@@ -6,10 +6,9 @@ import { preparePages } from "./TemplateMap.js";
 import { BuildError } from "./Errors.js";
 import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
 
-async function writeStylesheet({ inputPath, outputPath, compile }, dryRun) {
+async function writeStylesheet({ inputPath, outputPath, compile }) {
 	try {
 		const css = await compile(readFileSync(inputPath, "utf8"), inputPath);
-		if (dryRun) return 0;
 		mkdirSync(dirname(outputPath), { recursive: true });
 		writeFileSync(outputPath, css);
 		return 1;
@@ -18,10 +17,10 @@ async function writeStylesheet({ inputPath, outputPath, compile }, dryRun) {
 	}
 }
 
-async function render(config, files, paths, changes, { incremental, dryRun }) {
+async function render(config, files, paths, changes, incremental) {
 	const { stylesheet } = config;
 	if (changes.length && changes.every((file) => stylesheet?.cssOnly?.(file))) {
-		return { graph: config.usesGraph, skipCount: paths.length, writeCount: await writeStylesheet(stylesheet, dryRun) };
+		return { graph: config.usesGraph, skipCount: paths.length, writeCount: await writeStylesheet(stylesheet) };
 	}
 
 	const templateData = new TemplateData(config, files);
@@ -44,11 +43,11 @@ async function render(config, files, paths, changes, { incremental, dryRun }) {
 		? graph.select(changes, config.usesGraph) : null;
 	await preparePages(config, entries, graph, selected, incremental);
 
-	const styles = stylesheet && !selected ? await writeStylesheet(stylesheet, dryRun) : 0;
+	const styles = stylesheet && !selected ? await writeStylesheet(stylesheet) : 0;
 	const outputs = selected ? entries.values().filter(({ inputPath }) => selected.has(inputPath)) : entries.values();
 	const counts = await Promise.all(outputs.map(async ({ template, pages, inputPath }) => {
 		try {
-			return await template.writePages(pages, dryRun);
+			return await template.writePages(pages);
 		} catch (error) {
 			const destinations = pages.map((page) => page.outputPath).join('", "');
 			throw new BuildError(`Having trouble writing to "${destinations}" from "${inputPath}"`, error);
@@ -57,15 +56,15 @@ async function render(config, files, paths, changes, { incremental, dryRun }) {
 	return { graph, skipCount: entries.size - counts.length, writeCount: counts.reduce((sum, count) => sum + count, styles) };
 }
 
-export async function writeSite(config, files, changes, options) {
-	// Layout, include and global data changes invalidate the whole site.
-	const inputs = options.incremental && changes.every((file) => config.directories.isTemplateFile(file))
+export async function writeSite(config, files, changes, { incremental }) {
+	// A failed config reload leaves no successful build to update incrementally.
+	const inputs = incremental && config.usesGraph && changes.every((file) => config.directories.isTemplateFile(file))
 		? changes : [];
 	const paths = await files.getFiles();
 	const [copies, { graph, writeCount, skipCount }] = await Promise.all([
-		files.passthrough.copyAll(inputs, options.dryRun),
-		render(config, files, paths, inputs, options),
+		files.passthrough.copyAll(inputs),
+		render(config, files, paths, inputs, incremental),
 	]);
-	if (options.incremental) config.usesGraph = graph;
+	if (incremental) config.usesGraph = graph;
 	return { copies, writeCount, skipCount };
 }

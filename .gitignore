@@ -163,7 +163,6 @@ test/.test-sites/
 test/temp-*
 screenshots/
 lighthouse-reports/
-src/assets/icons/iconify/test/
 
 # AI assistant scratch directories (Claude Code writes plan-mode notes here).
 # Root-anchored so the pattern cannot leak past the repo: an unanchored tmp/
