@@ -7,19 +7,8 @@
 /**
  * Props for the image shortcode/function
  */
-export type ImageProps = {
-  logName?: string;
-  imageName: string;
-  alt: string | null;
-  classes?: string | null;
-  sizes?: string | null;
-  widths?: string | string[] | null;
+export type ImageProps = ComputeImageProps & {
   returnElement?: boolean;
-  aspectRatio?: string | null;
-  loading?: string | null;
-  fetchpriority?: string | null;
-  noLqip?: boolean;
-  skipMaxWidth?: boolean;
   document?: Document | null;
 };
 
@@ -44,7 +33,6 @@ export type ComputeImageProps = {
  * All values come from element attributes (guaranteed by selector)
  */
 export type ImageTransformOptions = {
-  logName: string;
   imageName: string;
   alt: string | null;
   classes: string | null;

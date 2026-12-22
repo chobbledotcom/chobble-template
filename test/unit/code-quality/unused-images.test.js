@@ -9,6 +9,7 @@ import {
   fs,
   path,
 } from "#test/test-utils.js";
+import { BLOCK_EXAMPLES } from "#utils/block-schema.js";
 
 /** Assert all images are used */
 const expectAllImagesUsed = (logs) =>
@@ -69,10 +70,23 @@ const expectUnusedImages = (logs, names) => {
 };
 
 describe("unused-images", () => {
-  test("Registers an eleventy.after event handler", () => {
-    const mockConfig = createMockEleventyConfig();
-    configureUnusedImages(mockConfig);
-    expect(typeof mockConfig.eventHandlers["eleventy.after"]).toBe("function");
+  test.each([true, false])("gallery image use: %s", async (enabled) => {
+    const { image } = BLOCK_EXAMPLES.find(
+      ({ type }) => type === "image-background",
+    ).example;
+    await runUnusedImagesTest(
+      "gallery",
+      (tempDir, imagesDir) => {
+        fs.writeFileSync(path.join(imagesDir, image), "photo");
+        fs.writeFileSync(
+          path.join(tempDir, "gallery.md"),
+          createFrontmatter({ block_gallery: enabled }),
+        );
+      },
+      enabled
+        ? expectAllImagesUsed
+        : (logs) => expectUnusedImages(logs, [image]),
+    );
   });
 
   test("Handles missing images directory gracefully", async () => {
