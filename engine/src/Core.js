@@ -82,7 +82,7 @@ export default class Core {
 		await this.#watcher?.close();
 		if (this.#closing) return;
 		this.#watcher = new Watch();
-		await this.#watcher.start(this.files, this.#modules.files(), this.config.additionalWatchTargets,
+		await this.#watcher.start(this.files, this.#modules.files(),
 			(event, path) => this.#enqueue(event, path));
 	}
 
@@ -127,7 +127,7 @@ export default class Core {
 	async #rebuild(batch) {
 		const changes = Array.from(batch.keys());
 		const affected = this.#modules.invalidate(changes);
-		const reset = affected.has(CONFIG_FILE) || changes.some(this.#watcher.resetsConfig);
+		const reset = affected.has(CONFIG_FILE);
 		const ignoresChanged = changes.some((file) => this.files.ignoreFiles.has(file));
 		for (const [file, event] of batch) {
 			if (event !== "change") this.files = undefined;

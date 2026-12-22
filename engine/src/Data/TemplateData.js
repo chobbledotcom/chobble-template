@@ -9,11 +9,10 @@ import { importProjectModule } from "../Util/ProjectModules.js";
 import { fileKey } from "../Util/PathNormalizer.js";
 import { checkReservedData } from "../Util/ReservedData.js";
 
-export const LOCAL_DATA_SUFFIX = ".11tydata.js";
+const LOCAL_DATA_SUFFIX = ".11tydata.js";
 
 class TemplateData {
 	// A new instance is created on every build, including watch rebuilds.
-	#initialData;
 	#globalData;
 	#directoryLayers = new Map();
 	#localData = new Map();
@@ -25,22 +24,9 @@ class TemplateData {
 		this.files = files;
 	}
 
-	async #configurationData() {
-		const data = {};
-		for (const [key, value] of Object.entries(this.config.globalData)) {
-			setData(data, key, typeof value === "function" ? await value() : value);
-		}
-		checkReservedData(data, CONFIG_FILE);
-		return data;
-	}
-
-	get #configuredData() {
-		return this.#initialData ??= this.#configurationData();
-	}
-
 	async #loadModule(file) {
 		const value = await importProjectModule(file);
-		return typeof value === "function" ? value(await this.#configuredData) : value;
+		return typeof value === "function" ? value(this.config.globalData) : value;
 	}
 
 	#loadJson(file) {
@@ -52,7 +38,8 @@ class TemplateData {
 	}
 
 	async #loadGlobalData() {
-		const configured = await this.#configuredData;
+		const configured = this.config.globalData;
+		checkReservedData(configured, CONFIG_FILE);
 		const files = await this.files.getGlobalDataFiles();
 		// Matching modules (e.g. config.js) override their JSON defaults.
 		const data = {};

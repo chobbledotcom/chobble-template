@@ -102,7 +102,7 @@ describe("passthrough copies", () => {
     buildWithConfig(
       dir,
       `export default config => {
-         for (const source of ${JSON.stringify(copies)}) config.addPassthroughCopy(source);
+         config.passthroughCopies = ${JSON.stringify(copies)};
          return { dir: { input: "src" } };
        };`,
     );
@@ -112,7 +112,7 @@ describe("passthrough copies", () => {
       fs.mkdirSync(path.join(dir, "src/assets/favicon"), { recursive: true });
       const icon = Buffer.from([0, 255, 128, 1]);
       createTempFile(dir, "src/assets/favicon/site.ico", icon);
-      build(dir, ["src/assets", { "src/assets/favicon/*": "/" }]);
+      build(dir, { "src/assets": true, "src/assets/favicon/*": "/" });
       for (const file of ["assets/favicon/site.ico", "site.ico"]) {
         expect(fs.readFileSync(path.join(dir, "_site", file))).toEqual(icon);
       }
@@ -123,11 +123,20 @@ describe("passthrough copies", () => {
     withTempDir("static-html", (dir) => {
       fs.mkdirSync(path.join(dir, "src/files"), { recursive: true });
       createTempFile(dir, "src/files/help.html", "{{ page.url }}");
-      build(dir, ["src/files"]);
+      build(dir, { "src/files": true });
       const output = path.join(dir, "_site/files");
       expect(fs.readdirSync(output)).toEqual(["help.html"]);
       expect(fs.readFileSync(path.join(output, "help.html"), "utf8")).toBe(
         "{{ page.url }}",
+      );
+    });
+  });
+
+  test("rejects an invalid copy destination even when the directory is empty", () => {
+    withTempDir("copy-target", (dir) => {
+      fs.mkdirSync(path.join(dir, "src/files"), { recursive: true });
+      expect(() => build(dir, { "src/files": false })).toThrow(
+        /Expected an output path.*src\/files/,
       );
     });
   });
@@ -138,7 +147,7 @@ describe("passthrough copies", () => {
       createTempFile(dir, "src/first.txt", "first");
       createTempFile(dir, "src/second.txt", "second");
       const rules = { "src/first.txt": "out.txt", "src/second.txt": "out.txt" };
-      expect(() => build(dir, [rules])).toThrow(
+      expect(() => build(dir, rules)).toThrow(
         /both .*first.*second.*out\.txt/i,
       );
       expect(fs.existsSync(path.join(dir, "_site/out.txt"))).toBe(false);
@@ -150,7 +159,7 @@ describe("passthrough copies", () => {
       fs.mkdirSync(path.join(dir, "src"));
       createTempFile(dir, "src/data.txt", "private");
       const rules = { "src/data.txt": "../_site-other/data.txt" };
-      expect(() => build(dir, [rules])).toThrow(/must stay inside/);
+      expect(() => build(dir, rules)).toThrow(/must stay inside/);
       expect(fs.existsSync(path.join(dir, "_site-other/data.txt"))).toBe(false);
     });
   });
@@ -172,8 +181,7 @@ test("global overrides replace one list without dropping sibling defaults", () =
     buildWithConfig(
       dir,
       `export default config => {
-         config.addGlobalData("nav", { footer: ["About"] });
-         config.addGlobalData("nav", { "override:menu": ["Stories"] });
+         config.globalData.nav = { footer: ["About"], "override:menu": ["Stories"] };
        };`,
     );
     expect(readIndex(dir)).toBe("News: Stories / Terms,About");
@@ -381,33 +389,6 @@ test("editing a cached Liquid include updates both the page and its layout", () 
   });
 });
 
-test("a repeated directory watch keeps its configuration reset on nested edits", () => {
-  withTempDir("watch-settings", (dir) => {
-    fs.mkdirSync(path.join(dir, "settings/nested"), { recursive: true });
-    createTempFile(dir, "settings/nested/title.txt", "Old");
-    createTempFile(dir, "index.liquid", "{{ title }}");
-    createTempFile(
-      dir,
-      ".eleventy.js",
-      `import { readFileSync } from "node:fs";
-       export default config => {
-         config.addWatchTarget("settings/", { resetConfig: true });
-         config.addWatchTarget("settings/");
-         config.addGlobalData("title", readFileSync("settings/nested/title.txt", "utf8"));
-         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
-       };`,
-    );
-    runWatchingEngine(
-      dir,
-      "watch",
-      `const rebuilt = once(process, "rebuilt");
-       writeFileSync("settings/nested/title.txt", "New");
-       await rebuilt;`,
-    );
-    expect(readIndex(dir)).toBe("New");
-  });
-});
-
 test("gitignore distinguishes nested directory names from anchored paths", () => {
   withTempDir("ignore-depth", (dir) => {
     createTempFile(
@@ -482,7 +463,7 @@ test("a re-exported config dependency reloads through a package alias", () => {
       ".eleventy.js",
       `import title from "#settings";
        export default config => {
-         config.addGlobalData("title", title);
+         config.globalData.title = title;
          config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
          return { dir: { input: "src" } };
        };`,
@@ -608,7 +589,7 @@ test.each([
     );
     buildWithConfig(
       dir,
-      'export default config => config.addGlobalData("layout", "base.html");',
+      'export default config => { config.globalData.layout = "base.html"; };',
     );
     expect(readIndex(dir).trim()).toBe("Plain");
   });
@@ -654,7 +635,7 @@ test("a directory can disable a missing global layout", () => {
     createTempFile(dir, "pages/index.liquid", "{{ page.url }}");
     buildWithConfig(
       dir,
-      'export default config => config.addGlobalData("layout", "missing.html");',
+      'export default config => { config.globalData.layout = "missing.html"; };',
     );
     expect(
       fs.readFileSync(path.join(dir, "_site/pages/index.html"), "utf8"),
@@ -784,7 +765,6 @@ test("a permalink cannot overwrite another input, even an unpublished one", () =
 const stylesheetConfig = `
   import { compileString } from "sass";
   export default config => {
-    config.addWatchTarget("src/css/");
     config.stylesheet = {
       name: "css/main",
       cssOnly: file => file.endsWith("/_palette.scss"),
@@ -873,7 +853,7 @@ test("live reload targets the published stylesheet under the site prefix", () =>
       dir,
       ".eleventy.js",
       `export default config => {
-         config.addPassthroughCopy({ "src/style.css": "assets/site.css" });
+         config.passthroughCopies = { "src/style.css": "assets/site.css" };
          return { dir: { input: "src" }, pathPrefix: "/project/" };
        };`,
     );
@@ -932,12 +912,12 @@ test("JS and Liquid consumers see computed dotted array indices, not inherited v
     buildWithConfig(
       dir,
       `export default config => {
-         config.addGlobalData("cards", [{ label: "Original" }]);
-         config.addGlobalData("eleventyComputed", {
+         config.globalData.cards = [{ label: "Original" }];
+         config.globalData.eleventyComputed = {
            summary: data => data.cards[0].label.toUpperCase(),
            teaser: "{{ cards[0].label | downcase }}",
            "cards.0.label": () => "Updated",
-         });
+         };
        };`,
     );
     expect(readIndex(dir)).toBe("UPDATED|updated|Updated");
@@ -952,10 +932,10 @@ test("ordinary pages keep computed labels in inherited arrays separate", () => {
     buildWithConfig(
       dir,
       `export default config => {
-         config.addGlobalData("cards", [{ label: "original" }]);
-         config.addGlobalData("eleventyComputed", {
+         config.globalData.cards = [{ label: "original" }];
+         config.globalData.eleventyComputed = {
            "cards[0].label": data => data.page.fileSlug,
-         });
+         };
        };`,
     );
     const label = (name) =>

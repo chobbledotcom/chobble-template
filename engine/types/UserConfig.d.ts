@@ -10,22 +10,20 @@ export default class UserConfig {
         readonly layouts?: string;
     };
     readonly pathPrefix: string;
-    readonly ignores: Set<string>;
-    readonly watchIgnores: Set<string>;
     on(name: "eleventy.before" | "eleventy.afterwatch" | "eleventy.reset", callback: () => unknown): void;
     on(name: "eleventy.after", callback: (details: { dir: UserConfig["directories"] }) => unknown): void;
     addFilter(name: string, callback: Callback): void;
     addShortcode(name: string, callback: Callback): void;
-    addPassthroughCopy(source: string | Record<string, string>): this;
+    /** true preserves the input-relative path; a string specifies a destination. */
+    passthroughCopies: Record<string, string | true>;
     liquidCache: boolean;
-    addWatchTarget(target: string, options?: { resetConfig?: boolean }): void;
     stylesheet?: {
         name: string;
         compile(source: string, path: string): Promise<string>;
         /** Opt into stylesheet-only rebuild and reload for inputs that cannot affect HTML. */
         cssOnly?(file: string): boolean;
     };
-    addGlobalData(name: string, data: unknown): this;
+    globalData: Record<string, unknown>;
     /** Defaults keyed by input-relative directory, before its local .11tydata.js. */
     directoryData: Record<string, Record<string, unknown>>;
     transformHtml?: (html: string) => string | Promise<string>;

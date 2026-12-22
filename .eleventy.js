@@ -32,7 +32,7 @@ const CONFIGURATORS = [
 
 /** @param {import("#lib/types").UserConfig} eleventyConfig */
 export default async function (eleventyConfig) {
-  eleventyConfig.addWatchTarget("./src/**/*");
+  eleventyConfig.globalData = { pathPrefix: PATH_PREFIX };
   eleventyConfig.stylesheet = {
     name: "css/design-system-bundle",
     compile: compileScss,
@@ -42,16 +42,15 @@ export default async function (eleventyConfig) {
   eleventyConfig.directoryData = directoryData;
   eleventyConfig.liquidCache = !getConfig().disable_liquid_cache;
   eleventyConfig.transformHtml = createHtmlTransform(processAndWrapImage);
-  eleventyConfig
-    .addPassthroughCopy("src/assets")
-    .addPassthroughCopy("src/files")
-    .addPassthroughCopy("src/images")
-    .addPassthroughCopy({ "src/assets/favicon/*": "/" });
+  eleventyConfig.passthroughCopies = {
+    "src/assets": true,
+    "src/files": true,
+    "src/images": true,
+    "src/assets/favicon/*": "/",
+  };
 
   // Static analysis: validates template collection references before build
   configureCollectionValidation(eleventyConfig);
-
-  eleventyConfig.addGlobalData("pathPrefix", PATH_PREFIX);
 
   for (const configure of CONFIGURATORS) {
     await configure(eleventyConfig);

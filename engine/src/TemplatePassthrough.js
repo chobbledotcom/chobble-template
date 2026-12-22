@@ -7,6 +7,9 @@ import { isDynamicPattern } from "tinyglobby";
 import { compileGlobs, findFiles } from "./Util/GlobMatcher.js";
 
 function copyRule(source, target) {
+	if (target !== true && typeof target !== "string") {
+		throw new BuildError(`Expected an output path for passthrough copy '${source}'.`);
+	}
 	const input = path.normalize(normalizeSeparators(source));
 	const dynamic = isDynamicPattern(input);
 	const directory = !dynamic && statSync(input, { throwIfNoEntry: false })?.isDirectory();
