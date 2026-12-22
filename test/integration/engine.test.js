@@ -693,6 +693,10 @@ test.each([
   ["{{ collections.produts }}", "src/index.liquid:1 → collections.produts"],
   ["---\npermalink: ../escape.html\n---", "must stay inside"],
   ["---\npagination: { data: cities, size: 0 }\n---", "positive integer"],
+  [
+    "---\ntags: navigationLinks\npagination: { data: collections.navigationLinks, size: 1 }\n---",
+    "both consumes and publishes collections.navigationLinks",
+  ],
   ["---\ndate: not-a-date\n---", "not-a-date"],
   ["---\ndate: [2025]\n---", "Expected a Date or ISO date string"],
   [
