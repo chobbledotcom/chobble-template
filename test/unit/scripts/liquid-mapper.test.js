@@ -54,6 +54,19 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
   expect(result.status, result.output).toBe(0);
 }, 15000);
 
+test("the non-strict project preserves gallery item keys", () => {
+  const result = checkMappedFiles(
+    {
+      "src/_includes/design-system/blocks/gallery.html":
+        '{{ block.items | map: "image" }}\n{{ block.items | map: "imgae" }}',
+    },
+    { checkJs: false, strict: false },
+  );
+  expect(result.output.trim().split(/\r?\n/)).toEqual([
+    expect.stringMatching(/gallery\.html\(2,\d+\).*imgae/),
+  ]);
+}, 15000);
+
 // Syntax errors stop tsc before semantic checking, so keep these separate.
 test("reports Liquid parse failures on the offending tags", () => {
   const errors = checkBlocks({
