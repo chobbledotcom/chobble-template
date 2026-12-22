@@ -301,11 +301,14 @@ export const projectTemplate = async (
   file,
   paths,
 ) => {
-  const context = newContext();
+  const context = newContext(paths);
   // Keep the schema type until an actual assignment. An uninitialized let
   // loses it under noImplicitAny: false; spreading $scope loses split narrowing.
-  if (isBlock) context.assigned.set("block", "$scope.block");
-  const body = project((block ? blockParser : parser).parse(content), context);
+  if (schema) context.assigned.set("block", "$scope.block");
+  const nodes = block
+    ? blockParser.parse(content)
+    : parser.parse(content, file);
+  const body = project(nodes, context);
   const declarations = Array.from(context.assigned, ([key, name]) =>
     name === "$scope.block"
       ? ""
