@@ -98,6 +98,7 @@ const staticText = (value) =>
 const blockLiteral = (locations, value, slug, target) => {
   const node = locations.get(value)?.node;
   if (Array.isArray(value)) {
+    const items = Array.isArray(authored) ? authored : undefined;
     return [
       atNode("[", node),
       value.map((item) => [blockLiteral(locations, item, slug, target), ","]),
@@ -129,26 +130,6 @@ const expectedBlock = (type, schemas) => {
     .join(" | ")}; [field: string]: unknown }`;
 };
 
-/** Computed strings render before the block renderer selects a schema.
- * @param {unknown} node @param {unknown} original */
-const renderedType = (node, original) =>
-  node !== original &&
-  isScalar(node) &&
-  typeof node.value === "string" &&
-  (node.value.includes("{{") || node.value.includes("{%"));
-
-// A template-literal type can't enforce exactly two non-blank parts.
-// Use the runtime predicate to admit only valid literals from this file.
-/** @param {Locations} locations */
-const pipeItemType = (locations) => {
-  let type = "never";
-  for (const node of locations.keys()) {
-    if (isScalar(node) && isPipeItem(node.value))
-      type += ` | ${JSON.stringify(node.value)}`;
-  }
-  return `type $PipeItem = ${type};\n`;
-};
-
 /** @param {unknown} blocks @param {Locations} locations @param {Record<string, string>} schemas @param {unknown} authored @returns {Part} */
 export const checkBlocks = (blocks, locations, schemas, authored) => {
   // The renderer treats a falsy list (including a blank YAML value) as empty.
@@ -156,6 +137,7 @@ export const checkBlocks = (blocks, locations, schemas, authored) => {
   if (!source) return "";
   if (!Array.isArray(blocks)) {
     return [
+      pipeItem,
       "const ",
       atNode("$blocks", locations.get(blocks)?.node),
       ": unknown[] = ",
@@ -175,7 +157,7 @@ export const checkBlocks = (blocks, locations, schemas, authored) => {
       ";\n",
     ];
   });
-  return [pipeItemType(locations), checks];
+  return [pipeItem, checks];
 };
 
 /** @param {unknown} node @param {Target} target @returns {Part} */

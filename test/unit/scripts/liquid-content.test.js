@@ -89,6 +89,9 @@ eleventyComputed:
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
 {% for link in links %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
+{% assign first_link = links | first %}{% assign last_link = links | last %}
+{% if first_link.href %}{{ first_link.href | renderContent: "md" }}{% endif %}
+{% if last_link.href %}{{ last_link.href | renderContent: "md" }}{% endif %}
 {% assign selected = links | slice: 0, 2 %}
 {% for link in selected %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
 {{ links[1].href }} {{ selected | map: 'href' | join: ',' }} {{ links | map: 'href' | join: ',' }}`,
@@ -102,6 +105,21 @@ eleventyComputed:
     "src/pages/computed-type.md": `---
 eleventyComputed:
   blocks: [{ type: "{{ 'markdown' }}", content: Hello }]
+---`,
+    "src/pages/computed-stats.md": `---
+eleventyComputed:
+  blocks:
+    - type: stats
+      items:
+        - "{{ '2|Pages' | upcase }}"
+        - "{% if site.name %}3|Posts{% else %}2|Pages{% endif %}"
+---`,
+    "src/pages/computed-stat-override.md": `---
+blocks:
+  - type: stats
+    items: [&item "{{ '2|Pages' | upcase }}", "3|Posts"]
+override:eleventyComputed:
+  override:blocks[0].items[0]: *item
 ---`,
     "src/pages/replaced-blocks.md": `---
 blocks: [{ content: '{% not_a_tag %}' }]
@@ -410,6 +428,23 @@ eleventyComputed:
     - { type: '{{ site.badTypeField }}', content: Hello }
     - { type: markdwn, content: Hello }
 ---`,
+    "src/pages/computed-stats-error.md": `---
+eleventyComputed:
+  blocks:
+    - type: stats
+      items:
+        - "{{ site.badStat | upcase }}"
+        - "3|Pages|Extra"
+---`,
+    "src/pages/authored-stats.md": `---
+blocks:
+  - type: stats
+    items:
+      - &item "{{ '2|Pages' | upcase }}"
+      - Old
+eleventyComputed:
+  blocks[0].items[1]: *item
+---`,
     "src/pages/computed-schema.md": `---
 blocks: [{ type: markdown, content: Original }]
 eleventyComputed:
@@ -513,6 +548,9 @@ test.each([
     /computed-type-error\.md\(4,\d+\).*badTypeField/,
   ],
   ["literal computed block type", /computed-type-error\.md\(5,\d+\).*markdwn/],
+  ["computed stat expression", /computed-stats-error\.md\(6,\d+\).*badStat/],
+  ["literal computed stat", /computed-stats-error\.md\(7,11\).*not assignable/],
+  ["unmodified authored stat", /authored-stats\.md\(5,\d+\).*not assignable/],
   ["computed block shape", /computed-schema\.md\(4,\d+\).*not assignable/],
   ["replacement block", /replacement-blocks\.md\(4,\d+\).*newBadField/],
   ["untouched block sibling", /other-field\.md\(2,\d+\).*badSibling/],

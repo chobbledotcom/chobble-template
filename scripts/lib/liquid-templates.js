@@ -35,7 +35,7 @@ declare function $edge<T, K extends keyof T>(value: T, key: K): T[K];
 declare function $contains(value: unknown, needle: unknown): boolean;
 declare function $range(from: number, to: number): number[];
 declare function $lookup<T, K extends keyof NonNullable<T> | null | undefined>(object: T, key: K):
-  K extends keyof NonNullable<T> ? NonNullable<T>[K] : undefined;
+  T extends null | undefined ? undefined : K extends keyof T ? T[K] : undefined;
 import type { ArrayEntry } from "#lib/types/liquid-scope.js";
 type Entry<T> = T extends readonly unknown[] ? ArrayEntry<T> :
   T extends string ? T :

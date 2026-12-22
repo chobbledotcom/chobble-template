@@ -51,6 +51,9 @@ const checkPagination = (pagination) => {
 
 /** @param {string} file @param {Scopes} scopes @param {Page} page @param {string | undefined} block */
 const pageScope = (file, scopes, { data, pagination, computed }, block) => {
+  const partial = file.startsWith("_includes/")
+    ? `${JSON.stringify(file.slice("_includes/".length))}: true`
+    : "";
   return `
     import type { Scope, Includes, PaginationSource, PipeDelimited } from "#lib/types/liquid-scope.js";
     type Inputs = Includes<${scopes.shared}, ${scopes.targets.RenderFile}>;

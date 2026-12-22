@@ -14,13 +14,16 @@ export const runTypeScript = (...args) =>
 
 export const checkMappedFiles = (files, compilerOptions, assets = {}) =>
   withTempDir("content-mapper", (dir) => {
+    const sources = Object.keys(files).some((file) => file.startsWith("src/"))
+      ? { ...partials, ...files }
+      : files;
     const project = createTempFile(
       dir,
       "tsconfig.json",
       JSON.stringify({
         extends: "../../tsconfig.strict.json",
         compilerOptions,
-        include: Object.keys(files),
+        include: Object.keys(sources),
       }),
     );
     for (const [file, content] of Object.entries({ ...assets, ...files })) {
