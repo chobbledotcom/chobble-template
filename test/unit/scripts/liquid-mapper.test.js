@@ -30,6 +30,7 @@ test("checks the narrowed split variant through a filter and nested loop", () =>
       {% if block.image %}{% assign name = block.image %}{% endif %}
       {{ name | renderContent: "md" }}
       {% if block.image %}{% image block.image, block.image_alt %}{% endif %}
+      {% if block.buttons.size > 0 %}{{ block.buttons[0].text }}{% endif %}
       {% assign button = block.buttons | first %}{{ button.text }}
       {% assign final = block.buttons | last %}{{ final.href }}
       {% assign hero = block %}
@@ -93,7 +94,8 @@ beforeAll(() => {
     "blocks/hero": `{{ "café" }} {{ block.layuot }}
 {% if config.currnecy %}{{ site.nmae }}{% endif %}
 {% image block.image_alt, block.bad_alt %}
-{% assign first_button = block.buttons | first %}{{ first_button.hreff }}`,
+{% assign first_button = block.buttons | first %}{{ first_button.hreff }}
+{% if block.buttons.size > 0 %}{{ block.buttons[0].texxt }}{% endif %}`,
     "blocks/gallery": `{% assign pictures = block.items | slice: 0, 2 %}
 {% for pic in pictures %}{{ pic.captino }}{% assign last_pic = pic %}{% endfor %}
 {{ last_pic.captino }}
@@ -131,6 +133,7 @@ test.each([
   ["site property", /hero\.html\(2,33\).*'nmae'/],
   ["shortcode property", /hero\.html\(3,33\).*'bad_alt'/],
   ["optional list element", /hero\.html\(4,\d+\).*'hreff'/],
+  ["index zero after a size guard", /hero\.html\(5,\d+\).*'texxt'/],
   ["nonboolean allow_false", /markdown\.html\(7,\d+\).*boolean/],
   ["assigned and sliced list", /gallery\.html\(2,\d+\).*'captino'/],
   ["field on an assignment after a loop", /gallery\.html\(3,13\).*'captino'/],

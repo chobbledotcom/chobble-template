@@ -1,9 +1,11 @@
 import { existsSync } from "node:fs";
 import { posix } from "node:path";
+import { parseSync, Visitor } from "oxc-parser";
 import {
   buildRegisteredNames,
   collectionConfigPath,
   collectionSources,
+  literalDirectoryFields,
 } from "#eleventy/validate-collections.js";
 import { templateFileInfo } from "#engine/TemplateFileSlug.js";
 import { join } from "#lib/paths.js";
@@ -129,13 +131,75 @@ const pathTargets = (files, sources, templates) => {
   };
 };
 
+/** @param {import("oxc-parser").ObjectExpression} object @param {string} source */
+const directoryMap = (object, source) =>
+  Object.fromEntries(
+    object.properties.flatMap((entry) => {
+      if (
+        entry.type !== "Property" ||
+        entry.computed ||
+        entry.value.type !== "ObjectExpression" ||
+        (entry.key.type !== "Identifier" && entry.key.type !== "Literal")
+      )
+        return [];
+      const { key, value } = entry;
+      const dir = key.type === "Identifier" ? key.name : String(key.value);
+      const fields = source.slice(value.start, value.end);
+      return [[dir, literalDirectoryFields(fields, dir)]];
+    }),
+  );
+
+/** Read literal directory maps without importing or running a site's config.
+ * @param {Awaited<ReturnType<typeof collectionSources>>} index */
+const configuredDirectories = ({ config, modules }) => {
+  const imports = new Map();
+  let defaults = {};
+  /** @param {string} name */
+  const readBinding = (name) => {
+    const source = imports.has(name) ? modules[imports.get(name)] : config;
+    if (!source) return;
+    new Visitor({
+      VariableDeclarator({ id, init }) {
+        if (
+          id.type === "Identifier" &&
+          id.name === name &&
+          init?.type === "ObjectExpression"
+        )
+          defaults = directoryMap(init, source);
+      },
+    }).visit(parseSync("directory-data.js", source).program);
+  };
+  new Visitor({
+    ImportDeclaration({ source, specifiers }) {
+      const file = source.value
+        .replace(/^#collections\//, "_lib/collections/")
+        .replace(/^\.\/src\//, "");
+      for (const binding of specifiers) imports.set(binding.local.name, file);
+    },
+    AssignmentExpression({ left, right }) {
+      if (
+        left.type !== "MemberExpression" ||
+        left.property.type !== "Identifier" ||
+        left.property.name !== "directoryData"
+      )
+        return;
+      if (right.type === "ObjectExpression")
+        defaults = directoryMap(right, config);
+      if (right.type === "Identifier") readBinding(right.name);
+    },
+  }).visit(parseSync(".eleventy.js", config).program);
+  return defaults;
+};
+
 /** Keep site files out of the module cache: a new project after a rename
  * must have a different config identity, even for unchanged referring pages.
  * @param {string} src */
 export const siteTargets = async (src) => {
   const index = await collectionSources(src);
   const { files, sources, templates } = index;
-  const collections = existsSync(src) ? buildRegisteredNames(src, index) : [];
+  const collections = existsSync(src)
+    ? buildRegisteredNames(index, configuredDirectories(index))
+    : [];
   const targets = {
     ...pathTargets(files, sources, templates),
     Collection: alternatives(collections),
