@@ -70,10 +70,10 @@ export default class TemplatePassthrough {
 		return changes.filter((file) => matches(file) && existsSync(file));
 	}
 
-	async copyAll(changes, dryRun) {
+	async copyAll(changes) {
 		// A favicon can be copied to two destinations. Detect collisions before writing either.
 		const plan = new Map();
-		if (dryRun || !this.rules.length) return plan;
+		if (!this.rules.length) return plan;
 		const matches = await Promise.all(this.rules.map((rule) => this.#sources(rule, changes)));
 		for (const [index, files] of matches.entries()) {
 			for (const file of files) {

@@ -9,7 +9,6 @@
 // current image highlighted and kept centered.
 
 @use "breakpoints";
-@use "dialog";
 @use "mixins";
 @use "variables" as *;
 
@@ -337,7 +336,10 @@ dialog.image-popup .popup-status {
 }
 
 // Scroll lock while the popup is open
-@include dialog.dialog-scroll-lock("dialog.image-popup");
+html:has(dialog.image-popup[open]) {
+  scrollbar-gutter: stable;
+  overflow: hidden;
+}
 
 // Gallery source images stay hidden in the page; the popup clones them.
 .gallery-full-size-images {

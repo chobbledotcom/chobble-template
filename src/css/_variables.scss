@@ -86,7 +86,6 @@ $space-4xl-raw: $space-unit-raw * 16 !default;
 $width-narrow: 680px !default;
 $width-default: 900px !default;
 $width-wide: 1200px !default;
-$width-full: 100% !default;
 
 // Card widths
 $width-card: 280px !default;
@@ -120,7 +119,6 @@ $line-height-tight: 1.2 !default;
 $line-height-snug: 1.375 !default;
 $line-height-normal: 1.5 !default;
 $line-height-relaxed: 1.625 !default;
-$line-height-loose: 2 !default;
 
 // -----------------------------------------------------------------------------
 // BORDER RADIUS
@@ -139,7 +137,6 @@ $radius-full: 9999px !default;
 
 $border-light: 1px solid rgb(0 0 0 / 10%) !default;
 $border-medium: 1px solid rgb(0 0 0 / 15%) !default;
-$border-dark: 1px solid rgb(0 0 0 / 20%) !default;
 $border-hairline: 1px solid color-mix(in srgb, currentcolor 16%, transparent) !default;
 $border-dark-hairline: 1px solid rgb(255 255 255 / 14%) !default;
 
@@ -149,30 +146,17 @@ $border-dark-hairline: 1px solid rgb(255 255 255 / 14%) !default;
 
 $transition-fast: 150ms ease !default;
 $transition-normal: 250ms ease !default;
-$transition-slow: 350ms ease !default;
 
 // -----------------------------------------------------------------------------
 // Z-INDEX SCALE
 // -----------------------------------------------------------------------------
 
-$z-base: 0 !default;
 $z-dropdown: 100 !default;
 $z-sticky: 200 !default;
-$z-overlay: 300 !default;
-$z-modal: 400 !default;
 $z-toast: 500 !default;
 // The skip link must never be covered when it takes focus, whatever a theme
 // stacks its sticky header or menu overlay at (WCAG 2.4.11).
 $z-skip-link: 10000 !default;
-
-// -----------------------------------------------------------------------------
-// BREAKPOINTS
-// -----------------------------------------------------------------------------
-
-$bp-sm: 650px !default;
-$bp-md: 768px !default;
-$bp-lg: 1000px !default;
-$bp-xl: 1200px !default;
 
 // -----------------------------------------------------------------------------
 // CSS CUSTOM PROPERTY ALIASES
@@ -184,7 +168,6 @@ $bp-xl: 1200px !default;
   @return string.unquote("var(--#{$name}, #{$fallback})");
 }
 
-$space-unit: css-var("space-unit", $space-unit-raw) !default;
 $space-xs: css-var("space-xs", $space-xs-raw) !default;
 $space-sm: css-var("space-sm", $space-sm-raw) !default;
 $space-md: css-var("space-md", $space-md-raw) !default;
@@ -192,7 +175,6 @@ $space-lg: css-var("space-lg", $space-lg-raw) !default;
 $space-xl: css-var("space-xl", $space-xl-raw) !default;
 $space-2xl: css-var("space-2xl", $space-2xl-raw) !default;
 $space-3xl: css-var("space-3xl", $space-3xl-raw) !default;
-$space-4xl: css-var("space-4xl", $space-4xl-raw) !default;
 $font-size-xs: css-var("font-size-xs", $font-size-xs-raw) !default;
 $font-size-sm: css-var("font-size-sm", $font-size-sm-raw) !default;
 $font-size-base: css-var("font-size-base", $font-size-base-raw) !default;

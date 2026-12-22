@@ -174,10 +174,11 @@ describe("iconify", () => {
     });
 
     test("Fetches SVG for Iconify IDs via renderIcon", () =>
-      withSubDirAsync("render-iconify", "", async () =>
+      withSubDirAsync("render-iconify", "", async ({ tempDir }) =>
         withMockFetch(SAMPLE_SVG, {}, async () => {
-          const result = await renderIcon("test:icon");
-          expect(result).toBe(SAMPLE_SVG);
+          expect(await renderIcon("test:icon", tempDir)).toBe(SAMPLE_SVG);
+          const cached = path.join(tempDir, ICONS_SUBDIR, "test", "icon.svg");
+          expect(fs.readFileSync(cached, "utf8")).toBe(SAMPLE_SVG);
         }),
       ));
   });
