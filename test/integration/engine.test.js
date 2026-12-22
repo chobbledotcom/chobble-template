@@ -614,6 +614,35 @@ test.each([
   });
 });
 
+test("directory defaults cascade by input path before local overrides", () => {
+  withTempDir("directory-defaults", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/docs/api"), { recursive: true });
+    const body = '{{ trail | join: "/" }}:{{ label }}';
+    createTempFile(dir, "src/index.liquid", body);
+    createTempFile(dir, "src/docs/api/api.liquid", body);
+    createTempFile(
+      dir,
+      "src/docs/api/api.11tydata.js",
+      'export default { trail: ["local"], label: "Local" };',
+    );
+    buildWithConfig(
+      dir,
+      `export default config => {
+         config.directoryData = {
+           docs: { trail: ["docs"] },
+           "docs/api": { trail: ["api"], label: "Default" },
+           api: { trail: ["wrong"] },
+         };
+         return { dir: { input: "src" } };
+       };`,
+    );
+    expect(readIndex(dir)).toBe(":");
+    expect(
+      fs.readFileSync(path.join(dir, "_site/docs/api/index.html"), "utf8"),
+    ).toBe("docs/api/local:Local");
+  });
+});
+
 test("a directory can disable a missing global layout", () => {
   withTempDir("directory-layout", (dir) => {
     fs.mkdirSync(path.join(dir, "pages"));
@@ -686,21 +715,28 @@ test.each([
   ["---\ndate: not-a-date\n---", "not-a-date"],
   ["---\ndate: [2025]\n---", "Expected a Date or ISO date string"],
   [
+    "---\neleventyNavigation: { key: News }\npageLanguage: { code: en }\nentries: [a, b]\npagination: { data: entries, size: 1, addAllPagesToCollections: true }\n---",
+    'Duplicate navigation key "News"',
+    'collection "navigationLinks"',
+  ],
+  [
     `---\neleventyComputed:\n  label: '{{ collections.all.size | validateBlock }}'\n---`,
     "Unknown block: 1",
   ],
 ])(
-  "watch reports the page and recovers from %s",
-  (invalid, reason) => {
+  "watch reports the source and recovers from %s",
+  (invalid, reason, source = "src/index.liquid") => {
     withTempDir("watch-error", (dir) => {
       fs.mkdirSync(path.join(dir, "src"));
       createTempFile(dir, "src/index.liquid", "Ready");
       createTempFile(
         dir,
         ".eleventy.js",
-        `import { configureCollectionValidation } from "#eleventy/validate-collections.js";
+        `import { navigationLinks } from "#collections/navigation.js";
+       import { configureCollectionValidation } from "#eleventy/validate-collections.js";
        export default config => {
          configureCollectionValidation(config, ".");
+         config.addCollection("navigationLinks", navigationLinks);
          config.addFilter("validateBlock", name => {
            throw new Error("Invalid content", { cause: new Error("Unknown block: " + name) });
          });
@@ -719,7 +755,7 @@ test.each([
        await fixed;`,
       );
       expect(result).toContain("eleventy.error");
-      expect(result).toContain("src/index.liquid");
+      expect(result).toContain(source);
       expect(result).toContain(reason);
       expect(readIndex(dir)).toBe("Fixed");
     });

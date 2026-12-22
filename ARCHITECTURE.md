@@ -315,9 +315,11 @@ Repository `docs/` publish alongside the site at `/docs/` on that deployment. To
 - **A new filter:** register it in the central registry in
   `src/_lib/eleventy/filters.js` — a gate checks that registered filters have
   template consumers.
-- **A new collection:** follow the news/guides pattern — directory data and
-  normalization in `src/_lib/collections/`, thin `.11tydata.js` re-exports in
-  the content directory, then CMS choices through the customizer.
+- **A new collection:** define its tags and defaults in
+  `src/_lib/collections/directory-data.js` under its path relative to `src/`.
+  Nested content inherits those defaults. A local `.11tydata.js` can override
+  them. For filtered or sorted listings, see
+  `src/_lib/collections/listings.js`. Add CMS choices through the customizer.
 - **Anything else:** the [engineering guide](CLAUDE.md) owns the change
   workflow, code policy, and testing rules that apply first; this file only
   maps the territory.

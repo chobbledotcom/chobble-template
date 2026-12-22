@@ -15,7 +15,7 @@ class TemplateData {
 	// A new instance is created on every build, including watch rebuilds.
 	#initialData;
 	#globalData;
-	#directoryFiles = new Map();
+	#directoryLayers = new Map();
 	#localData = new Map();
 
 	constructor(config, files) {
@@ -79,19 +79,24 @@ class TemplateData {
 		return this.#globalData ??= this.#loadGlobalData();
 	}
 
-	#filesForDirectory(dir) {
-		if (this.#directoryFiles.has(dir)) return this.#directoryFiles.get(dir);
+	#layersForDirectory(dir) {
+		if (this.#directoryLayers.has(dir)) return this.#directoryLayers.get(dir);
 
 		const parent = path.dirname(dir);
-		const inherited = dir === this.inputDir || dir === parent ? [] : this.#filesForDirectory(parent);
+		let layers = dir === this.inputDir || dir === parent ? [] : this.#layersForDirectory(parent);
+		// A directory's own file can extend or override its configured defaults.
+		const key = path.relative(this.inputDir, dir) || ".";
+		const { directoryData } = this.config;
+		if (Object.hasOwn(directoryData, key)) {
+			layers = layers.concat(this.#normalizeLocal(directoryData[key], `${CONFIG_FILE} directoryData.${key}`));
+		}
 		const file = fileKey(path.join(dir, path.basename(dir) + LOCAL_DATA_SUFFIX));
-		const files = dir !== "." && existsSync(file) ? inherited.concat(file) : inherited;
-		this.#directoryFiles.set(dir, files);
-		return files;
+		if (dir !== "." && existsSync(file)) layers = layers.concat(file);
+		this.#directoryLayers.set(dir, layers);
+		return layers;
 	}
 
-	async #loadLocalData(file) {
-		const data = await this.#loadModule(file);
+	#normalizeLocal(data, file) {
 		if (!isPlainObject(data)) {
 			throw new BuildError(`Expected an object from data file ${file}`);
 		}
@@ -99,15 +104,17 @@ class TemplateData {
 	}
 
 	#localFile(file) {
-		if (!this.#localData.has(file)) this.#localData.set(file, this.#loadLocalData(file));
+		if (!this.#localData.has(file)) {
+			this.#localData.set(file, this.#loadModule(file).then(data => this.#normalizeLocal(data, file)));
+		}
 		return this.#localData.get(file);
 	}
 
 	async getTemplateDirectoryData(templatePath) {
 		const { dir, name } = path.parse(path.normalize(templatePath));
 		const data = {};
-		for (const file of this.#filesForDirectory(dir || ".")) {
-			mergeData(data, await this.#localFile(file));
+		for (const layer of this.#layersForDirectory(dir || ".")) {
+			mergeData(data, typeof layer === "string" ? await this.#localFile(layer) : layer);
 		}
 		// news/news.md shares its sidecar with the directory. Merge it only once.
 		if (name !== path.basename(dir)) {

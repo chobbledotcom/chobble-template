@@ -22,6 +22,7 @@ export default class UserConfig {
 	liquidShortcodes = {};
 	transformHtml;
 	globalData = Object.create(null);
+	directoryData = Object.create(null);
 	passthroughCopies = {};
 	stylesheet;
 	ignores = new Set(defaultIgnores);

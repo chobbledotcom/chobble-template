@@ -9,8 +9,6 @@
  * implementation, if nothing else uses it) instead of allowlisting.
  */
 import { describe, expect, test } from "vitest";
-import { configureGuides } from "#collections/guides.js";
-import { configureReviews } from "#collections/reviews.js";
 import { configureFileUtils } from "#eleventy/file-utils.js";
 import { configureFilters } from "#eleventy/filters.js";
 import { configureImages } from "#media/image.js";
@@ -27,8 +25,6 @@ const REGISTRATION_PATTERN = /\.add(?:Filter|Shortcode)\(\s*"([^"]+)"/g;
 // Run map registrations once, and scan for literal registrations elsewhere.
 const config = createMockEleventyConfig(configureFilters);
 configureFileUtils(config);
-configureGuides(config);
-configureReviews(config);
 await configureImages(config);
 const names = unique([
   ...Object.keys(config.filters),

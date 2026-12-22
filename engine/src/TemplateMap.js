@@ -31,11 +31,14 @@ export async function preparePages({ collections, stylesheet }, entries, graph, 
 	let refreshAll = false;
 
 	async function publish(name) {
-		const items = Object.hasOwn(collections, name)
-			? await collections[name](index)
-			: index.getFilteredByTag(name);
-		published[name] = items;
-		debug("Collection: collections.%s size: %o", name, items?.length);
+		try {
+			published[name] = Object.hasOwn(collections, name)
+				? await collections[name](index)
+				: index.getFilteredByTag(name);
+		} catch (cause) {
+			throw new BuildError(`Error building collection "${name}".`, cause);
+		}
+		debug("Collection: collections.%s size: %o", name, published[name]?.length);
 	}
 
 	for (const entry of graph.order(entries)) {

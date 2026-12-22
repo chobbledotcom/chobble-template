@@ -6,13 +6,10 @@ import getConfig from "#data/config.js";
 const PATH_PREFIX = process.env.PATH_PREFIX || "/";
 
 import { configureJsBundler } from "#build/js-bundler.js";
-import { configureDocsReferences } from "#collections/docs-references.js";
 import { compileScss } from "#build/scss.js";
+import { directoryData } from "#collections/directory-data.js";
 import { configureGuides } from "#collections/guides.js";
-import { configureNavigation } from "#collections/navigation.js";
-import { configureNews } from "#collections/news.js";
-import { configureProducts } from "#collections/products.js";
-import { configureReviews } from "#collections/reviews.js";
+import { configureListings } from "#collections/listings.js";
 import { configureFileUtils } from "#eleventy/file-utils.js";
 import { configureFilters } from "#eleventy/filters.js";
 import { createHtmlTransform } from "#eleventy/html-transform.js";
@@ -26,12 +23,8 @@ const CONFIGURATORS = [
   configureFilters,
   configureFileUtils,
   configureGuides,
-  configureDocsReferences,
   configureImages,
-  configureNavigation,
-  configureNews,
-  configureProducts,
-  configureReviews,
+  configureListings,
   configureScreenshots,
   configureUnusedImages,
   configureJsBundler,
@@ -46,6 +39,7 @@ export default async function (eleventyConfig) {
     // The active theme also supplies the editor source and body classes.
     cssOnly: (file) => file.endsWith(".scss") && !file.endsWith("/theme.scss"),
   };
+  eleventyConfig.directoryData = directoryData;
   eleventyConfig.liquidCache = !getConfig().disable_liquid_cache;
   eleventyConfig.transformHtml = createHtmlTransform(processAndWrapImage);
   eleventyConfig

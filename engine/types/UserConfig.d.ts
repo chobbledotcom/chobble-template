@@ -26,6 +26,8 @@ export default class UserConfig {
         cssOnly?(file: string): boolean;
     };
     addGlobalData(name: string, data: unknown): this;
+    /** Defaults keyed by input-relative directory, before its local .11tydata.js. */
+    directoryData: Record<string, Record<string, unknown>>;
     transformHtml?: (html: string) => string | Promise<string>;
     addCollection(name: string, callback: Callback): void;
     #private;

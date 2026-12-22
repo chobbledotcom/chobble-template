@@ -2,12 +2,16 @@
  * Central registry for the site's standalone Eleventy filters.
  *
  * Every entry in FILTERS is registered under its key, so this file is the
- * single place to see which simple filters exist. Modules that also register
- * collections or shortcodes can register their own filters alongside them.
+ * single place to see which simple filters exist.
  *
  * A code-quality test asserts every registered filter is referenced by a
  * template, so an entry here must have a consumer under src/.
  */
+import {
+  generalGuides,
+  guidesByCategory,
+  guidesForProperty,
+} from "#collections/guides.js";
 import {
   splitBlocksForLayout,
   validatePageBodyContent,
@@ -154,16 +158,22 @@ const FILTERS = frozenObject({
   fileInfo,
   filterItems,
   formatPrice,
+  generalGuides,
   getBodyClasses,
   getBySlug,
   getItemsByPath,
   /** @param {string} path @param {unknown[]} [pages] */
   gitDates: (path, pages) =>
     pages ? datesByCollection(pages)(path) : datesFor(path),
+  guidesByCategory,
+  guidesForProperty,
   icon: getIcon,
   isBunnyVideo,
   isoDate: formatIso,
   isYouTubeId,
+  /** @param {import("#lib/types").ReviewCollectionItem[]} reviews @param {number} rating */
+  minimumRating: (reviews, rating) =>
+    reviews.filter((review) => review.data.rating >= rating),
   prepareItemsTextList,
   removePattern,
   renderIcon,
