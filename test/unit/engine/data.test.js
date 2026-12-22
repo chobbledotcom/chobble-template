@@ -1,7 +1,7 @@
 import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
 import { normalizePageTags } from "#engine/Data/CollectionNames.js";
-import { mergeData, mergeDefinitions } from "#engine/Data/Merge.js";
+import { mergeData } from "#engine/Data/Merge.js";
 import { templateFileInfo } from "#engine/TemplateFileSlug.js";
 import { dirContains, fileKey } from "#engine/Util/PathNormalizer.js";
 
