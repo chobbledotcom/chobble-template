@@ -16,13 +16,22 @@ const propertySpan = (name, start, length) => ({
 // Sass interpolation is validated on the compiled bundle instead.
 const literal = /^--[\w-]+$/;
 
+/** @param {import("postcss-value-parser").Node} part */
+const significant = (part) => part.type !== "comment" && part.type !== "space";
+
+// A string followed by a Sass operation is not a literal property name.
+/** @param {import("postcss-value-parser").FunctionNode} node */
+const firstArgument = (node) => {
+  const token = node.nodes.find(significant);
+  const end = node.nodes.find((part) => part !== token && significant(part));
+  if (!end || (end.type === "div" && end.value === ",")) return token;
+};
+
 /** @param {import("postcss-value-parser").FunctionNode} node */
 const variable = (node) => {
   const helper = node.value === "css-var";
   if (!helper && node.value !== "var") return;
-  const token = node.nodes.find(
-    (part) => part.type !== "comment" && part.type !== "space",
-  );
+  const token = firstArgument(node);
   if (token?.type !== (helper ? "string" : "word")) return;
   const name = helper ? `--${token.value}` : token.value;
   if (literal.test(name))
@@ -33,9 +42,13 @@ const variable = (node) => {
     };
 };
 
-/** @param {string} value @param {number} offset @param {Part[]} uses */
-const checkValue = (value, offset, uses) => {
-  parseValue(value).walk((node) => {
+// Use the raw source: normalizing inline comments shifts subsequent offsets.
+/** @param {string} value @param {{ raw: string } | undefined} source
+ * @param {number} offset @param {Part[]} uses */
+const checkValue = (value, source, offset, uses) => {
+  const raw = source ? source.raw : value;
+  if (!raw.includes("var(")) return;
+  parseValue(raw).walk((node) => {
     if (node.type !== "function") return;
     const ref = variable(node);
     if (ref)
@@ -54,19 +67,31 @@ const parseStyles = async (content) => scss.parse(content);
  * @param {Part[]} uses @returns {Part[]} */
 const styleParts = (root, uses) => {
   const declarations = new Map();
-  root.walkDecls((decl) => {
-    const { prop, value, raws } = decl;
-    const start = decl.positionBy().offset;
-    if (literal.test(prop)) {
+  root.walk((node) => {
+    if (node.type === "atrule") {
+      const start = node.positionBy().offset + 1 + node.name.length;
+      checkValue(
+        node.params,
+        node.raws.params,
+        start + node.raw("afterName").length,
+        uses,
+      );
+      return;
+    }
+    if (node.type !== "decl") return;
+    const { prop, value, raws } = node;
+    const start = node.positionBy().offset;
+    if (literal.test(prop))
       declarations.set(prop, [
         propertySpan(prop, start, prop.length),
         ": true;\n",
       ]);
-    }
-    // Normalized values lose inline comments and shift subsequent offsets.
-    const raw = raws.value ? raws.value.raw : value;
-    if (raw.includes("var("))
-      checkValue(raw, start + prop.length + decl.raw("between").length, uses);
+    checkValue(
+      value,
+      raws.value,
+      start + prop.length + node.raw("between").length,
+      uses,
+    );
   });
   return [
     "export {}; declare global { interface ChobbleCssProperties {\n",

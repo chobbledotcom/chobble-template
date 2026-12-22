@@ -9,6 +9,10 @@ test("CSS and SCSS share custom properties across themes and partials", () => {
   --accent: blue;
   color: var(/* theme */ --accent, var(--fallback));
   padding: css-var("space", 4px);
+  $size: "sm";
+  --space-sm: 1rem;
+  gap: css-var("space-" + $size, 4px);
+  @include color(var(--accent));
   content: "var(--literal)";
   margin: var(--size-#{$token});
   &:hover { --accent: green; }
@@ -25,12 +29,18 @@ test("reports each undefined property at the original name, including nested fal
   color: var(--accent, var(/* note */ --ghost));
   background: var(--Accent);
 }`,
-    "src/css/_tokens.scss": '$gap: css-var("spcae", 4px);',
+    "src/css/_tokens.scss": `$gap: css-var("spcae", 4px);
+@include /* note */ color(var(--typo));
+@function gap() { @return css-var("spce"); }
+@include color(css-var("color-" + $kind, var(--missing)));`,
   });
   expect(result.status).not.toBe(0);
   expect(result.output).toMatch(/card\.css\(2,39\).*--ghost/);
   expect(result.output).toMatch(/card\.css\(3,19\).*--Accent/);
   expect(result.output).toMatch(/_tokens\.scss\(1,16\).*--spcae/);
+  expect(result.output).toMatch(/_tokens\.scss\(2,31\).*--typo/);
+  expect(result.output).toMatch(/_tokens\.scss\(3,36\).*--spce/);
+  expect(result.output).toMatch(/_tokens\.scss\(4,46\).*--missing/);
 }, 15000);
 
 test("a malformed stylesheet reports a source diagnostic rather than stopping the mapper", () => {
