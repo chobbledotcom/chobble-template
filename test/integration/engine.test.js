@@ -328,6 +328,7 @@ test("repeated writes and new engines read changed templates", () => {
 });
 
 // Use Node's real module cache, loader hooks and WebSocket outside Vitest's DOM.
+// Two-edit tests allow the same 5s for both events and the child process.
 const runWatchingEngine = (dir, runMode, action) => {
   const script = `
     import Core from "@chobble/engine";
@@ -461,7 +462,7 @@ test("removing an ignore rule publishes the page and watches later edits", () =>
       fs.readFileSync(path.join(dir, "_site/drafts/item/index.html"), "utf8"),
     ).toBe("Second");
   });
-});
+}, 5000);
 
 test("a re-exported config dependency reloads through a package alias", () => {
   withTempDir("config-reload", (dir) => {
@@ -586,7 +587,7 @@ eleventyExcludeFromCollections: true
     expect(listing("Second", "red")).toBe("Fixed");
     expect(listing("Third", "blue")).toContain("Third");
   });
-});
+}, 5000);
 
 test.each([
   "layout: false",
@@ -677,34 +678,47 @@ const withReloadSocket = (dir, action) =>
      }`,
   );
 
-test("watch reports the page and underlying failure, then rebuilds", () => {
-  withTempDir("watch-error", (dir) => {
-    fs.mkdirSync(path.join(dir, "src"));
-    createTempFile(dir, "src/index.liquid", "Ready");
-    createTempFile(
-      dir,
-      ".eleventy.js",
-      `export default config => {
+test.each([
+  ['{{ "carousel" | validateBlock }}', "Unknown block: carousel"],
+  ["---\npermalink: ../escape.html\n---", "must stay inside"],
+  ["---\npagination: { data: cities, size: 0 }\n---", "positive integer"],
+  [
+    `---\neleventyComputed:\n  label: '{{ collections.all.size | validateBlock }}'\n---`,
+    "Unknown block: 1",
+  ],
+])(
+  "watch reports the page and recovers from %s",
+  (invalid, reason) => {
+    withTempDir("watch-error", (dir) => {
+      fs.mkdirSync(path.join(dir, "src"));
+      createTempFile(dir, "src/index.liquid", "Ready");
+      createTempFile(
+        dir,
+        ".eleventy.js",
+        `export default config => {
          config.addFilter("validateBlock", name => {
            throw new Error("Invalid content", { cause: new Error("Unknown block: " + name) });
          });
          return { dir: { input: "src" } };
        };`,
-    );
-    const result = withReloadSocket(
-      dir,
-      `const failure = once(socket, "message");
-       writeFileSync("src/index.liquid", '{{ "carousel" | validateBlock }}');
+      );
+      const result = withReloadSocket(
+        dir,
+        `const failure = once(socket, "message");
+       writeFileSync("src/index.liquid", ${JSON.stringify(invalid)});
        const [event] = await failure;
        console.log(JSON.parse(event.data).message);
        const fixed = once(socket, "message");
        writeFileSync("src/index.liquid", "Fixed");
        await fixed;`,
-    );
-    expect(result).toMatch(/src\/index\.liquid[\s\S]*Unknown block: carousel/);
-    expect(readIndex(dir)).toBe("Fixed");
-  });
-});
+      );
+      expect(result).toContain("src/index.liquid");
+      expect(result).toContain(reason);
+      expect(readIndex(dir)).toBe("Fixed");
+    });
+  },
+  5000,
+);
 
 test("a permalink cannot overwrite another input, even an unpublished one", () => {
   withTempDir("input-conflict", (dir) => {

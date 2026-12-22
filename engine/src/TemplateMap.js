@@ -16,20 +16,23 @@ const EXTENSIONLESS_URL_ALLOWLIST = [
 	"/_headers", // Cloudflare
 ];
 
+// Collection-dependent fields finish later, but failures in either phase
+// belong to the same page and can be corrected while the watcher is running.
+async function generate(inputPath, result) {
+	try {
+		return await result;
+	} catch (cause) {
+		throw new BuildError(`Error generating template page(s) for ${inputPath}.`, cause);
+	}
+}
+
 class TemplateMap {
 	collection = new TemplateCollection();
 	collectionsData = {};
-	inputPathMap = new Map();
 	#deferred = [];
 
-	constructor(entries, config, tracking) {
+	constructor(config) {
 		this.config = config;
-		for (const entry of entries) {
-			entry.data.collections = tracking
-				? tracking.observeCollections(entry, this.collectionsData)
-				: this.collectionsData;
-			this.inputPathMap.set(entry.inputPath, entry);
-		}
 	}
 
 	async #setCollection(name) {
@@ -43,11 +46,7 @@ class TemplateMap {
 
 	async #collect(entry) {
 		const { data, template, inputPath } = entry;
-		try {
-			entry.pages = await template.getTemplates(data, this.#deferred);
-		} catch (cause) {
-			throw new Error(`Error generating template page(s) for ${inputPath}.`, { cause });
-		}
+		entry.pages = await generate(inputPath, template.getTemplates(data, this.#deferred));
 
 		if (data.eleventyExcludeFromCollections === true) return false;
 		// Collections retain the live page entries, including their body getters.
@@ -58,14 +57,17 @@ class TemplateMap {
 		return true;
 	}
 
-	async cache(graph, selected) {
+	async cache(entries, graph, selected, incremental) {
 		const ordered = [];
 		let refreshAll = false;
-		for (const entry of graph.order(this.inputPathMap)) {
+		for (const entry of graph.order(entries)) {
 			if (typeof entry === "string") {
 				await this.#setCollection(entry);
 				continue;
 			}
+			entry.data.collections = incremental
+				? graph.observeCollections(entry, this.collectionsData)
+				: this.collectionsData;
 			const member = await this.#collect(entry);
 			// An all-pages paginator must not see itself, but its generated pages
 			// can still belong to the final collection used when rendering bodies.
@@ -77,8 +79,8 @@ class TemplateMap {
 			}
 		}
 		if (refreshAll) await this.#setCollection("all");
-		await Promise.all(this.#deferred.map((finish) => finish()));
-		this.#validateOutputs();
+		await Promise.all(this.#deferred.map(({ inputPath, finish }) => generate(inputPath, finish())));
+		this.#validateOutputs(entries);
 		await this.#renderBodies(ordered);
 	}
 
@@ -112,15 +114,15 @@ class TemplateMap {
 		}
 	}
 
-	#validateOutputs() {
+	#validateOutputs(entries) {
 		const owners = new Map();
 		const { stylesheet } = this.config;
 		if (stylesheet) owners.set(stylesheet.outputPath, stylesheet.inputPath);
-		for (const { inputPath, pages } of this.inputPathMap.values()) {
+		for (const { inputPath, pages } of entries.values()) {
 			for (const { outputPath, url, data } of pages) {
 				if (outputPath === false) continue;
 				// Check all inputs, including pages that haven't been visited yet.
-				if (this.inputPathMap.has(outputPath)) {
+				if (entries.has(outputPath)) {
 					const target = outputPath === inputPath ? "itself" : `an existing template at "${outputPath}"`;
 					throw new DuplicatePermalinkOutputError(`The template at "${inputPath}" attempted to overwrite ${target}.`);
 				}

@@ -1,7 +1,9 @@
+import { posix as path } from "node:path";
 import { styleText } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { BuildError, formatError } from "./Errors.js";
 import { Files } from "./Files.js";
+import { reloadEvent } from "./Serve.js";
 import { CONFIG_FILE, loadConfig } from "./TemplateConfig.js";
 import { writeSite } from "./TemplateWriter.js";
 import ConsoleLogger, { reportFatal } from "./Util/ConsoleLogger.js";
@@ -13,6 +15,7 @@ export default class Core {
 	#modules;
 	#watcher;
 	#server;
+	#port;
 	#pending;
 	#timer;
 	#building = false;
@@ -105,7 +108,7 @@ export default class Core {
 					if (!(error instanceof BuildError)) throw error;
 					const message = formatError(error);
 					this.#logger.error(`Watch build failed:\n${message}`);
-					this.#server?.sendError(message);
+					this.#server?.broadcast({ type: "eleventy.error", message });
 				}
 			}
 			if (!this.#closing) this.#logger.log("Waiting…");
@@ -133,13 +136,23 @@ export default class Core {
 		if (this.#closing) return;
 		if (reset || ignoresChanged) await this.#startWatch();
 		else this.#watcher.addModules(this.#modules.takeNewFiles());
-		await this.#server?.reload(this.config, changes, copies);
+		const server = this.#server;
+		if (!server) return;
+		const { directories, pathPrefix } = this.config;
+		if (server.dir !== directories.output || server.prefix !== path.join("/", pathPrefix, "/")) {
+			await server.close();
+			if (!this.#closing) await this.serve(this.#port);
+		} else {
+			server.broadcast(reloadEvent(server.prefix, this.config, changes, copies));
+		}
 	}
 
 	async serve(port) {
-		const { default: Serve } = await import("./Serve.js");
-		this.#server = new Serve(this.#logger, port);
-		return this.#server.start(this.config);
+		const { default: DevServer } = await import("@chobble/dev-server");
+		const { directories, pathPrefix } = this.config;
+		this.#port = port;
+		this.#server = new DevServer(directories.output, { logger: this.#logger, pathPrefix });
+		return (await this.#server.serve(port)).href;
 	}
 
 	close() {

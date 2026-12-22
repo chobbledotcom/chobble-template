@@ -28,19 +28,22 @@ async function render(config, files, paths, changes, { incremental, dryRun }) {
 
 	const templateData = new TemplateData(config, files);
 	const renderers = { config, layouts: new Map() };
-	const entries = await Promise.all(paths.map(async (inputPath) => {
+	const entries = new Map();
+	await Promise.all(paths.map(async (inputPath) => {
 		const template = new Template(inputPath, renderers);
-		return { inputPath, template, data: await template.getData(templateData) };
+		// Keep discovery order even when sidecars finish in a different order.
+		const entry = { inputPath, template };
+		entries.set(inputPath, entry);
+		entry.data = await template.getData(templateData);
 	}));
-	const graph = new TemplateDepGraph(entries, config.collections);
-	const map = new TemplateMap(entries, config, incremental ? graph : null);
+	const graph = new TemplateDepGraph(entries.values(), config.collections);
 	// Deletions, sidecars and other untracked inputs need a full render.
-	const selected = changes.length && changes.every((file) => map.inputPathMap.has(file))
+	const selected = changes.length && changes.every((file) => entries.has(file))
 		? graph.select(changes, config.usesGraph) : null;
-	await map.cache(graph, selected);
+	await new TemplateMap(config).cache(entries, graph, selected, incremental);
 
 	const styles = stylesheet && !selected ? await writeStylesheet(stylesheet, dryRun) : 0;
-	const outputs = selected ? entries.filter(({ inputPath }) => selected.has(inputPath)) : entries;
+	const outputs = selected ? entries.values().filter(({ inputPath }) => selected.has(inputPath)) : entries.values();
 	const counts = await Promise.all(outputs.map(async ({ template, pages, inputPath }) => {
 		try {
 			return await template.writePages(pages, dryRun);
@@ -49,7 +52,7 @@ async function render(config, files, paths, changes, { incremental, dryRun }) {
 			throw new TemplateError(`Having trouble writing to "${destinations}" from "${inputPath}"`, error);
 		}
 	}));
-	return { graph, skipCount: entries.length - outputs.length, writeCount: counts.reduce((sum, count) => sum + count, styles) };
+	return { graph, skipCount: entries.size - counts.length, writeCount: counts.reduce((sum, count) => sum + count, styles) };
 }
 
 export async function writeSite(config, files, changes, options) {

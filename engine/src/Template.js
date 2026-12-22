@@ -112,7 +112,7 @@ class Template extends TemplateContent {
 		computed.add("page.outputPath", async (input) => (await resolve(input)).outputPath);
 		this.#addFields(computed, fields);
 		const finish = await computed.setupData(data);
-		if (finish) deferred.push(finish);
+		if (finish) deferred.push({ inputPath: this.inputPath, finish });
 	}
 
 	async getTemplates(data, deferred) {

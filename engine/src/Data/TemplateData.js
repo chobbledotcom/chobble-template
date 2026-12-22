@@ -37,8 +37,7 @@ class TemplateData {
 	}
 
 	get #configuredData() {
-		this.#initialData ??= this.#configurationData();
-		return this.#initialData;
+		return this.#initialData ??= this.#configurationData();
 	}
 
 	async #loadModule(file) {
@@ -58,30 +57,28 @@ class TemplateData {
 		const configured = await this.#configuredData;
 		const files = await this.files.getGlobalDataFiles();
 		// Matching modules (e.g. config.js) override their JSON defaults.
-		const ordered = files.filter((file) => file.endsWith(".json"))
-			.concat(files.filter((file) => file.endsWith(".js")));
-
 		const data = {};
 		const defaults = new Set();
-		for (const file of ordered) {
-			const ext = path.extname(file);
-			const stem = path.relative(this.dirs.data, file).slice(0, -ext.length);
-			const keys = stem.split("/");
-			if (ext === ".json") {
-				setData(data, keys, this.#loadJson(file));
-				defaults.add(stem);
-			} else {
-				const value = await this.#loadModule(file);
-				setData(data, keys, defaults.has(stem) ? mergeData(getData(data, keys), value) : value);
+		for (const ext of [".json", ".js"]) {
+			for (const file of files) {
+				if (!file.endsWith(ext)) continue;
+				const stem = path.relative(this.dirs.data, file).slice(0, -ext.length);
+				const keys = stem.split("/");
+				if (ext === ".json") {
+					setData(data, keys, this.#loadJson(file));
+					defaults.add(stem);
+				} else {
+					const value = await this.#loadModule(file);
+					setData(data, keys, defaults.has(stem) ? mergeData(getData(data, keys), value) : value);
+				}
+				checkReservedData(data, file);
 			}
-			checkReservedData(data, file);
 		}
 		return mergeData(data, configured);
 	}
 
 	getGlobalData() {
-		this.#globalData ??= this.#loadGlobalData();
-		return this.#globalData;
+		return this.#globalData ??= this.#loadGlobalData();
 	}
 
 	#filesForDirectory(dir) {
@@ -103,19 +100,21 @@ class TemplateData {
 		return TemplateData.cleanupData({ ...data }, file);
 	}
 
+	#localFile(file) {
+		if (!this.#localData.has(file)) this.#localData.set(file, this.#loadLocalData(file));
+		return this.#localData.get(file);
+	}
+
 	async getTemplateDirectoryData(templatePath) {
 		const { dir, name } = path.parse(path.normalize(templatePath));
-		const inherited = this.#filesForDirectory(dir || ".");
-		const sidecar = fileKey(path.join(dir, name + LOCAL_DATA_SUFFIX));
-		// news/news.md shares its sidecar with the directory. Merge it only once.
-		const files = name !== path.basename(dir) && existsSync(sidecar)
-			? inherited.concat(sidecar)
-			: inherited;
-
 		const data = {};
-		for (const file of files) {
-			if (!this.#localData.has(file)) this.#localData.set(file, this.#loadLocalData(file));
-			mergeData(data, await this.#localData.get(file));
+		for (const file of this.#filesForDirectory(dir || ".")) {
+			mergeData(data, await this.#localFile(file));
+		}
+		// news/news.md shares its sidecar with the directory. Merge it only once.
+		if (name !== path.basename(dir)) {
+			const sidecar = fileKey(path.join(dir, name + LOCAL_DATA_SUFFIX));
+			if (existsSync(sidecar)) mergeData(data, await this.#localFile(sidecar));
 		}
 		return data;
 	}
