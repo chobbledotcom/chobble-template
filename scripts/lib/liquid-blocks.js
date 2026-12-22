@@ -94,26 +94,60 @@ const staticText = (value) =>
   !value.value.includes("{{") &&
   !value.value.includes("{%");
 
-/** @param {Locations} locations @param {unknown} value @param {string} slug @param {Target} [target] @returns {Part} */
-const blockLiteral = (locations, value, slug, target) => {
-  const node = locations.get(value)?.node;
-  if (Array.isArray(value)) {
+/** Computed writes are masked in the authored tree, including aliases.
+ * @param {unknown} node @param {unknown} authored */
+const renderedString = (node, authored) =>
+  authored === undefined &&
+  isScalar(node) &&
+  typeof node.value === "string" &&
+  (node.value.includes("{{") || node.value.includes("{%"));
+
+const pipeItem =
+  "declare const $pipeItem: string & { readonly pipe: unique symbol };\n";
+
+/** @param {Locations} locations @param {unknown[]} values @param {string} slug
+ * @param {unknown} authored @param {Target} [target] @returns {Part} */
+const blockArray = (locations, values, slug, authored, target) => {
+  const items = Array.isArray(authored) ? authored : undefined;
+  const entries = values.map((item, i) => {
+    const original = items?.[i];
+    const shorthand =
+      !target &&
+      (renderedString(item, original) ||
+        (isScalar(item) && isPipeItem(item.value)));
     return [
-      atNode("[", node),
-      value.map((item) => [blockLiteral(locations, item, slug, target), ","]),
-      "]",
+      shorthand
+        ? atNode("$pipeItem", locations.get(item)?.node)
+        : blockLiteral(locations, item, slug, original, target),
+      ",",
     ];
-  }
+  });
+  return [atNode("[", locations.get(values)?.node), entries, "]"];
+};
+
+/** @param {Locations} locations @param {unknown} value @param {string} slug
+ * @param {unknown} authored @param {Target} [target] @returns {Part} */
+const blockLiteral = (locations, value, slug, authored, target) => {
+  if (Array.isArray(value))
+    return blockArray(locations, value, slug, authored, target);
+  const node = locations.get(value)?.node;
   if (!isPlainObject(value))
     return atNode(
       JSON.stringify(value),
       node,
       staticText(value) ? target : undefined,
     );
+  const original = isPlainObject(authored) ? authored : undefined;
   const fields = Object.entries(value).map(([name, child]) => [
     atNode(member(name), fieldNode(locations, value, name, child)),
     ":",
-    blockLiteral(locations, child, slug, blockTarget(slug, name)),
+    blockLiteral(
+      locations,
+      child,
+      slug,
+      original?.[name],
+      blockTarget(slug, name),
+    ),
     ",",
   ]);
   return [atNode("{", node), fields, "}"];
@@ -129,26 +163,6 @@ const expectedBlock = (type, schemas) => {
     .join(" | ")}; [field: string]: unknown }`;
 };
 
-/** Computed strings render before the block renderer selects a schema.
- * @param {unknown} node @param {unknown} original */
-const renderedType = (node, original) =>
-  node !== original &&
-  isScalar(node) &&
-  typeof node.value === "string" &&
-  (node.value.includes("{{") || node.value.includes("{%"));
-
-// A template-literal type can't enforce exactly two non-blank parts.
-// Use the runtime predicate to admit only valid literals from this file.
-/** @param {Locations} locations */
-const pipeItemType = (locations) => {
-  let type = "never";
-  for (const node of locations.keys()) {
-    if (isScalar(node) && isPipeItem(node.value))
-      type += ` | ${JSON.stringify(node.value)}`;
-  }
-  return `type $PipeItem = ${type};\n`;
-};
-
 /** @param {unknown} blocks @param {Locations} locations @param {Record<string, string>} schemas @param {unknown} authored @returns {Part} */
 export const checkBlocks = (blocks, locations, schemas, authored) => {
   // The renderer treats a falsy list (including a blank YAML value) as empty.
@@ -156,26 +170,27 @@ export const checkBlocks = (blocks, locations, schemas, authored) => {
   if (!source) return "";
   if (!Array.isArray(blocks)) {
     return [
+      pipeItem,
       "const ",
       atNode("$blocks", locations.get(blocks)?.node),
       ": unknown[] = ",
-      blockLiteral(locations, blocks, ""),
+      blockLiteral(locations, blocks, "", authored),
       ";\n",
     ];
   }
   const checks = blocks.map((block, i) => {
-    const original = Array.isArray(authored) ? authored[i]?.type : undefined;
-    if (renderedType(block?.type, original)) return "";
+    const original = Array.isArray(authored) ? authored[i] : undefined;
+    if (renderedString(block?.type, original?.type)) return "";
     const type = isScalar(block?.type) ? String(block.type.value) : "";
     return [
       "const ",
       atNode(`$block${i}`, locations.get(block)?.node),
       `: ${expectedBlock(type, schemas)} = `,
-      blockLiteral(locations, block, type),
+      blockLiteral(locations, block, type, original),
       ";\n",
     ];
   });
-  return [pipeItemType(locations), checks];
+  return [pipeItem, checks];
 };
 
 /** @param {unknown} node @param {Target} target @returns {Part} */

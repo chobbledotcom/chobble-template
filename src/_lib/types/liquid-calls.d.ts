@@ -53,10 +53,10 @@ export type Filters = {
     value: T, fallback: F, option?: ["allow_false", Allow],
   ): Exclude<T, Nil | "" | (true extends Allow ? never : false)> | F;
   escape(value: Scalar): string;
-  first<T>(items: readonly T[] | Nil): T | undefined;
+  first<T extends readonly unknown[]>(items: T | Nil): ArrayEntry<T> | undefined;
   first(text: string | Nil): string | undefined;
   json(value: unknown, space?: string | number): string | undefined;
-  last<T>(items: readonly T[] | Nil): T | undefined;
+  last<T extends readonly unknown[]>(items: T | Nil): ArrayEntry<T> | undefined;
   last(text: string | Nil): string | undefined;
   map<T extends readonly unknown[], K extends keyof ArrayEntry<T> & string>(
     items: T, key: K,

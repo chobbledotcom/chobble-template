@@ -108,7 +108,7 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
   if (remaining.blocks) collectStrings(yaml, true, remaining.blocks, fragments);
   if (renderPage && remaining.permalink)
     collectStrings(yaml, false, remaining.permalink, fragments);
-  return { fragments, computed, effective };
+  return { fragments, computed, effective, authored: remaining.blocks };
 };
 
 /** @param {Fields} data */
@@ -165,14 +165,14 @@ export const liquidContent = async (file, source, schemas) => {
   // Snippet bodies go directly to Markdown, but their blocks still pass
   // through render_block_liquid when included on another page.
   const renderPage = !file.startsWith("snippets/");
-  const { fragments, computed, effective } = fieldFragments(
+  const { fragments, computed, effective, authored } = fieldFragments(
     yaml,
     data,
     renderPage,
   );
   const checks = [
     checkPageReferences(effective, file, locations),
-    checkBlocks(effective.blocks, locations, schemas, data.blocks),
+    checkBlocks(effective.blocks, locations, schemas, authored),
   ];
   // Only the blocks reach the caller. Snippet metadata is not in its scope.
   if (renderPage && hasLiquid(content)) {
