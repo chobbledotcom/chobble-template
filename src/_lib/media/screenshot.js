@@ -68,9 +68,12 @@ const capturePage = async (browser, pagePath, options) => {
   return { success: true, path: outputPath, url, viewport: opts.viewport };
 };
 
+/** @typedef {(path: string, options: object) => ReturnType<typeof capturePage>} Capture */
+
 /**
  * @template T
- * @param {(capture: (path: string, options: object) => ReturnType<typeof capturePage>) => Promise<T>} run
+ * @param {(capture: Capture) => Promise<T>} run
+ * @returns {Promise<T>}
  */
 const withScreenshots = async (run) => {
   const launch = async () => {
