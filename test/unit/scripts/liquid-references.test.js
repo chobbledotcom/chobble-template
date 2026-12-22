@@ -133,20 +133,30 @@ blocks:
   expect(result.status).toBe(0);
 }, 15000);
 
-test("uses literal layouts from imported directory data without executing it", () => {
-  const result = checkMappedFiles(
-    { "src/list.yml": "blocks: [{ type: items, collection: specials }]" },
+test("configured global and directory layouts take precedence over data files without executing imports", () => {
+  const { status, output } = checkMappedFiles(
+    {
+      "src/list.yml": `blocks:
+  - { type: items, collection: specials }
+  - { type: items, collection: globalnews }`,
+    },
     { checkJs: false },
     {
       ".eleventy.js": `import { directoryData } from "#collections/directory-data.js";
-        export default config => { config.directoryData = directoryData; };`,
+        export default config => {
+          config.globalData = { layout: "default" };
+          config.directoryData = directoryData;
+        };`,
+      "src/_data/layout.json": '"unused"',
+      "src/index.md": "No explicit layout",
+      "src/_layouts/default.html": "---\ntags: globalnews\n---",
       "src/_lib/collections/directory-data.js": `throw new Error("must not run");
         export const directoryData = { "news/events": { layout: "article" } };`,
       "src/news/events/story.md": "Event",
       "src/_layouts/article.html": "---\ntags: specials\n---",
     },
   );
-  expect(result.status, result.output).toBe(0);
+  expect(status, output).toBe(0);
 }, 15000);
 
 let errors = null;
