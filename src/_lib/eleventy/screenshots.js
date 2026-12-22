@@ -7,18 +7,17 @@ export const configureScreenshots = (eleventyConfig) => {
   const config = getConfig().screenshots;
   if (!config.enabled || !config.autoCapture) return;
 
-  const { collections, pages, limit, viewport, timeout } = config;
   const options = {
     outputDir: resolve(config.outputDir || "screenshots"),
-    ...(viewport && { viewport }),
-    ...(timeout && { timeout }),
+    ...(config.viewport && { viewport: config.viewport }),
+    ...(config.timeout && { timeout: config.timeout }),
   };
-  const targets = { urls: pages };
-  if (collections || !pages) {
+  const targets = { urls: config.pages };
+  if (config.collections || !config.pages) {
     /** @param {import("#lib/types").EleventyCollectionApi} api */
     const collect = (api) => {
-      const items = collections
-        ? collections.flatMap((tag) => api.getFilteredByTag(tag))
+      const items = config.collections
+        ? config.collections.flatMap((tag) => api.getFilteredByTag(tag))
         : api.getAll();
       targets.urls = items.map(({ url }) => url).filter(Boolean);
       return [];
@@ -28,14 +27,14 @@ export const configureScreenshots = (eleventyConfig) => {
 
   /** @param {{ dir: { output: string } }} event */
   const capture = async ({ dir }) => {
-    const { urls } = targets;
+    const urls = targets.urls;
     if (!urls?.length) return;
 
     const { startServer } = await import("#media/browser-utils.js");
     const { screenshotMultiple } = await import("#media/screenshot.js");
     const server = await startServer(dir.output, config.port);
     try {
-      const paths = limit ? urls.slice(0, limit) : urls;
+      const paths = config.limit ? urls.slice(0, config.limit) : urls;
       const { results, errors } = await screenshotMultiple(paths, {
         ...options,
         baseUrl: server.baseUrl,

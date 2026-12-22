@@ -45,7 +45,7 @@ export const screenshot = async (pagePath, options = {}) => {
       extension: "png",
     },
   );
-  const { viewport, timeout } = opts;
+  const viewport = opts.viewport;
   log(`Taking screenshot of ${url} (${viewport})`);
 
   /** @param {import("playwright").Browser} browser */
@@ -55,7 +55,10 @@ export const screenshot = async (pagePath, options = {}) => {
       deviceScaleFactor: 1,
       reducedMotion: "reduce",
     });
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+    await page.goto(url, {
+      waitUntil: "domcontentloaded",
+      timeout: opts.timeout,
+    });
     // Allow JS to initialize (scroll reveals, sliders, etc.)
     await page.waitForTimeout(100);
     await page.screenshot({
