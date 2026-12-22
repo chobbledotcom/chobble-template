@@ -118,7 +118,7 @@ blocks:
           rows="20"
           style="width: 100%; font-family: monospace"
         >
-      {{ themeScssContent }}</textarea
+      {{ themeSource.scss }}</textarea
         >
 
         <button class="button" id="download-theme">Download Theme</button>

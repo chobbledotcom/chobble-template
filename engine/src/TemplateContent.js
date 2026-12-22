@@ -1,17 +1,13 @@
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { debuglog } from "node:util";
-import Liquid from "./Engines/Liquid.js";
+import { createLiquid } from "./Engines/Liquid.js";
 import { renderMarkdown } from "./Engines/Markdown.js";
 import { parseFrontMatter } from "./FrontMatter.js";
 import TemplateData from "./Data/TemplateData.js";
 import { BuildError } from "./Errors.js";
 
 const debug = debuglog("chobble:content");
-
-class TemplateContentFrontMatterError extends BuildError {}
-class TemplateContentCompileError extends BuildError {}
-class TemplateContentRenderError extends BuildError {}
 
 const hasLiquid = (text) => text.includes("{%") || text.includes("{{");
 
@@ -38,7 +34,7 @@ class TemplateContent {
 			this.#source = parseFrontMatter(source);
 			return TemplateData.cleanupData(this.#source.data, this.inputPath);
 		} catch (error) {
-			throw new TemplateContentFrontMatterError(
+			throw new BuildError(
 				`Having trouble reading front matter from template ${this.inputPath}`,
 				error,
 			);
@@ -49,21 +45,27 @@ class TemplateContent {
 	// can share the same source, but only the body gets Markdown formatting.
 	async #renderLiquid(source, data) {
 		const compiled = this.#compiled ??= new Map();
-		let render = compiled.get(source);
-		if (!render) {
+		let parsed = compiled.get(source);
+		if (!parsed) {
 			try {
-				const liquid = this.renderers.liquid ??= new Liquid(this.config);
-				render = liquid.compile(source, this.inputPath);
-				compiled.set(source, render);
+				const liquid = this.renderers.liquid ??= createLiquid(this.config);
+				parsed = liquid.parse(source, this.inputPath);
+				compiled.set(source, parsed);
 			} catch (error) {
-				throw new TemplateContentCompileError(`Having trouble compiling template ${this.inputPath}`, error);
+				throw new BuildError(`Having trouble compiling template ${this.inputPath}`, error);
 			}
 		}
 		try {
-			return await render(data);
+			return await this.renderers.liquid.render(parsed, data, {
+				globals: {
+					page: data.page,
+					// Setting up a context isn't itself a collection dependency.
+					get collections() { return data.collections; },
+				},
+			});
 		} catch (error) {
 			debug("Having trouble rendering %s: %O", this.inputPath, source);
-			throw new TemplateContentRenderError(`Having trouble rendering template ${this.inputPath}`, error);
+			throw new BuildError(`Having trouble rendering template ${this.inputPath}`, error);
 		}
 	}
 

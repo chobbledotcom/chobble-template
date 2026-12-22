@@ -41,7 +41,7 @@ export function formatError(error) {
 		const message = String(cause.message ?? cause).trim();
 		// Liquid includes the underlying message before its file and line number.
 		if (message && previous !== message && !previous?.startsWith(`${message}, file:`)) {
-			const label = cause.name && cause.name !== "Error" ? ` (via ${cause.name})` : "";
+			const label = cause.name && cause.name !== "Error" && !(cause instanceof BuildError) ? ` (via ${cause.name})` : "";
 			lines.push(`${message}${label}`);
 		}
 		if (debug.enabled) debug("%s", cause.stack ?? message);

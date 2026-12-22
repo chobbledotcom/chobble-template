@@ -7,7 +7,7 @@ export function isPlainObject(value) {
 	return prototype === null || prototype === Object.prototype;
 }
 
-function mergeValue(target, source, applyOverrides) {
+function mergeValue(target, source) {
 	if (Array.isArray(target) && Array.isArray(source)) return target.concat(source);
 	// Preserve the cascade's object branches unless explicitly overridden.
 	if (!isPlainObject(source)) return isPlainObject(target) ? target : source;
@@ -15,19 +15,13 @@ function mergeValue(target, source, applyOverrides) {
 	if (!isPlainObject(target)) target = {};
 
 	for (const key of Object.keys(source)) {
-		const replace = applyOverrides && key.startsWith(override);
+		const replace = key.startsWith(override);
 		const name = replace ? key.slice(override.length) : key;
 		if (name === "__proto__") throw new Error(`Reserved data key: ${name}`);
 		const current = !replace && Object.hasOwn(target, name) ? target[name] : undefined;
-		target[name] = mergeValue(current, source[key], applyOverrides);
+		target[name] = mergeValue(current, source[key]);
 	}
 	return target;
-}
-
-// Repeated addGlobalData calls combine definitions before the cascade sees
-// them. Keep override: keys intact until the definitions meet file data.
-export function mergeDefinitions(target, source) {
-	return isPlainObject(source) ? mergeValue(target, source, false) : source;
 }
 
 export function mergeData(target, ...sources) {
@@ -42,7 +36,7 @@ export function mergeData(target, ...sources) {
 		}
 	}
 	for (const source of sources) {
-		if (source) target = mergeValue(target, source, true);
+		if (source) target = mergeValue(target, source);
 	}
 	return target;
 }

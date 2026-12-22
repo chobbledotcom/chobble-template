@@ -2,15 +2,34 @@
  * Central registry for the site's standalone Eleventy filters.
  *
  * Every entry in FILTERS is registered under its key, so this file is the
- * single place to see which simple filters exist. Filters that belong to a
- * larger subsystem (blocks, breadcrumbs, collections, media…) are registered
- * by that subsystem's own configure* module instead.
+ * single place to see which simple filters exist.
  *
  * A code-quality test asserts every registered filter is referenced by a
  * template, so an entry here must have a consumer under src/.
  */
+import {
+  generalGuides,
+  guidesByCategory,
+  guidesForProperty,
+} from "#collections/guides.js";
+import {
+  splitBlocksForLayout,
+  validatePageBodyContent,
+} from "#eleventy/blocks.js";
+import {
+  breadcrumbsFilter,
+  withSchemaBreadcrumbs,
+  withSchemaLanguage,
+} from "#eleventy/breadcrumbs.js";
+import { getBySlug, getItemsByPath } from "#eleventy/collection-lookup.js";
 import { fileInfo } from "#eleventy/file-info.js";
 import { registerFilters } from "#eleventy/register.js";
+import { getBodyClasses } from "#eleventy/style-bundle.js";
+import { getIcon, renderIcon, socialIcon } from "#media/iconify.js";
+import {
+  getBlockContainerWidth,
+  getBlockTemplate,
+} from "#utils/block-schema.js";
 import { canonicalUrl } from "#utils/canonical-url.js";
 import { filterItems } from "#utils/collection-filter.js";
 import { formatPrice } from "#utils/format-price.js";
@@ -21,6 +40,12 @@ import { compareBy } from "#utils/fp/sorting.js";
 import { datesFor, formatIso } from "#utils/git-dates.js";
 import * as schema from "#utils/schema-json.js";
 import { sortItems } from "#utils/sorting.js";
+import {
+  isBunnyVideo,
+  isYouTubeId,
+  videoEmbedUrl,
+  videoThumbnail,
+} from "#utils/video.js";
 
 const BUILD_TIMESTAMP = Math.floor(Date.now() / 1000);
 
@@ -125,22 +150,45 @@ const datesByCollection = memoizeByRef(() => memoize(datesFor));
 
 /** Filter name → implementation, registered verbatim by configureFilters. */
 const FILTERS = frozenObject({
+  blockContainerWidth: getBlockContainerWidth,
+  blockTemplate: getBlockTemplate,
+  breadcrumbsFilter,
   cacheBust,
   canonicalUrl,
   fileInfo,
   filterItems,
   formatPrice,
+  generalGuides,
+  getBodyClasses,
+  getBySlug,
+  getItemsByPath,
   /** @param {string} path @param {unknown[]} [pages] */
   gitDates: (path, pages) =>
     pages ? datesByCollection(pages)(path) : datesFor(path),
+  guidesByCategory,
+  guidesForProperty,
+  icon: getIcon,
+  isBunnyVideo,
   isoDate: formatIso,
+  isYouTubeId,
+  /** @param {import("#lib/types").ReviewCollectionItem[]} reviews @param {number} rating */
+  minimumRating: (reviews, rating) =>
+    reviews.filter((review) => review.data.rating >= rating),
   prepareItemsTextList,
   removePattern,
+  renderIcon,
   schemaJson,
+  socialIcon,
   sortItems: sort(sortItems),
+  splitBlocksForColumns: splitBlocksForLayout,
   splitHashtags,
+  validatePageBodyContent,
+  videoEmbedUrl,
+  videoThumbnail,
+  withSchemaBreadcrumbs,
+  withSchemaLanguage,
 });
 
-/** @param {*} eleventyConfig */
+/** @param {import("#lib/types").UserConfig} eleventyConfig */
 export const configureFilters = (eleventyConfig) =>
   registerFilters(eleventyConfig)(FILTERS);

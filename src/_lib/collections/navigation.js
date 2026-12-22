@@ -3,7 +3,7 @@ import { menuForLanguage } from "#utils/navigation-utils.js";
 /** @typedef {import("#lib/types").EleventyCollectionItem & {data: {pageLanguage: {code: string}}}} NavigationPage */
 
 /** @param {{ getAll(): NavigationPage[] }} collection */
-const navigationLinks = (collection) => {
+export const navigationLinks = (collection) => {
   const pages = collection.getAll();
   const links = pages.flatMap(({ data, url: pageUrl }) => {
     if (!data.eleventyNavigation) return [];
@@ -32,7 +32,3 @@ const navigationLinks = (collection) => {
     menus: Object.fromEntries(Array.from(languages, menuForLanguage)),
   };
 };
-
-/** @param {import("#lib/types").UserConfig} eleventyConfig */
-export const configureNavigation = (eleventyConfig) =>
-  eleventyConfig.addCollection("navigationLinks", navigationLinks);
