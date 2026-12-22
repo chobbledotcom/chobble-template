@@ -287,11 +287,11 @@ export const projectTemplate = async (
   // Keep the schema type until an actual assignment. An uninitialized let
   // loses it under noImplicitAny: false; spreading $scope loses split narrowing.
   if (isBlock) context.assigned.set("block", "$scope.block");
-  const body = project(parser.parse(content), context);
+  const body = project((block ? blockParser : parser).parse(content), context);
   const declarations = Array.from(context.assigned, ([key, name]) =>
     name === "$scope.block"
       ? ""
-      : `let ${name}; ${name} = $initial(${JSON.stringify(key)});\n`,
+      : `let ${name}; ${name} = $initial($scope, ${JSON.stringify(key)});\n`,
   );
   // The computed field can read its own pre-computation value.
   const input =
