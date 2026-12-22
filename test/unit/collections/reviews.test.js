@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { configureReviews } from "#collections/reviews.js";
-import { collectionApi, withConfiguredMock } from "#test/test-utils.js";
+import { configureListings } from "#collections/listings.js";
+import { configureFilters } from "#eleventy/filters.js";
+import { collectionApi, createMockEleventyConfig } from "#test/test-utils.js";
 
-const configured = withConfiguredMock(configureReviews)();
-const { minimumRating } = configured.filters;
+const { collections } = createMockEleventyConfig(configureListings);
+const { minimumRating } = createMockEleventyConfig(configureFilters).filters;
 
 /** Reviews from [name, dateStr, rating, extra data] tuples. */
 const reviewItems = (tuples) =>
@@ -22,7 +23,7 @@ describe("reviews collection", () => {
       ["Middle", "2024-02-01", 5],
     ]);
 
-    const result = configured.collections.reviews(collectionApi(reviews));
+    const result = collections.reviews(collectionApi(reviews));
 
     expect(names(result)).toEqual(["Newest", "Middle", "Oldest"]);
   });
@@ -34,7 +35,7 @@ describe("reviews collection", () => {
       ["Not hidden", "2024-03-01", 5, { hidden: false }],
     ]);
 
-    const result = configured.collections.reviews(collectionApi(reviews));
+    const result = collections.reviews(collectionApi(reviews));
 
     expect(names(result)).toEqual(["Not hidden", "Shown"]);
   });

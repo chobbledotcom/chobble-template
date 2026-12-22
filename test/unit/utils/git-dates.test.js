@@ -95,9 +95,7 @@ describe("git-dates", () => {
 
     test("paginated entries share a snapshot until the next collection", () =>
       withGitRepo("git-dates-modified")(({ tempDir, filePath }) => {
-        const config = createMockEleventyConfig();
-        configureFilters(config);
-        const { gitDates } = config.filters;
+        const { gitDates } = createMockEleventyConfig(configureFilters).filters;
         const pages = [{ inputPath: "page.md" }];
         const first = gitDates("page.md", pages);
         fs.writeFileSync(filePath, "modified content");

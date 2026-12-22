@@ -38,7 +38,7 @@ src/_lib/utils/fp/set.js:81:5  methodCache.set(prop, bound); → (removed)   # c
 
 # --- collections: indexer/Map lookups that return an array or undefined, so
 #     `x ?? []` and `x || []` agree; plus a couple of other safe defaults ---
-src/_lib/collections/guides.js:13:49  ?? → ||   # indexByGuideCategory[slug] is an array or undefined
+src/_lib/collections/guides.js:22:49  ?? → ||   # indexByGuideCategory[slug] is an array or undefined
 src/_lib/collections/navigation.js:50:25  ?? → ||   # entry.url is a real path or undefined, never the falsy-defined ""
 
 # --- summary.js: safe fallbacks and cosmetics ---

@@ -1,11 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
-  configureCollectionLookup,
   getBySlug,
   getItemsByPath,
   indexBySlug,
 } from "#eleventy/collection-lookup.js";
-import { createMockEleventyConfig } from "#test/test-utils.js";
 
 /** Create a single collection item with slug, name, and url */
 const slugItem = (slug, title, url) => ({
@@ -19,16 +17,6 @@ const slugItems = (tuples) =>
   tuples.map(([slug, title, url]) => slugItem(slug, title, url));
 
 describe("collection-lookup", () => {
-  describe("configureCollectionLookup", () => {
-    test("Registers getBySlug filter with Eleventy", () => {
-      const mockConfig = createMockEleventyConfig();
-      configureCollectionLookup(mockConfig);
-
-      expect(typeof mockConfig.filters.getBySlug).toBe("function");
-      expect(typeof mockConfig.filters.getItemsByPath).toBe("function");
-    });
-  });
-
   describe("getBySlug", () => {
     test("Returns item matching the slug", () => {
       const collection = slugItems([

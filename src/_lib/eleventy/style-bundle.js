@@ -1,6 +1,5 @@
 // Generates body CSS classes based on layout and config
 
-import { registerFilters } from "#eleventy/register.js";
 import { slugify } from "#utils/slug-utils.js";
 
 /**
@@ -23,7 +22,7 @@ import { slugify } from "#utils/slug-utils.js";
  * @param {string} [pageUrl] - The current page URL (page.url)
  * @returns {string}
  */
-const getBodyClasses = (
+export const getBodyClasses = (
   layout,
   siteConfig,
   extraClasses,
@@ -51,9 +50,4 @@ const getBodyClasses = (
   ];
 
   return classes.filter(Boolean).join(" ");
-};
-
-/** @param {import("#lib/types").UserConfig} eleventyConfig */
-export const configureStyleBundle = (eleventyConfig) => {
-  registerFilters(eleventyConfig)({ getBodyClasses });
 };

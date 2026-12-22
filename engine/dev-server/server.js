@@ -53,10 +53,8 @@ async function resolvePage(root, pathname) {
 	if (await lookup(root, slash ? html : index)) return { redirect: true };
 }
 
-function send(res, body, inject) {
-	if (inject && res.getHeader("Content-Type")?.startsWith("text/html")) {
-		body = injectReload(body.toString());
-	}
+function sendHtml(res, body, inject) {
+	if (inject) body = injectReload(body);
 	res.setHeader("Content-Length", Buffer.byteLength(body));
 	res.end(body);
 }
@@ -79,7 +77,7 @@ async function sendFile(req, res, { file, size }, inject) {
 		}
 	}
 	if (!range && inject && type.startsWith("text/html")) {
-		return send(res, await readFile(file, "utf8"), true);
+		return sendHtml(res, await readFile(file, "utf8"), true);
 	}
 	res.setHeader("Accept-Ranges", "bytes");
 	res.setHeader("Content-Length", range ? range.end - range.start + 1 : size);
@@ -153,7 +151,7 @@ export default class DevServer {
 		const missing = await lookup(this.#root, path.join(this.#root, "404.html"));
 		if (missing) return sendFile(req, res, missing, inject);
 		res.setHeader("Content-Type", "text/html; charset=utf-8");
-		send(res, "<!doctype html><title>Not found</title><h1>404 Not found</h1>", inject);
+		sendHtml(res, "<!doctype html><title>Not found</title><h1>404 Not found</h1>", inject);
 	}
 
 	async serve(port = 8080) {

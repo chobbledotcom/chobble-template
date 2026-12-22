@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { configureNavigation } from "#collections/navigation.js";
-import { item, withConfiguredMock } from "#test/test-utils.js";
+import { configureListings } from "#collections/listings.js";
+import { createMockEleventyConfig, item } from "#test/test-utils.js";
 
-const { collections } = withConfiguredMock(configureNavigation)();
+const { collections } = createMockEleventyConfig(configureListings);
 const menus = (...pages) =>
   collections.navigationLinks({ getAll: () => pages }).menus;
 const menuItemPage = (name, eleventyNavigation, code = "en") => ({
