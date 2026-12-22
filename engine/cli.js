@@ -35,14 +35,16 @@ export async function run(args) {
 		return false;
 	}
 
+	if (values.version) {
+		const { default: pkg } = await import("./package.json", { with: { type: "json" } });
+		console.log(pkg.version);
+		return false;
+	}
+
 	if (!process.env.ELEVENTY_SKIP_NODE_COMPILE_CACHE) {
 		enableCompileCache();
 	}
 	const { default: Core } = await import("./src/Core.js");
-	if (values.version) {
-		console.log(Core.getVersion());
-		return false;
-	}
 
 	const runMode = values.serve ? "serve" : values.watch ? "watch" : "build";
 	const core = new Core({

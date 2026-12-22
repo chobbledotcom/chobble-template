@@ -71,8 +71,8 @@ export class WatchedModules {
 	}
 
 	takeNewFiles() {
-		const files = Array.from(this.#newFiles);
-		this.#newFiles.clear();
+		const files = this.#newFiles;
+		if (files.size) this.#newFiles = new Set();
 		return files;
 	}
 

@@ -55,6 +55,17 @@ eleventyComputed:
 ---
 {% if kind == 'HERO' %}Hero{% endif %}
 {% if details.type == 'page' %}Page{% endif %}`,
+    "src/pages/computed-entries.md": `---
+eleventyComputed:
+  entries: [{ kind: link, href: /foo/ }, { kind: plain, title: Hello }]
+  cards: [{ type: link, href: /bar/ }, { type: plain, title: Hi }]
+---
+{% for entry in entries %}{% if entry.kind == 'link' %}
+  {% include 'hashtag-text.html', text: entry.href %}
+{% endif %}{% endfor %}
+{% for card in cards %}{% if card.type == 'plain' %}
+  {% include 'hashtag-text.html', text: card.title %}
+{% endif %}{% endfor %}`,
     "src/pages/extend.md": `---
 groups: [{ title: [Before] }]
 eleventyComputed:
@@ -172,7 +183,7 @@ blocks:
     content: |
       {% capture field %}form/field.html{% endcapture %}
       {% include field, id: 'font', label: summary.heading, options: fonts %}
-      {{ themeScssContent }} {{ doc.slug }}
+      {{ themeSource.scss }} {{ doc.slug }}
   - type: markdown
     content: '{{ summary.parts.first | escape }}'
 ---

@@ -1,16 +1,3 @@
-/**
- * Build-time validation of collection references.
- *
- * Ensures every `collections.foo` or `collections["foo"]` referenced in
- * templates corresponds to a registered Eleventy collection. Catches typos
- * and references to non-existent collections that would silently return
- * undefined at build time.
- *
- * Uses static analysis to discover both registered collection names
- * (from addCollection calls, directory data and front matter) and template
- * references (from .html and .liquid files). Runs before the build
- * starts so errors are caught early.
- */
 import fs from "node:fs";
 import path from "node:path";
 import { parseFrontMatter } from "@chobble/engine/front-matter";
@@ -25,7 +12,7 @@ import { findLayout, isTemplate } from "#engine/TemplateFileSlug.js";
 import { SRC_DIR } from "#lib/paths.js";
 import { frozenSet } from "#utils/fp/set.js";
 
-/** Liquid properties that look like collection names but are not */
+// Liquid exposes size and length on the collection object itself.
 const IGNORED_PROPERTIES = frozenSet(["size", "length"]);
 
 /** Match literal names without executing directory modules. */
@@ -40,7 +27,7 @@ const DEFAULT_EXPORT_PATTERN =
 const DOT_ACCESS_PATTERN = /collections\.([a-zA-Z_][\w-]*)/g;
 
 /** Bracket notation requires matching quotes. */
-const BRACKET_ACCESS_PATTERN = /collections\[(["'])([^"']+)\1\]/g;
+const BRACKET_ACCESS_PATTERN = /collections\[(["'])([^\r\n]+?)\1\]/g;
 
 const TEMPLATE_EXTENSIONS = frozenSet([".html", ".liquid"]);
 
@@ -99,19 +86,18 @@ const layoutChain = (layouts, key, parents = []) => {
 /** @param {Record<string, string>} modules @param {"json" | "js"} extension */
 const globalFields = (modules, extension) => {
   /** Read literal exports without running project code. @param {string} source */
-  const literalExport = (source) => {
+  const parse = (source) => {
     const literal = source.match(DEFAULT_EXPORT_PATTERN);
     if (!literal) return;
     const [, text, list, scalar] = literal;
     if (list !== undefined) return captures(list, TAG_ELEMENT_PATTERN);
     return scalar ? JSON.parse(scalar) : text;
   };
-  const parse = extension === "json" ? JSON.parse : literalExport;
   return Object.fromEntries(
     ["layout", "tags", "eleventyExcludeFromCollections"].flatMap((key) => {
       const source = modules[`_data/${key}.${extension}`];
       if (source === undefined) return [];
-      const value = parse(source);
+      const value = extension === "json" ? JSON.parse(source) : parse(source);
       return value === undefined ? [] : [[key, value]];
     }),
   );
@@ -220,10 +206,9 @@ export const configureCollectionValidation = (
     );
 
     if (violations.length > 0) {
-      const details = violations.join("\n");
       throw new Error(
         "Unregistered collection references found:\n" +
-          `${details}\n\nRegister via addCollection() or fix the typo.`,
+          `${violations.join("\n")}\n\nRegister via addCollection() or fix the typo.`,
       );
     }
   });

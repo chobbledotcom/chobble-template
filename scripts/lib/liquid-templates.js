@@ -18,7 +18,8 @@ import {
 export const prelude = `
 import type { Filters, Shortcodes } from "#lib/types/liquid-calls.js";
 declare const $filters: Filters, $shortcodes: Shortcodes;
-declare const $empty: unknown;
+declare const $empty: unknown, $blank: unknown;
+declare function $isBlank(value: unknown): value is null | undefined | false | { readonly __blank: unique symbol };
 declare const $continue: number;
 declare const $forloop: { first: boolean; last: boolean; length: number; index: number; index0: number; rindex: number; rindex0: number };
 declare function $size(value: string | readonly unknown[] | undefined): number;

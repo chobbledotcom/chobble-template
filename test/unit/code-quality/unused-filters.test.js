@@ -9,16 +9,8 @@
  * implementation, if nothing else uses it) instead of allowlisting.
  */
 import { describe, expect, test } from "vitest";
-import { configureGuides } from "#collections/guides.js";
-import { configureReviews } from "#collections/reviews.js";
-import { configureBlocks } from "#eleventy/blocks.js";
-import { configureBreadcrumbs } from "#eleventy/breadcrumbs.js";
-import { configureCollectionLookup } from "#eleventy/collection-lookup.js";
 import { configureFileUtils } from "#eleventy/file-utils.js";
 import { configureFilters } from "#eleventy/filters.js";
-import { configureStyleBundle } from "#eleventy/style-bundle.js";
-import { configureVideo } from "#eleventy/video.js";
-import { configureIconify } from "#media/iconify.js";
 import { configureImages } from "#media/image.js";
 import { readSource } from "#test/code-scanner.js";
 import {
@@ -30,36 +22,15 @@ import { unique } from "#utils/fp/array.js";
 
 const REGISTRATION_PATTERN = /\.add(?:Filter|Shortcode)\(\s*"([^"]+)"/g;
 
-/** Every configure* module, so the helper-registered maps are seen too. */
-const CONFIGURE_MODULES = [
-  configureBlocks,
-  configureBreadcrumbs,
-  configureCollectionLookup,
-  configureFileUtils,
-  configureFilters,
-  configureGuides,
-  configureIconify,
-  configureImages,
-  configureReviews,
-  configureStyleBundle,
-  configureVideo,
-];
-
-const REGISTRATION_MAPS = ["filters", "shortcodes"];
-
-const registeredNames = async () => {
-  const mockConfig = createMockEleventyConfig();
-  await Promise.all(
-    CONFIGURE_MODULES.map((configure) => configure(mockConfig)),
-  );
-  const fromConfig = REGISTRATION_MAPS.flatMap((map) =>
-    Object.keys(mockConfig[map] || {}),
-  );
-  return unique([
-    ...fromConfig,
-    ...createExtractor(REGISTRATION_PATTERN)(getFiles(/^src\/.*\.js$/)),
-  ]);
-};
+// Run map registrations once, and scan for literal registrations elsewhere.
+const config = createMockEleventyConfig(configureFilters);
+configureFileUtils(config);
+await configureImages(config);
+const names = unique([
+  ...Object.keys(config.filters),
+  ...Object.keys(config.shortcodes),
+  ...createExtractor(REGISTRATION_PATTERN)(getFiles(/^src\/.*\.js$/)),
+]);
 
 /** Liquid usage forms: `| name` (filter) or `{% name %}` (shortcode). */
 const usagePattern = (name) =>
@@ -70,10 +41,8 @@ describe("unused-filters", () => {
     .map(readSource)
     .join("\n");
 
-  test("every registered filter and shortcode is used by a template", async () => {
-    const unused = (await registeredNames()).filter(
-      (name) => !usagePattern(name).test(templates),
-    );
+  test("every registered filter and shortcode is used by a template", () => {
+    const unused = names.filter((name) => !usagePattern(name).test(templates));
 
     expect(
       unused,
@@ -82,8 +51,7 @@ describe("unused-filters", () => {
     ).toEqual([]);
   });
 
-  test("the scan sees known-good registrations and templates", async () => {
-    const names = await registeredNames();
+  test("the scan sees known-good registrations and templates", () => {
     for (const name of ["cacheBust", "image", "renderIcon", "getBySlug"]) {
       expect(names).toContain(name);
     }

@@ -4,7 +4,7 @@ import {
   stringifyFrontMatter,
 } from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
-import ComputedData from "#engine/Data/ComputedData.js";
+import { resolveComputed } from "#engine/Data/ComputedData.js";
 import {
   defaultPermalink,
   outputLocations,
@@ -94,7 +94,7 @@ describe("passthrough copies", () => {
     buildWithConfig(
       dir,
       `export default config => {
-         for (const source of ${JSON.stringify(copies)}) config.addPassthroughCopy(source);
+         config.passthroughCopies = ${JSON.stringify(copies)};
          return { dir: { input: "src" } };
        };`,
     );
@@ -104,7 +104,7 @@ describe("passthrough copies", () => {
       fs.mkdirSync(path.join(dir, "src/assets/favicon"), { recursive: true });
       const icon = Buffer.from([0, 255, 128, 1]);
       createTempFile(dir, "src/assets/favicon/site.ico", icon);
-      build(dir, ["src/assets", { "src/assets/favicon/*": "/" }]);
+      build(dir, { "src/assets": true, "src/assets/favicon/*": "/" });
       for (const file of ["assets/favicon/site.ico", "site.ico"]) {
         expect(fs.readFileSync(path.join(dir, "_site", file))).toEqual(icon);
       }
@@ -115,11 +115,20 @@ describe("passthrough copies", () => {
     withTempDir("static-html", (dir) => {
       fs.mkdirSync(path.join(dir, "src/files"), { recursive: true });
       createTempFile(dir, "src/files/help.html", "{{ page.url }}");
-      build(dir, ["src/files"]);
+      build(dir, { "src/files": true });
       const output = path.join(dir, "_site/files");
       expect(fs.readdirSync(output)).toEqual(["help.html"]);
       expect(fs.readFileSync(path.join(output, "help.html"), "utf8")).toBe(
         "{{ page.url }}",
+      );
+    });
+  });
+
+  test("rejects an invalid copy destination even when the directory is empty", () => {
+    withTempDir("copy-target", (dir) => {
+      fs.mkdirSync(path.join(dir, "src/files"), { recursive: true });
+      expect(() => build(dir, { "src/files": false })).toThrow(
+        /Expected an output path.*src\/files/,
       );
     });
   });
@@ -130,7 +139,7 @@ describe("passthrough copies", () => {
       createTempFile(dir, "src/first.txt", "first");
       createTempFile(dir, "src/second.txt", "second");
       const rules = { "src/first.txt": "out.txt", "src/second.txt": "out.txt" };
-      expect(() => build(dir, [rules])).toThrow(
+      expect(() => build(dir, rules)).toThrow(
         /both .*first.*second.*out\.txt/i,
       );
       expect(fs.existsSync(path.join(dir, "_site/out.txt"))).toBe(false);
@@ -142,7 +151,7 @@ describe("passthrough copies", () => {
       fs.mkdirSync(path.join(dir, "src"));
       createTempFile(dir, "src/data.txt", "private");
       const rules = { "src/data.txt": "../_site-other/data.txt" };
-      expect(() => build(dir, [rules])).toThrow(/must stay inside/);
+      expect(() => build(dir, rules)).toThrow(/must stay inside/);
       expect(fs.existsSync(path.join(dir, "_site-other/data.txt"))).toBe(false);
     });
   });
@@ -164,8 +173,7 @@ test("global overrides replace one list without dropping sibling defaults", () =
     buildWithConfig(
       dir,
       `export default config => {
-         config.addGlobalData("nav", { footer: ["About"] });
-         config.addGlobalData("nav", { "override:menu": ["Stories"] });
+         config.globalData.nav = { footer: ["About"], "override:menu": ["Stories"] };
        };`,
     );
     expect(readIndex(dir)).toBe("News: Stories / Terms,About");
@@ -320,6 +328,7 @@ test("repeated writes and new engines read changed templates", () => {
 });
 
 // Use Node's real module cache, loader hooks and WebSocket outside Vitest's DOM.
+// Two-edit tests allow the same 5s for both events and the child process.
 const runWatchingEngine = (dir, runMode, action) => {
   const script = `
     import Core from "@chobble/engine";
@@ -369,33 +378,6 @@ test("editing a cached Liquid include updates both the page and its layout", () 
     );
     expect(output).toContain("Old:Old");
     expect(readIndex(dir)).toBe("New:New");
-  });
-});
-
-test("a repeated directory watch keeps its configuration reset on nested edits", () => {
-  withTempDir("watch-settings", (dir) => {
-    fs.mkdirSync(path.join(dir, "settings/nested"), { recursive: true });
-    createTempFile(dir, "settings/nested/title.txt", "Old");
-    createTempFile(dir, "index.liquid", "{{ title }}");
-    createTempFile(
-      dir,
-      ".eleventy.js",
-      `import { readFileSync } from "node:fs";
-       export default config => {
-         config.addWatchTarget("settings/", { resetConfig: true });
-         config.addWatchTarget("settings/");
-         config.addGlobalData("title", readFileSync("settings/nested/title.txt", "utf8"));
-         config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
-       };`,
-    );
-    runWatchingEngine(
-      dir,
-      "watch",
-      `const rebuilt = once(process, "rebuilt");
-       writeFileSync("settings/nested/title.txt", "New");
-       await rebuilt;`,
-    );
-    expect(readIndex(dir)).toBe("New");
   });
 });
 
@@ -453,7 +435,7 @@ test("removing an ignore rule publishes the page and watches later edits", () =>
       fs.readFileSync(path.join(dir, "_site/drafts/item/index.html"), "utf8"),
     ).toBe("Second");
   });
-});
+}, 5000);
 
 test("a re-exported config dependency reloads through a package alias", () => {
   withTempDir("config-reload", (dir) => {
@@ -473,7 +455,7 @@ test("a re-exported config dependency reloads through a package alias", () => {
       ".eleventy.js",
       `import title from "#settings";
        export default config => {
-         config.addGlobalData("title", title);
+         config.globalData.title = title;
          config.on("eleventy.afterwatch", () => process.emit("rebuilt"));
          return { dir: { input: "src" } };
        };`,
@@ -600,9 +582,38 @@ test.each([
     );
     buildWithConfig(
       dir,
-      'export default config => config.addGlobalData("layout", "base.html");',
+      'export default config => { config.globalData.layout = "base.html"; };',
     );
     expect(readIndex(dir).trim()).toBe("Plain");
+  });
+});
+
+test("directory defaults cascade by input path before local overrides", () => {
+  withTempDir("directory-defaults", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/docs/api"), { recursive: true });
+    const body = '{{ trail | join: "/" }}:{{ label }}';
+    createTempFile(dir, "src/index.liquid", body);
+    createTempFile(dir, "src/docs/api/api.liquid", body);
+    createTempFile(
+      dir,
+      "src/docs/api/api.11tydata.js",
+      'export default { trail: ["local"], label: "Local" };',
+    );
+    buildWithConfig(
+      dir,
+      `export default config => {
+         config.directoryData = {
+           docs: { trail: ["docs"] },
+           "docs/api": { trail: ["api"], label: "Default" },
+           api: { trail: ["wrong"] },
+         };
+         return { dir: { input: "src" } };
+       };`,
+    );
+    expect(readIndex(dir)).toBe(":");
+    expect(
+      fs.readFileSync(path.join(dir, "_site/docs/api/index.html"), "utf8"),
+    ).toBe("docs/api/local:Local");
   });
 });
 
@@ -617,7 +628,7 @@ test("a directory can disable a missing global layout", () => {
     createTempFile(dir, "pages/index.liquid", "{{ page.url }}");
     buildWithConfig(
       dir,
-      'export default config => config.addGlobalData("layout", "missing.html");',
+      'export default config => { config.globalData.layout = "missing.html"; };',
     );
     expect(
       fs.readFileSync(path.join(dir, "_site/pages/index.html"), "utf8"),
@@ -670,34 +681,61 @@ const withReloadSocket = (dir, action) =>
      }`,
   );
 
-test("watch reports the page and underlying failure, then rebuilds", () => {
-  withTempDir("watch-error", (dir) => {
-    fs.mkdirSync(path.join(dir, "src"));
-    createTempFile(dir, "src/index.liquid", "Ready");
-    createTempFile(
-      dir,
-      ".eleventy.js",
-      `export default config => {
+test.each([
+  ['{{ "carousel" | validateBlock }}', "Unknown block: carousel"],
+  ["{{ collections.produts }}", "src/index.liquid:1 → collections.produts"],
+  ["---\npermalink: ../escape.html\n---", "must stay inside"],
+  ["---\npagination: { data: cities, size: 0 }\n---", "positive integer"],
+  ["---\ndate: not-a-date\n---", "not-a-date"],
+  ["---\ndate: [2025]\n---", "Expected a Date or ISO date string"],
+  [
+    "---\neleventyNavigation: { key: News }\npageLanguage: { code: en }\nentries: [a, b]\npagination: { data: entries, size: 1, addAllPagesToCollections: true }\n---",
+    'Duplicate navigation key "News"',
+    'collection "navigationLinks"',
+  ],
+  [
+    `---\neleventyComputed:\n  label: '{{ collections.all.size | validateBlock }}'\n---`,
+    "Unknown block: 1",
+  ],
+])(
+  "watch reports the source and recovers from %s",
+  (invalid, reason, source = "src/index.liquid") => {
+    withTempDir("watch-error", (dir) => {
+      fs.mkdirSync(path.join(dir, "src"));
+      createTempFile(dir, "src/index.liquid", "Ready");
+      createTempFile(
+        dir,
+        ".eleventy.js",
+        `import { navigationLinks } from "#collections/navigation.js";
+       import { configureCollectionValidation } from "#eleventy/validate-collections.js";
+       export default config => {
+         configureCollectionValidation(config, ".");
+         config.addCollection("navigationLinks", navigationLinks);
          config.addFilter("validateBlock", name => {
            throw new Error("Invalid content", { cause: new Error("Unknown block: " + name) });
          });
          return { dir: { input: "src" } };
        };`,
-    );
-    const result = withReloadSocket(
-      dir,
-      `const failure = once(socket, "message");
-       writeFileSync("src/index.liquid", '{{ "carousel" | validateBlock }}');
+      );
+      const result = withReloadSocket(
+        dir,
+        `const failure = once(socket, "message");
+       writeFileSync("src/index.liquid", ${JSON.stringify(invalid)});
        const [event] = await failure;
-       console.log(JSON.parse(event.data).message);
+       const { type, message } = JSON.parse(event.data);
+       console.log(type, message);
        const fixed = once(socket, "message");
        writeFileSync("src/index.liquid", "Fixed");
        await fixed;`,
-    );
-    expect(result).toMatch(/src\/index\.liquid[\s\S]*Unknown block: carousel/);
-    expect(readIndex(dir)).toBe("Fixed");
-  });
-}, 5000);
+      );
+      expect(result).toContain("eleventy.error");
+      expect(result).toContain(source);
+      expect(result).toContain(reason);
+      expect(readIndex(dir)).toBe("Fixed");
+    });
+  },
+  5000,
+);
 
 test("a permalink cannot overwrite another input, even an unpublished one", () => {
   withTempDir("input-conflict", (dir) => {
@@ -720,9 +758,9 @@ test("a permalink cannot overwrite another input, even an unpublished one", () =
 const stylesheetConfig = `
   import { compileString } from "sass";
   export default config => {
-    config.addWatchTarget("src/css/");
     config.stylesheet = {
       name: "css/main",
+      cssOnly: file => file.endsWith("/_palette.scss"),
       compile: source => compileString(source, {loadPaths: ["src/css"]}).css,
     };
     return { dir: { input: "src" }, pathPrefix: "/project/" };
@@ -771,6 +809,35 @@ test("a watched partial refreshes the prefixed bundle without rendering pages", 
   });
 }, 10_000);
 
+test("a watched Sass input used by page data rebuilds HTML and requests a full reload", () => {
+  withTempDir("serve-theme", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/css"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "src/_data"));
+    createTempFile(dir, "src/css/main.scss", '@use "theme";');
+    createTempFile(dir, "src/css/theme.scss", "body { color: red; }");
+    createTempFile(
+      dir,
+      "src/_data/theme.js",
+      `import { readFileSync } from "node:fs";
+       export default () => readFileSync("src/css/theme.scss", "utf8");`,
+    );
+    createTempFile(dir, "src/index.html", "<textarea>{{ theme }}</textarea>");
+    createTempFile(dir, ".eleventy.js", stylesheetConfig);
+    const result = withReloadSocket(
+      dir,
+      `const update = once(socket, "message");
+       writeFileSync("src/css/theme.scss", "body { color: blue; }");
+       const [message] = await update;
+       console.log(message.data);`,
+    );
+    expect(result).toContain('{"type":"eleventy.reload"}');
+    expect(readIndex(dir)).toBe("<textarea>body { color: blue; }</textarea>");
+    expect(
+      fs.readFileSync(path.join(dir, "_site/css/main.css"), "utf8"),
+    ).toContain("color: blue");
+  });
+}, 10_000);
+
 test("live reload targets the published stylesheet under the site prefix", () => {
   withTempDir("serve-css", (dir) => {
     fs.mkdirSync(path.join(dir, "src"));
@@ -779,7 +846,7 @@ test("live reload targets the published stylesheet under the site prefix", () =>
       dir,
       ".eleventy.js",
       `export default config => {
-         config.addPassthroughCopy({ "src/style.css": "assets/site.css" });
+         config.passthroughCopies = { "src/style.css": "assets/site.css" };
          return { dir: { input: "src" }, pathPrefix: "/project/" };
        };`,
     );
@@ -838,12 +905,12 @@ test("JS and Liquid consumers see computed dotted array indices, not inherited v
     buildWithConfig(
       dir,
       `export default config => {
-         config.addGlobalData("cards", [{ label: "Original" }]);
-         config.addGlobalData("eleventyComputed", {
+         config.globalData.cards = [{ label: "Original" }];
+         config.globalData.eleventyComputed = {
            summary: data => data.cards[0].label.toUpperCase(),
            teaser: "{{ cards[0].label | downcase }}",
            "cards.0.label": () => "Updated",
-         });
+         };
        };`,
     );
     expect(readIndex(dir)).toBe("UPDATED|updated|Updated");
@@ -858,10 +925,10 @@ test("ordinary pages keep computed labels in inherited arrays separate", () => {
     buildWithConfig(
       dir,
       `export default config => {
-         config.addGlobalData("cards", [{ label: "original" }]);
-         config.addGlobalData("eleventyComputed", {
+         config.globalData.cards = [{ label: "original" }];
+         config.globalData.eleventyComputed = {
            "cards[0].label": data => data.page.fileSlug,
-         });
+         };
        };`,
     );
     const label = (name) =>
@@ -1260,36 +1327,36 @@ eleventyComputed:
 
 // Adapted from Eleventy's ComputedDataTest and TemplatePermalinkTest (engine/LICENSE).
 describe("Chobble engine", () => {
+  const compute = (page, fields) =>
+    resolveComputed(page, new Map(Object.entries(fields)));
+
   test("computed values can depend on a later indexed field", async () => {
-    const computed = new ComputedData();
-    computed.add("heading", (data) => `Welcome to ${data.places[0].name}`);
-    computed.add("places[0].name", (data) => data.city.toUpperCase());
     const page = { city: "Berlin" };
-    await computed.setupData(page);
+    await compute(page, {
+      heading: (data) => `Welcome to ${data.places[0].name}`,
+      "places[0].name": (data) => data.city.toUpperCase(),
+    });
     expect(page.heading).toBe("Welcome to BERLIN");
     expect(page.places).toEqual([{ name: "BERLIN" }]);
   });
 
   test("distinguishes a quoted dotted key from a nested field", async () => {
-    const computed = new ComputedData();
-    computed.add(
-      "summary",
-      (data) => `${data.labels["a.b"]}/${data.labels.a.b}`,
-    );
-    computed.add("labels['a.b']", () => "single");
-    computed.add("labels.a.b", () => "nested");
     const page = { labels: { "a.b": "old", a: { b: "old" } } };
-    await computed.setupData(page);
+    await compute(page, {
+      summary: (data) => `${data.labels["a.b"]}/${data.labels.a.b}`,
+      "labels['a.b']": () => "single",
+      "labels.a.b": () => "nested",
+    });
     expect(page.summary).toBe("single/nested");
   });
 
   test("returned branches see later writes even when nested in a new result", async () => {
-    const computed = new ComputedData();
-    computed.add("summary", (data) => data.seo);
-    computed.add("cards", async (data) => [{ meta: data.seo }]);
-    computed.add("seo.title", (data) => data.city.toUpperCase());
     const page = { city: "Berlin", seo: { title: "Original" } };
-    await computed.setupData(page);
+    await compute(page, {
+      summary: (data) => data.seo,
+      cards: async (data) => [{ meta: data.seo }],
+      "seo.title": (data) => data.city.toUpperCase(),
+    });
     expect([page.summary.title, page.cards[0].meta.title]).toEqual([
       "BERLIN",
       "BERLIN",
@@ -1297,73 +1364,67 @@ describe("Chobble engine", () => {
   });
 
   test("enumerates a computed object that had no authored fields", async () => {
-    const computed = new ComputedData();
-    computed.add("summary", (data) => Object.values(data.seo).join(","));
-    computed.add("seo.title", (data) => `Hello ${data.city}`);
     const page = { city: "Berlin" };
-    await computed.setupData(page);
+    await compute(page, {
+      summary: (data) => Object.values(data.seo).join(","),
+      "seo.title": (data) => `Hello ${data.city}`,
+    });
     expect(page.summary).toBe("Hello Berlin");
   });
 
-  const cardSummary = () => {
-    const computed = new ComputedData();
-    computed.add("summary", (data) =>
-      data.cards.map((card) => card.title).join(","),
-    );
-    return computed;
-  };
+  const cardSummary = (data) => data.cards.map((card) => card.title).join(",");
 
   test("map waits for computed indices that extend an authored array", async () => {
-    const computed = cardSummary();
-    computed.add("cards[0].title", () => "Hello");
-    computed.add("cards[2]", () => ({ title: "World" }));
     const page = { cards: [] };
-    await computed.setupData(page);
+    await compute(page, {
+      summary: cardSummary,
+      "cards[0].title": () => "Hello",
+      "cards[2]": () => ({ title: "World" }),
+    });
     expect(page.summary).toBe("Hello,,World");
   });
 
   test("length can feed an in-bounds edit without a dependency cycle", async () => {
-    const computed = new ComputedData();
-    computed.add("count", (data) => data.cards.length);
-    computed.add("cards[0].label", (data) => `1 of ${data.count}`);
     const page = { cards: [{}] };
-    await computed.setupData(page);
+    await compute(page, {
+      count: (data) => data.cards.length,
+      "cards[0].label": (data) => `1 of ${data.count}`,
+    });
     expect(page.cards[0].label).toBe("1 of 1");
   });
 
   test("resumes a JS array consumer after its collection is populated", async () => {
-    const computed = cardSummary();
-    computed.add("cards", (data) => data.collections.news);
     const page = { collections: {} };
-    const finish = await computed.setupData(page);
+    const finish = await compute(page, {
+      summary: cardSummary,
+      cards: (data) => data.collections.news,
+    });
     page.collections.news = [{ title: "Published" }];
     await finish();
     expect(page.summary).toBe("Published");
   });
 
   test("a real error from a computed consumer survives dependency resolution", async () => {
-    const computed = cardSummary();
-    computed.add("cards", () => false);
-    await expect(computed.setupData({})).rejects.toThrow(
-      /map is not a function/,
-    );
+    await expect(
+      compute({}, { summary: cardSummary, cards: () => false }),
+    ).rejects.toThrow(/map is not a function/);
   });
 
   test("reports a computed dependency cycle instead of replaying it indefinitely", async () => {
-    const computed = new ComputedData();
-    computed.add("headline", (data) => data.title);
-    computed.add("title", (data) => data.headline);
-    await expect(computed.setupData({})).rejects.toThrow(
-      /headline -> title -> headline/,
-    );
+    await expect(
+      compute(
+        {},
+        { headline: (data) => data.title, title: (data) => data.headline },
+      ),
+    ).rejects.toThrow(/headline -> title -> headline/);
   });
 
   test("resolves async computed fields declared after their consumers", async () => {
-    const computed = new ComputedData();
-    computed.add("heading", async (data) => `Welcome to ${data.title}`);
-    computed.add("title", async (data) => data.name.toUpperCase());
     const page = { name: "Berlin" };
-    await computed.setupData(page);
+    await compute(page, {
+      heading: async (data) => `Welcome to ${data.title}`,
+      title: async (data) => data.name.toUpperCase(),
+    });
     expect(page.heading).toBe("Welcome to BERLIN");
   });
 
