@@ -33,6 +33,5 @@
 	],
 	"ignoreBinaries": [],
 	"ignoreExportsUsedInFile": true,
-	"rules": {},
-	"eleventy": false
+	"rules": {}
 }
