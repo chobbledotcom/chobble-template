@@ -10,8 +10,6 @@
  */
 
 import type {
-  PagesCMSImage,
-  PagesCMSSpec,
   PagesCMSFaq,
   PagesCMSFilterAttribute,
   PagesCMSOpeningTime,
@@ -100,8 +98,6 @@ export type ProductItemData = BaseItemData & {
   max_quantity?: number;
   /** Computed from options; null for a product without any */
   quote_item: QuoteItem | null;
-  /** If true, the product is left out of the products collection */
-  hidden?: boolean;
 };
 
 /**
@@ -140,8 +136,6 @@ export type EventItemData = BaseItemData & {
  * Review-specific data fields
  */
 export type ReviewItemData = BaseItemData & {
-  /** Reviewer name */
-  name: string;
   /** Rating from 1 to 5 */
   rating: number;
   /** Where the review was written, e.g. "google" */
@@ -150,8 +144,6 @@ export type ReviewItemData = BaseItemData & {
   url?: string;
   /** Site path of the reviewer's photo, e.g. "/images/reviewers/x.webp" */
   avatar?: string;
-  /** If true, the review is left out of the reviews collection */
-  hidden?: boolean;
 };
 
 /**
@@ -236,103 +228,22 @@ export type GuideCategoryItemData = BaseItemData & {
   property?: string;
 };
 
-// =============================================================================
-// Specific Collection Item Types
-// These eliminate defensive code by providing precise typing per collection.
-// Defined explicitly (not with generics) for better JSDoc compatibility.
-// =============================================================================
-
-/** Product collection item - use with products collection */
-export type ProductCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: ProductItemData;
+/** Keep concrete names for JSDoc callers; only the data varies by collection. */
+type CollectionItem<Data> = Pick<EleventyPageData, 'url' | 'fileSlug' | 'date'> & {
+  data: Data;
 };
 
-/** Category collection item - use with categories collection */
-export type CategoryCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: CategoryItemData;
-};
-
-/** Event collection item - use with events collection */
-export type EventCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: EventItemData;
-};
-
-/** Review collection item - use with reviews collection */
-export type ReviewCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: ReviewItemData;
-};
-
-/** Property collection item - use with properties collection */
-export type PropertyCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: PropertyItemData;
-};
-
-/** Location collection item - use with locations collection */
-export type LocationCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: LocationItemData;
-};
-
-/** Team collection item - use with team collection */
-export type TeamCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: TeamItemData;
-};
-
-/** News collection item - use with news collection */
-export type NewsCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: NewsItemData;
-};
-
-/** Menu item collection item - use with menu_items collection */
-export type MenuItemCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: MenuItemData;
-};
-
-/** Menu category collection item - use with menu_categories collection */
-export type MenuCategoryCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: MenuCategoryItemData;
-};
-
-/** Guide category collection item - use with guide-categories collection */
-export type GuideCategoryCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: GuideCategoryItemData;
-};
-
-// =============================================================================
-// Generic Collection Types
-// =============================================================================
+export type ProductCollectionItem = CollectionItem<ProductItemData>;
+export type CategoryCollectionItem = CollectionItem<CategoryItemData>;
+export type EventCollectionItem = CollectionItem<EventItemData>;
+export type ReviewCollectionItem = CollectionItem<ReviewItemData>;
+export type PropertyCollectionItem = CollectionItem<PropertyItemData>;
+export type LocationCollectionItem = CollectionItem<LocationItemData>;
+export type TeamCollectionItem = CollectionItem<TeamItemData>;
+export type NewsCollectionItem = CollectionItem<NewsItemData>;
+export type MenuItemCollectionItem = CollectionItem<MenuItemData>;
+export type MenuCategoryCollectionItem = CollectionItem<MenuCategoryItemData>;
+export type GuideCategoryCollectionItem = CollectionItem<GuideCategoryItemData>;
 
 /**
  * Union of all collection item data types.
@@ -361,12 +272,7 @@ export type EleventyCollectionItemData = BaseItemData &
  * Generic Eleventy collection item.
  * Prefer specific types (ProductCollectionItem, etc.) for better type safety.
  */
-export type EleventyCollectionItem = {
-  url: string;
-  fileSlug: string;
-  date?: Date;
-  data: EleventyCollectionItemData;
-};
+export type EleventyCollectionItem = CollectionItem<EleventyCollectionItemData>;
 
 /**
  * Eleventy CollectionApi - passed to collection callbacks

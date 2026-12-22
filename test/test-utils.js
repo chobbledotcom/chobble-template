@@ -166,14 +166,6 @@ const SCRIPT_JS_FILES = memoizedFiles(/^(scripts\/|bin\/).*\.js$/);
 // SRC_JS_FILES and TEST_FILES instead.
 const ALL_JS_FILES = memoizedFiles(/^(src\/|test\/|scripts\/|bin\/).*\.js$/);
 
-// Use the same stylesheet compiler registered by the site.
-const compileScss = async (inputContent, inputPath) => {
-  const { configureScss } = await import("#build/scss.js");
-  const config = createMockEleventyConfig();
-  configureScss(config);
-  return config.stylesheet.compile(inputContent, inputPath);
-};
-
 // HTML wrapper for creating complete documents in transform tests
 const wrapHtml = (body) => `<html><body>${body}</body></html>`;
 
@@ -197,7 +189,7 @@ const popupSlideAlts = (dialog) =>
   [...dialog.querySelectorAll(".popup-slide img")].map((img) => img.alt);
 
 // ============================================
-// Curried Factory Functions for Mock Config
+// Mock config
 // ============================================
 
 const createMapMethod = (propName) =>
@@ -206,22 +198,18 @@ const createMapMethod = (propName) =>
     this[propName][name] = value;
   };
 
-const createArrayMethod = (propName) =>
-  function (item) {
-    this[propName] = this[propName] || [];
-    this[propName].push(item);
+/** Optionally apply a synchronous configurator before returning the mock. */
+const createMockEleventyConfig = (configure) => {
+  const config = {
+    addCollection: createMapMethod("collections"),
+    addFilter: createMapMethod("filters"),
+    addShortcode: createMapMethod("shortcodes"),
+    on: createMapMethod("eventHandlers"),
+    pathPrefix: "/",
   };
-
-const createMockEleventyConfig = () => ({
-  addCollection: createMapMethod("collections"),
-  addFilter: createMapMethod("filters"),
-  addShortcode: createMapMethod("shortcodes"),
-  addGlobalData: createMapMethod("globalData"),
-  on: createMapMethod("eventHandlers"),
-  addWatchTarget: createArrayMethod("watchTargets"),
-  addPassthroughCopy: createArrayMethod("passthroughCopies"),
-  pathPrefix: "/",
-});
+  configure?.(config);
+  return config;
+};
 
 // ============================================
 // Test Fixture Factories
@@ -264,26 +252,6 @@ const collectionApi = (items) => ({
 });
 
 // ============================================
-// Curried Config Mock Factories
-// ============================================
-
-/** Run a configurator and expose its registered callbacks. */
-const withConfiguredMock = (configureFn) => () => {
-  const mockConfig = createMockEleventyConfig();
-  configureFn(mockConfig);
-  return {
-    mockConfig,
-    filters: mockConfig.filters || {},
-    collections: mockConfig.collections || {},
-    shortcodes: mockConfig.shortcodes || {},
-  };
-};
-
-// ============================================
-// Module mocking with auto-restore
-// ============================================
-
-// ============================================
 // Exports
 // ============================================
 
@@ -311,7 +279,6 @@ export {
   cleanupTempDir,
   // Collection API mocks
   collectionApi,
-  compileScss,
   createConsoleCapture,
   createExtractor,
   createFrontmatter,
@@ -355,9 +322,7 @@ export {
   srcDir,
   TEST_FILES,
   toData,
-  // Curried config mock factories
   withChdirAsync,
-  withConfiguredMock,
   withMockedCwd,
   withMockedCwdAsync,
   withMockedProcessExit,

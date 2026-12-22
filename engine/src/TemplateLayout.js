@@ -19,60 +19,48 @@ function resolveLayout(key, config) {
 const rawStart = "<![CDATA[STARTRAW";
 const rawEnd = "ENDRAW]]>";
 
-class TemplateLayout extends TemplateContent {
-	#chain;
-
-	constructor(key, renderers) {
-		super(resolveLayout(key, renderers.config), renderers);
-		this.key = key;
+function layoutFor(key, renderers) {
+	const { layouts } = renderers;
+	if (!layouts.has(key)) {
+		layouts.set(key, new TemplateContent(resolveLayout(key, renderers.config), renderers));
 	}
-
-	static getTemplate(key, renderers) {
-		const { layouts } = renderers;
-		if (!layouts.has(key)) layouts.set(key, new TemplateLayout(key, renderers));
-		return layouts.get(key);
-	}
-
-	// Resolve once, merge parent-first, render child-first. Detect cycles by
-	// resolved path because "base" and "base.html" can name the same file.
-	#resolve() {
-		const seen = new Set();
-		const layouts = [];
-		const frontMatter = [];
-		let layout = this;
-		while (layout) {
-			if (seen.has(layout.inputPath)) {
-				throw new Error(
-					`Your layouts have a circular reference, starting at ${this.key}! The layout at ${layout.inputPath} was specified twice in this layout chain.`,
-				);
-			}
-			seen.add(layout.inputPath);
-			layouts.push(layout);
-			const data = layout.frontMatter;
-			frontMatter.push(data);
-			layout = data.layout ? TemplateLayout.getTemplate(data.layout, this.renderers) : null;
-		}
-		const data = mergeData({}, ...frontMatter.reverse());
-		delete data.layout;
-		return { layouts, data };
-	}
-
-	getData() {
-		return (this.#chain ??= this.#resolve()).data;
-	}
-
-	async renderLayoutPageEntry(pageEntry) {
-		const { layouts } = this.#chain ??= this.#resolve();
-		let content = pageEntry.templateContent;
-		for (const layout of layouts) {
-			const wrap = layout.extension === "md" && pageEntry.template.extension === "md";
-			if (wrap) content = rawStart + content + rawEnd;
-			content = await layout.renderBody({ ...pageEntry.data, content });
-			if (wrap) content = content.replaceAll(rawStart, "").replaceAll(rawEnd, "");
-		}
-		// Collection items keep the unwrapped body.
-		return content;
-	}
+	return layouts.get(key);
 }
 
-export default TemplateLayout;
+// Detect cycles by resolved path: "base" and "base.html" can name the same file.
+export function layoutChain(key, renderers) {
+	const first = layoutFor(key, renderers);
+	if (first.chain) return first.chain;
+
+	const seen = new Set();
+	const layouts = [];
+	const headers = [];
+	let layout = first;
+	while (layout) {
+		if (seen.has(layout.inputPath)) {
+			throw new Error(
+				`Your layouts have a circular reference, starting at ${key}! The layout at ${layout.inputPath} was specified twice in this layout chain.`,
+			);
+		}
+		seen.add(layout.inputPath);
+		layouts.push(layout);
+		const header = layout.frontMatter;
+		headers.push(header);
+		layout = header.layout && layoutFor(header.layout, renderers);
+	}
+	// Merge parent-first, render child-first.
+	const data = mergeData({}, ...headers.reverse());
+	delete data.layout;
+	return first.chain = { layouts, data };
+}
+
+export async function renderLayout(layouts, page) {
+	let content = page.templateContent;
+	for (const layout of layouts) {
+		const wrap = layout.extension === "md" && page.template.extension === "md";
+		if (wrap) content = rawStart + content + rawEnd;
+		content = await layout.renderBody({ ...page.data, content });
+		if (wrap) content = content.replaceAll(rawStart, "").replaceAll(rawEnd, "");
+	}
+	return content;
+}

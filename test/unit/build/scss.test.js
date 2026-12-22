@@ -1,22 +1,18 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { compileScss } from "#build/scss.js";
 import * as configModule from "#data/config.js";
-import {
-  compileScss,
-  fs,
-  path,
-  srcDir,
-  withTempDirAsync,
-} from "#test/test-utils.js";
+import { fs, path, srcDir, withTempDirAsync } from "#test/test-utils.js";
+import { memoize } from "#utils/fp/memoize.js";
 
 // These tests run real sass compilations, which can far exceed the global
 // 1.5s testTimeout when the full suite's lanes load the machine.
 vi.setConfig({ testTimeout: 15_000 });
 afterEach(() => vi.restoreAllMocks());
 
-const compileDesignSystemBundle = async () => {
+const compileDesignSystemBundle = memoize(() => {
   const bundlePath = path.join(srcDir, "css", "design-system-bundle.scss");
   return compileScss(fs.readFileSync(bundlePath, "utf-8"), bundlePath);
-};
+});
 
 describe("scss", () => {
   test("Compiles SCSS variables through the site stylesheet compiler", async () => {

@@ -105,12 +105,10 @@ arbitrary Eleventy projects. In order:
    `strings.json` label with no default, and incomplete language labels —
    every problem at once, before any page renders.
 2. **Eleventy configuration.** [`.eleventy.js`](.eleventy.js) sets the input
-   (`src/`), output (`_site/`), and layout directories, registers path-prefix
-   URL rewriting, JSON-LD schema output and Markdown amendments, then
-   runs each subsystem's `configure*` function — the `CONFIGURATORS` list:
-   blocks, breadcrumbs, filters, navigation, news, guides, images, icons,
-   SCSS, the style and JS bundlers, the HTML transform, and the
-   unused-image report.
+   (`src/`), output (`_site/`), and layout directories, path prefix, SCSS
+   bundle and HTML transform. Its `CONFIGURATORS` list registers the
+   [Liquid filters](src/_lib/eleventy/filters.js), shortcodes, collections
+   and build hooks.
 3. **Collections and defaults.** Each content directory's data is normalized
    in `src/_lib/collections/` (news dates from filenames, navigation keys,
    guide category links), so fork templates read one shape regardless of what
@@ -143,6 +141,8 @@ arbitrary Eleventy projects. In order:
 8. **Bundles.** Sass compiles `src/css/design-system-bundle.scss` and its
    imports into `css/design-system-bundle.css`. In incremental serve mode,
    editing a Sass partial refreshes the stylesheet without reloading the page.
+   Editing `src/css/theme.scss` also rebuilds and reloads HTML because the
+   theme editor and body classes use its source.
    Browser JavaScript in `src/_lib/public/` bundles with
    esbuild. Fonts and favicon copy through from `src/assets/`.
 9. **Search and links.** Pagefind indexes the built pages for the static
@@ -316,9 +316,11 @@ Repository `docs/` publish alongside the site at `/docs/` on that deployment. To
 - **A new filter:** register it in the central registry in
   `src/_lib/eleventy/filters.js` — a gate checks that registered filters have
   template consumers.
-- **A new collection:** follow the news/guides pattern — directory data and
-  normalization in `src/_lib/collections/`, thin `.11tydata.js` re-exports in
-  the content directory, then CMS choices through the customizer.
+- **A new collection:** define its tags and defaults in
+  `src/_lib/collections/directory-data.js` under its path relative to `src/`.
+  Nested content inherits those defaults. A local `.11tydata.js` can override
+  them. For filtered or sorted listings, see
+  `src/_lib/collections/listings.js`. Add CMS choices through the customizer.
 - **Anything else:** the [engineering guide](CLAUDE.md) owns the change
   workflow, code policy, and testing rules that apply first; this file only
   maps the territory.

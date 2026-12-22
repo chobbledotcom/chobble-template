@@ -318,8 +318,8 @@ import { orig as alias } from "#utils/test.js";
     });
 
     test("resolves #collections/ alias", () => {
-      expect(resolveImportPath("#collections/products.js")).toBe(
-        "src/_lib/collections/products.js",
+      expect(resolveImportPath("#collections/listings.js")).toBe(
+        "src/_lib/collections/listings.js",
       );
     });
 
