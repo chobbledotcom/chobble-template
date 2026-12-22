@@ -5,7 +5,7 @@ import {
   buildRegisteredNames,
   collectionConfigPath,
   collectionSources,
-  literalDirectoryFields,
+  literalCollectionFields,
 } from "#eleventy/validate-collections.js";
 import { templateFileInfo } from "#engine/TemplateFileSlug.js";
 import { join } from "#lib/paths.js";
@@ -145,17 +145,39 @@ const directoryMap = (object, source) =>
       const { key, value } = entry;
       const dir = key.type === "Identifier" ? key.name : String(key.value);
       const fields = source.slice(value.start, value.end);
-      return [[dir, literalDirectoryFields(fields, dir)]];
+      return [[dir, literalCollectionFields(fields, dir)]];
     }),
   );
 
-/** Read literal directory maps without importing or running a site's config.
+/** @param {import("oxc-parser").AssignmentExpression["left"]} left */
+const cascadeField = (left) => {
+  if (
+    left.type !== "MemberExpression" ||
+    left.computed ||
+    left.property.type !== "Identifier"
+  )
+    return;
+  const { name } = left.property;
+  if (name === "directoryData" || name === "globalData") return name;
+};
+
+/** Read literal cascade defaults without importing or running a site's config.
  * @param {Awaited<ReturnType<typeof collectionSources>>} index */
-const configuredDirectories = ({ config, modules }) => {
+const configuredFields = ({ config, modules }) => {
   const imports = new Map();
-  let defaults = {};
-  /** @param {string} name */
-  const readBinding = (name) => {
+  const defaults = { directoryData: {}, globalData: {} };
+  /** @param {keyof typeof defaults} field @param {import("oxc-parser").ObjectExpression} node @param {string} source */
+  const collect = (field, node, source) => {
+    defaults[field] =
+      field === "directoryData"
+        ? directoryMap(node, source)
+        : literalCollectionFields(
+            source.slice(node.start, node.end),
+            "globalData",
+          );
+  };
+  /** @param {keyof typeof defaults} field @param {string} name */
+  const readBinding = (field, name) => {
     const source = imports.has(name) ? modules[imports.get(name)] : config;
     if (!source) return;
     new Visitor({
@@ -165,9 +187,9 @@ const configuredDirectories = ({ config, modules }) => {
           id.name === name &&
           init?.type === "ObjectExpression"
         )
-          defaults = directoryMap(init, source);
+          collect(field, init, source);
       },
-    }).visit(parseSync("directory-data.js", source).program);
+    }).visit(parseSync("config-data.js", source).program);
   };
   new Visitor({
     ImportDeclaration({ source, specifiers }) {
@@ -177,15 +199,10 @@ const configuredDirectories = ({ config, modules }) => {
       for (const binding of specifiers) imports.set(binding.local.name, file);
     },
     AssignmentExpression({ left, right }) {
-      if (
-        left.type !== "MemberExpression" ||
-        left.property.type !== "Identifier" ||
-        left.property.name !== "directoryData"
-      )
-        return;
-      if (right.type === "ObjectExpression")
-        defaults = directoryMap(right, config);
-      if (right.type === "Identifier") readBinding(right.name);
+      const field = cascadeField(left);
+      if (!field) return;
+      if (right.type === "ObjectExpression") collect(field, right, config);
+      if (right.type === "Identifier") readBinding(field, right.name);
     },
   }).visit(parseSync(".eleventy.js", config).program);
   return defaults;
@@ -198,7 +215,7 @@ export const siteTargets = async (src) => {
   const index = await collectionSources(src);
   const { files, sources, templates } = index;
   const collections = existsSync(src)
-    ? buildRegisteredNames(index, configuredDirectories(index))
+    ? buildRegisteredNames(index, configuredFields(index))
     : [];
   const targets = {
     ...pathTargets(files, sources, templates),
