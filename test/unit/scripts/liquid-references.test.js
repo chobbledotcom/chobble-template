@@ -8,12 +8,18 @@ const checkReferences = (pages) =>
     {
       ".eleventy.js": `export default function (config) {
         config.addCollection("featured", api => api.getFilteredByTag("news"));
+        config.directoryData = {
+          announcements: { layout: "notice" },
+          stories: { layout: "unused" },
+        };
       }`,
       "src/_layouts/article.html":
         "---\nlayout: base\ntags: article\n---\n{{ content }}",
       "src/_layouts/base.liquid":
         "---\ntags: [inherited, private]\n---\n{{ content }}",
       "src/_layouts/unused.html": "---\ntags: unused\n---\n{{ content }}",
+      "src/_layouts/notice.html": "---\ntags: bulletins\n---\n{{ content }}",
+      "src/announcements/latest.md": "No front matter",
       "src/_layouts/story.html":
         "---\ntags: from-directory\n---\n{{ content }}",
       "src/stories/stories.11tydata.js": 'export default { layout: "story" };',
@@ -105,6 +111,7 @@ blocks:
       - { file: /files/spec.txt, label: Specification }
       - { file: /files/.spec.txt, label: Hidden }
   - { type: items, collection: dotposts }
+  - { type: items, collection: bulletins }
   - { type: hero, content: News, image: card.svg }
   - { type: hero, content: Welcome, image: 'https://cdn.example.org/logo.png' }
   - { type: hero, content: Heading, image: '{{ page.url }}' }
@@ -124,6 +131,22 @@ blocks:
   });
   expect(result.output).toBe("");
   expect(result.status).toBe(0);
+}, 15000);
+
+test("uses literal layouts from imported directory data without executing it", () => {
+  const result = checkMappedFiles(
+    { "src/list.yml": "blocks: [{ type: items, collection: specials }]" },
+    { checkJs: false },
+    {
+      ".eleventy.js": `import { directoryData } from "#collections/directory-data.js";
+        export default config => { config.directoryData = directoryData; };`,
+      "src/_lib/collections/directory-data.js": `throw new Error("must not run");
+        export const directoryData = { "news/events": { layout: "article" } };`,
+      "src/news/events/story.md": "Event",
+      "src/_layouts/article.html": "---\ntags: specials\n---",
+    },
+  );
+  expect(result.status, result.output).toBe(0);
 }, 15000);
 
 let errors = null;
