@@ -157,7 +157,7 @@ are not computed browser values; inspect rendered output when changing themes.
 The [Block Reference](blocks.md) lists schema, component, resolved template,
 and available per-block SCSS paths. The registry in
 `src/_lib/utils/block-schema.js` is the single source of block definitions;
-`src/_lib/eleventy/blocks.js` registers the routing and layout filters.
+`src/_lib/eleventy/filters.js` registers the routing and layout filters.
 
 `src/pages/blocks.md` uses `src/_lib/utils/block-gallery.js` to show canonical
 `BLOCK_EXAMPLES` as YAML and live previews. Context-dependent blocks show an

@@ -4,17 +4,15 @@ import { debuglog, styleText } from "node:util";
 import { isPlainObject, mergeData } from "./Data/Merge.js";
 import TemplateContent from "./TemplateContent.js";
 import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
-import TemplateLayout from "./TemplateLayout.js";
+import { layoutChain, renderLayout } from "./TemplateLayout.js";
 import { templateFileInfo } from "./TemplateFileSlug.js";
-import ComputedData from "./Data/ComputedData.js";
+import { resolveComputed } from "./Data/ComputedData.js";
 import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
 import { checkReservedData } from "./Util/ReservedData.js";
 
 const debug = debuglog("chobble:template");
-
-class TemplateContentUnrenderedTemplateError extends BuildError {}
 
 // An explicit false, null or empty string suppresses both the wrapper and
 // its data. Only front matter hasn't already passed through mergeData.
@@ -25,17 +23,14 @@ function layoutKey(frontMatter, local, global) {
 }
 
 class Template extends TemplateContent {
-	renderMode = "write";
-
 	constructor(inputPath, renderers) {
 		super(inputPath, renderers);
 		this.file = templateFileInfo(inputPath, this.config.directories.input);
-		this.logger = this.config.logger;
 	}
 
 	getLayout(layoutKey) {
 		try {
-			return TemplateLayout.getTemplate(layoutKey, this.renderers);
+			return layoutChain(layoutKey, this.renderers);
 		} catch (e) {
 			throw new BuildError(
 				`Problem creating an Eleventy Layout for the "${this.inputPath}" template file.`,
@@ -61,7 +56,7 @@ class Template extends TemplateContent {
 		const globalData = await templateData.getGlobalData();
 		const frontMatterData = this.frontMatter;
 		const layout = layoutKey(frontMatterData, localData, globalData);
-		const layoutData = layout && this.getLayout(layout).getData();
+		const layoutData = layout && this.getLayout(layout).data;
 		const mergedData = mergeData({}, globalData, layoutData, localData, frontMatterData);
 		checkReservedData(mergedData, this.inputPath);
 		return mergeData(mergedData, { page: {
@@ -93,9 +88,9 @@ class Template extends TemplateContent {
 			if (isPlainObject(value)) {
 				this.#addFields(computed, value, `${key}.`);
 			} else if (typeof value === "string" || Array.isArray(value)) {
-				computed.add(key, (data) => this.#renderValue(value, data));
+				computed.set(key, (data) => this.#renderValue(value, data));
 			} else {
-				computed.add(key, value);
+				computed.set(key, value);
 			}
 		}
 	}
@@ -108,16 +103,16 @@ class Template extends TemplateContent {
 		}
 
 		checkReservedData(fields, this.inputPath);
-		const computed = new ComputedData();
+		const computed = new Map();
 		// A function-valued permalink must run only once for both fields.
 		let locations;
 		// Cache only a completed lookup: a read of a pending field interrupts it.
 		const resolve = async (input) => (locations ??= await this.#outputLocations(input));
-		computed.add("page.url", async (input) => (await resolve(input)).url);
-		computed.add("page.outputPath", async (input) => (await resolve(input)).outputPath);
+		computed.set("page.url", async (input) => (await resolve(input)).url);
+		computed.set("page.outputPath", async (input) => (await resolve(input)).outputPath);
 		this.#addFields(computed, fields);
-		const finish = await computed.setupData(data);
-		if (finish) deferred.push(finish);
+		const finish = await resolveComputed(data, computed);
+		if (finish) deferred.push({ inputPath: this.inputPath, finish });
 	}
 
 	async getTemplates(data, deferred) {
@@ -140,11 +135,6 @@ class Template extends TemplateContent {
 				get templateContent() {
 					if (Object.hasOwn(this, "_templateContent")) return this._templateContent;
 					const path = this.inputPath + (this.pageNumber ? ` (page ${this.pageNumber})` : "");
-					if (this.template.renderMode === "skip") {
-						throw new TemplateContentUnrenderedTemplateError(
-							`Tried to use templateContent on unrendered template: ${path}`,
-						);
-					}
 					throw new TemplateContentPrematureUseError(`Tried to use templateContent too early on ${path}`, this);
 				},
 				set templateContent(content) {
@@ -160,9 +150,10 @@ class Template extends TemplateContent {
 		// Synchronous writes keep concurrent renders from exhausting file descriptors.
 		mkdirSync(dirname(outputPath), { recursive: true });
 		writeFileSync(outputPath, finalContent);
-		if (this.logger.logsFiles) {
+		const { logger } = this.config;
+		if (logger.logsFiles) {
 			const suffix = this.extension === "liquid" ? "" : " (liquid)";
-			this.logger.logWithOptions({
+			logger.logWithOptions({
 				message: `Writing ${outputPath} ${styleText("gray", `from ${this.inputPath}${suffix}`)}`,
 			});
 		}
@@ -171,7 +162,7 @@ class Template extends TemplateContent {
 
 	async #renderPage(page) {
 		const { layout } = page.data;
-		let content = layout ? await this.getLayout(layout).renderLayoutPageEntry(page) : page.templateContent;
+		let content = layout ? await renderLayout(this.getLayout(layout).layouts, page) : page.templateContent;
 		if (!content || !page.outputPath.endsWith(".html")) return content;
 
 		// The site needs local paths to process images. Prefix its generated links last.
@@ -185,12 +176,10 @@ class Template extends TemplateContent {
 		return prefixHtml ? prefixHtml(content) : content;
 	}
 
-	async generateMapEntry(mapEntry, dryRun) {
-		if (this.renderMode !== "write") return 0;
+	async writePages(pages, dryRun) {
 		let written = 0;
-
-		for (const page of mapEntry._pages) {
-			// Collection-only content was already rendered by TemplateMap.
+		for (const page of pages) {
+			// Collection-only pages already have their rendered body.
 			if (page.outputPath === false) continue;
 			const content = await this.#renderPage(page);
 			if (dryRun) continue;

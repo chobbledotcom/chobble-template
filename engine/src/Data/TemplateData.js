@@ -9,15 +9,12 @@ import { importProjectModule } from "../Util/ProjectModules.js";
 import { fileKey } from "../Util/PathNormalizer.js";
 import { checkReservedData } from "../Util/ReservedData.js";
 
-export const LOCAL_DATA_SUFFIX = ".11tydata.js";
-
-class TemplateDataParseError extends BuildError {}
+const LOCAL_DATA_SUFFIX = ".11tydata.js";
 
 class TemplateData {
 	// A new instance is created on every build, including watch rebuilds.
-	#initialData;
 	#globalData;
-	#directoryFiles = new Map();
+	#directoryLayers = new Map();
 	#localData = new Map();
 
 	constructor(config, files) {
@@ -27,95 +24,89 @@ class TemplateData {
 		this.files = files;
 	}
 
-	async #configurationData() {
-		const data = {};
-		for (const [key, value] of Object.entries(this.config.globalData)) {
-			setData(data, key, typeof value === "function" ? await value() : value);
-		}
-		checkReservedData(data, CONFIG_FILE);
-		return data;
-	}
-
-	get #configuredData() {
-		this.#initialData ??= this.#configurationData();
-		return this.#initialData;
-	}
-
 	async #loadModule(file) {
 		const value = await importProjectModule(file);
-		return typeof value === "function" ? value(await this.#configuredData) : value;
+		return typeof value === "function" ? value(this.config.globalData) : value;
 	}
 
 	#loadJson(file) {
 		try {
 			return JSON.parse(readFileSync(file, "utf8").trim());
 		} catch (error) {
-			throw new TemplateDataParseError(`Having trouble parsing data file ${file}`, error);
+			throw new BuildError(`Having trouble parsing data file ${file}`, error);
 		}
 	}
 
 	async #loadGlobalData() {
-		const configured = await this.#configuredData;
+		const configured = this.config.globalData;
+		checkReservedData(configured, CONFIG_FILE);
 		const files = await this.files.getGlobalDataFiles();
 		// Matching modules (e.g. config.js) override their JSON defaults.
-		const ordered = files.filter((file) => file.endsWith(".json"))
-			.concat(files.filter((file) => file.endsWith(".js")));
-
 		const data = {};
 		const defaults = new Set();
-		for (const file of ordered) {
-			const ext = path.extname(file);
-			const stem = path.relative(this.dirs.data, file).slice(0, -ext.length);
-			const keys = stem.split("/");
-			if (ext === ".json") {
-				setData(data, keys, this.#loadJson(file));
-				defaults.add(stem);
-			} else {
-				const value = await this.#loadModule(file);
-				setData(data, keys, defaults.has(stem) ? mergeData(getData(data, keys), value) : value);
+		for (const ext of [".json", ".js"]) {
+			for (const file of files) {
+				if (!file.endsWith(ext)) continue;
+				const stem = path.relative(this.dirs.data, file).slice(0, -ext.length);
+				const keys = stem.split("/");
+				if (ext === ".json") {
+					setData(data, keys, this.#loadJson(file));
+					defaults.add(stem);
+				} else {
+					const value = await this.#loadModule(file);
+					setData(data, keys, defaults.has(stem) ? mergeData(getData(data, keys), value) : value);
+				}
+				checkReservedData(data, file);
 			}
-			checkReservedData(data, file);
 		}
 		return mergeData(data, configured);
 	}
 
 	getGlobalData() {
-		this.#globalData ??= this.#loadGlobalData();
-		return this.#globalData;
+		return this.#globalData ??= this.#loadGlobalData();
 	}
 
-	#filesForDirectory(dir) {
-		if (this.#directoryFiles.has(dir)) return this.#directoryFiles.get(dir);
+	#layersForDirectory(dir) {
+		if (this.#directoryLayers.has(dir)) return this.#directoryLayers.get(dir);
 
 		const parent = path.dirname(dir);
-		const inherited = dir === this.inputDir || dir === parent ? [] : this.#filesForDirectory(parent);
+		let layers = dir === this.inputDir || dir === parent ? [] : this.#layersForDirectory(parent);
+		// A directory's own file can extend or override its configured defaults.
+		const key = path.relative(this.inputDir, dir) || ".";
+		const { directoryData } = this.config;
+		if (Object.hasOwn(directoryData, key)) {
+			layers = layers.concat(this.#normalizeLocal(directoryData[key], `${CONFIG_FILE} directoryData.${key}`));
+		}
 		const file = fileKey(path.join(dir, path.basename(dir) + LOCAL_DATA_SUFFIX));
-		const files = dir !== "." && existsSync(file) ? inherited.concat(file) : inherited;
-		this.#directoryFiles.set(dir, files);
-		return files;
+		if (dir !== "." && existsSync(file)) layers = layers.concat(file);
+		this.#directoryLayers.set(dir, layers);
+		return layers;
 	}
 
-	async #loadLocalData(file) {
-		const data = await this.#loadModule(file);
+	#normalizeLocal(data, file) {
 		if (!isPlainObject(data)) {
-			throw new TemplateDataParseError(`Expected an object from data file ${file}`);
+			throw new BuildError(`Expected an object from data file ${file}`);
 		}
 		return TemplateData.cleanupData({ ...data }, file);
 	}
 
+	#localFile(file) {
+		if (!this.#localData.has(file)) {
+			this.#localData.set(file, this.#loadModule(file).then(data => this.#normalizeLocal(data, file)));
+		}
+		return this.#localData.get(file);
+	}
+
 	async getTemplateDirectoryData(templatePath) {
 		const { dir, name } = path.parse(path.normalize(templatePath));
-		const inherited = this.#filesForDirectory(dir || ".");
-		const sidecar = fileKey(path.join(dir, name + LOCAL_DATA_SUFFIX));
-		// news/news.md shares its sidecar with the directory. Merge it only once.
-		const files = name !== path.basename(dir) && existsSync(sidecar)
-			? inherited.concat(sidecar)
-			: inherited;
-
 		const data = {};
-		for (const file of files) {
-			if (!this.#localData.has(file)) this.#localData.set(file, this.#loadLocalData(file));
-			mergeData(data, await this.#localData.get(file));
+		for (const layer of this.#layersForDirectory(dir || ".")) {
+			mergeData(data, typeof layer === "string" ? await this.#localFile(layer) : layer);
+		}
+		// news/news.md shares its sidecar with the directory. Merge it only once.
+		if (name !== path.basename(dir)) {
+			const sidecar = fileKey(path.join(dir, name + LOCAL_DATA_SUFFIX));
+			if (existsSync(sidecar)) mergeData(data, await this.#localFile(sidecar));
 		}
 		return data;
 	}
