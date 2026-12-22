@@ -26,7 +26,7 @@ eleventyComputed:
 );
 
 contract(
-  "a sliced list retains optional fields in loops and map",
+  "heterogeneous lists retain optional fields through loops, slice, map, first and last",
   {
     "src/pages/links.md": `---
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
@@ -34,11 +34,14 @@ links: [{ title: Plain }, { title: Linked, href: /target/ }]
 {% for link in links %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
 {% assign selected = links | slice: 0, 2 %}
 {% for link in selected %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
-{{ links[1].href }} {{ selected | map: 'href' | join: ',' }} {{ links | map: 'href' | join: ',' }}`,
+{{ links[1].href }} {{ selected | map: 'href' | join: ',' }} {{ links | map: 'href' | join: ',' }}
+{% assign a = links | first %}{% assign b = links | last %}
+First: {% if a.href %}{{ a.href | upcase }}{% else %}plain{% endif %}
+Last: {% if b.href %}{{ b.href | upcase }}{% endif %}`,
   },
   {
     "pages/links/index.html":
-      "<p>/TARGET/</p>\n<p>/TARGET/\n/target/ ,/target/ ,/target/</p>\n",
+      "<p>/TARGET/</p>\n<p>/TARGET/\n/target/ ,/target/ ,/target/</p>\n<p>First: plain\nLast: /TARGET/</p>\n",
   },
 );
 
