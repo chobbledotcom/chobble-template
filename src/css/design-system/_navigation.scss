@@ -4,12 +4,6 @@
 @use "../nav-mixins" as nav;
 // jscpd:ignore-end
 
-@mixin collapsed-menu($mode) {
-  nav.site-nav[data-menu][data-collapse="#{$mode}"] {
-    @include nav.nav-collapsed($space-sm, $transition-normal);
-  }
-}
-
 .design-system {
   // The nav that stays expanded: no JS, or a collapse_menu setting that does
   // not apply at this width.
@@ -59,7 +53,7 @@
   // JavaScript the menu stays expanded.
   // ===========================================================================
 
-  @include collapsed-menu("always");
+  @include nav.collapsed-menu("always");
 
   // ===========================================================================
   // MOBILE NAV (md and below) - layout only
@@ -70,7 +64,7 @@
       scroll-padding-top: 5rem;
     }
 
-    @include collapsed-menu("mobile");
+    @include nav.collapsed-menu("mobile");
 
     &.sticky-mobile-nav {
       padding-top: 5rem;
