@@ -45,18 +45,6 @@ export const configureUnusedImages = (eleventyConfig) => {
     return new Set(names);
   };
 
-  /** @param {string[]} unused */
-  const report = (unused) => {
-    if (unused.length === 0) {
-      log("\n✅ All images in /src/images/ are being used!");
-      return;
-    }
-    log("\n📸 Unused Images Report:");
-    log("========================");
-    for (const image of unused) log(`❌ ${image}`);
-    log(`\nFound ${pluralize("unused image")(unused.length)} in /src/images/`);
-  };
-
   /** @param {{ dir: { input: string } }} event */
   const checkImages = ({ dir: { input } }) => {
     const imagesDir = path.join(input, "images");
@@ -74,7 +62,16 @@ export const configureUnusedImages = (eleventyConfig) => {
     }
 
     const used = usedImages(input);
-    report(images.filter((name) => !used.has(name)));
+    const unused = images.filter((name) => !used.has(name));
+    if (!unused.length) {
+      log("\n✅ All images in /src/images/ are being used!");
+      return;
+    }
+
+    log("\n📸 Unused Images Report:");
+    log("========================");
+    log(`❌ ${unused.join("\n❌ ")}`);
+    log(`\nFound ${pluralize("unused image")(unused.length)} in /src/images/`);
   };
 
   eleventyConfig.on("eleventy.after", checkImages);
