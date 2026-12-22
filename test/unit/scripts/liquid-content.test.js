@@ -66,6 +66,12 @@ links: [{ title: Plain }, { title: Linked, href: /target/ }]
 {% assign selected = links | slice: 0, 2 %}
 {% for link in selected %}{% if link.href %}{{ link.href | upcase }}{% endif %}{% endfor %}
 {{ links[1].href }} {{ selected | map: 'href' | join: ',' }} {{ links | map: 'href' | join: ',' }}`,
+    "src/pages/nested-links.md": `---
+links: [{ details: { title: Plain } }, { details: { title: Linked, href: /target/ } }]
+pagination: { data: links, size: 1, alias: current }
+---
+{% for link in links %}{% if link.details.href %}{{ link.details.href | renderContent: "md" }}{% endif %}{% endfor %}
+{% if current.details.href %}{{ current.details.href | renderContent: "md" }}{% endif %}`,
     "src/pages/replaced.md": `---
 count: '2'
 permalink: '/{% not_a_tag %}/'
@@ -316,6 +322,11 @@ entries: [{ title: Plain }, { title: Linked, href: /target/ }]
 pagination: { data: entries, size: 1, alias: current }
 ---
 {{ current.hreff }}`,
+    "src/pages/nested-typos.md": `---
+links: [{ details: { title: Plain } }, { details: { title: Linked, href: /target/ } }]
+---
+{% for link in links %}{{ link.details.hreff }}{% endfor %}
+{{ links[0].details.href }}`,
     "src/pages/typos.md": `---
 links: [{ title: Plain }, { title: Linked, href: /target/ }]
 ---
@@ -394,6 +405,8 @@ test.each([
   ["aliased scalar", /content\.yaml\(1,26\).*'typo'/],
   ["snippet block", /form\.md\(2,\d+\).*'labl'/],
   ["absent on every alias", /alias-typo\.md\(5,\d+\).*'hreff'/],
+  ["unknown nested key", /nested-typos\.md\(4,\d+\).*'hreff'/],
+  ["absent on the indexed object", /nested-typos\.md\(5,\d+\).*'href'/],
   ["absent on every row", /typos\.md\(4,\d+\).*'hreff'/],
   ["absent at an exact index", /typos\.md\(5,\d+\).*'href'/],
   ["unknown map key", /typos\.md\(6,\d+\).*hreff/],

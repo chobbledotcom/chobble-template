@@ -23,7 +23,9 @@ declare const $continue: number;
 declare const $forloop: { first: boolean; last: boolean; length: number; index: number; index0: number; rindex: number; rindex0: number };
 declare function $size(value: string | readonly unknown[] | undefined): number;
 declare function $size<T extends object>(value: T | undefined): "size" extends keyof T ? T["size"] : number;
-declare function $hasEntries<T extends object | string | undefined>(value: T): value is T & { 0: unknown };
+declare function $hasEntries<T extends object | string>(value: T | undefined): value is T & {
+  0: T extends readonly unknown[] | string ? T[0] : unknown;
+};
 declare function $initial<S, K extends string>(scope: S, key: K): K extends keyof S ? S[K] : undefined;
 declare function $edge<T>(value: readonly [T, ...unknown[]], key: "first"): T;
 declare function $edge<T>(value: readonly [...unknown[], T], key: "last"): T;

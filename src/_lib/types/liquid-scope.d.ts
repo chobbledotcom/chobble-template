@@ -192,10 +192,17 @@ export type PaginationSource<FrontMatter, SourcePath extends Path> =
 
 // A loop binding or alias can refer to any authored row. Keep the tuple
 // intact for indexed reads, which know exactly which fields are present.
-type RowKeys<V> = V extends object ? keyof V : never;
-type Row<V, Keys extends PropertyKey = RowKeys<V>> =
-  V extends object ? V & { [K in Exclude<Keys, keyof V>]?: never } : V;
-export type ArrayEntry<T extends readonly unknown[]> = Row<T[number]>;
+type RowKeys<V> = V extends Record<string, unknown> ? keyof V : never;
+type RowField<V, K extends PropertyKey> = V extends unknown ? K extends keyof V ? V[K] : never : never;
+type Row<V, Alternatives = V> =
+  V extends Record<string, unknown>
+    ? { [K in keyof V]: Row<V[K], RowField<Alternatives, K>> } &
+      { [K in Exclude<RowKeys<Alternatives>, keyof V>]?: never }
+    : V;
+// Keep named, homogeneous element types intact, including in diagnostics.
+type HasAlternatives<V, All = V> = V extends unknown ? [All] extends [V] ? false : true : never;
+export type ArrayEntry<T extends readonly unknown[]> =
+  true extends HasAlternatives<T[number]> ? Row<T[number]> : T[number];
 
 type PageItem<Data, Parts extends Path> =
   Source<Data, Parts> extends infer Rows extends readonly unknown[] ? ArrayEntry<Rows> : unknown;
