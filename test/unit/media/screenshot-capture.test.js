@@ -114,14 +114,16 @@ describe("screenshot", () => {
 });
 
 describe("screenshot batches", () => {
-  test("captures every viewport in one browser", async () => {
+  test("identifies a failed viewport and captures the others", async () => {
     await withTempDirAsync("screenshot-all", async (outputDir) => {
+      page.screenshot.mockRejectedValueOnce(new Error("write failed"));
       const { results, errors } = await screenshotAllViewports("/about/", {
         outputDir,
       });
-      expect(errors).toEqual([]);
+      expect(errors).toEqual([
+        { pagePath: "/about/", viewport: "mobile", error: "write failed" },
+      ]);
       expect(results.map((r) => r.viewport)).toEqual([
-        "mobile",
         "tablet",
         "desktop",
         "full-page",
