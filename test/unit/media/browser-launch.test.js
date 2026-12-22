@@ -1,59 +1,98 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-  BROWSER_ARGS,
-  ensureBrowserInstalled,
-  launchChromeHeadless,
-} from "#media/browser-utils.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { lighthouse, lighthouseMultiple } from "#media/lighthouse.js";
+import { withTempDirAsync } from "#test/test-utils.js";
 
-const launchMock = vi.fn(() => Promise.resolve({ port: 9222 }));
-// Points at a path that really exists (this node binary) or really
-// doesn't, so ensureBrowserInstalled runs against genuine fs state.
-const executablePathMock = vi.fn();
-
-vi.mock("chrome-launcher", () => ({ launch: launchMock }));
-vi.mock("playwright", () => ({
-  chromium: { executablePath: (...args) => executablePathMock(...args) },
+const executablePath = vi.fn();
+const run = vi.fn();
+const close = vi.fn();
+const createBrowserContext = vi.fn(() => ({
+  newPage: vi.fn(),
+  close: vi.fn(),
 }));
+const launch = vi.fn(() => ({ createBrowserContext, close }));
+vi.mock("playwright", () => ({ chromium: { executablePath } }));
+vi.mock("puppeteer-core", () => ({ launch }));
+vi.mock("lighthouse", () => ({ default: run }));
 
-describe("launchChromeHeadless", () => {
-  test("launches chrome headless with the sandboxed flags", async () => {
-    const chrome = await launchChromeHeadless("/fake/chromium");
-
-    expect(chrome).toEqual({ port: 9222 });
-    expect(launchMock).toHaveBeenCalledWith({
-      chromePath: "/fake/chromium",
-      chromeFlags: ["--headless", ...BROWSER_ARGS],
-    });
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("CHROME_PATH", "");
+  executablePath.mockReturnValue(process.execPath);
+  run.mockResolvedValue({
+    report: "audit report",
+    lhr: { categories: { seo: { score: 0.8 } } },
   });
 });
+afterEach(() => vi.unstubAllEnvs());
 
-describe("ensureBrowserInstalled", () => {
-  afterEach(() => {
-    delete process.env.CHROME_PATH;
-  });
-
-  test("returns the executable path when it exists", async () => {
-    executablePathMock.mockReturnValue(process.execPath);
-
-    await expect(ensureBrowserInstalled()).resolves.toBe(process.execPath);
-  });
-
-  test("prefers a CHROME_PATH override over Playwright's browser", async () => {
-    process.env.CHROME_PATH = process.execPath;
-    executablePathMock.mockReturnValue("/definitely/missing/chromium");
-
-    await expect(ensureBrowserInstalled()).resolves.toBe(process.execPath);
-  });
-
-  test("throws install guidance when the browser is missing", async () => {
-    executablePathMock.mockReturnValue("/definitely/missing/chromium");
-    const errorSpy = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
-
-    await expect(ensureBrowserInstalled()).rejects.toThrow(
-      "npx playwright install chromium",
+test("audits serially in fresh contexts and continues after failure", () =>
+  withTempDirAsync("audit-pages", async (outputDir) => {
+    run.mockRejectedValueOnce(new Error("navigation failed"));
+    const { results, errors } = await lighthouseMultiple(["/bad/", "/ok/"], {
+      outputDir,
+      format: "json",
+      thresholds: { seo: 0.9 },
+    });
+    expect(errors).toEqual([{ pagePath: "/bad/", error: "navigation failed" }]);
+    expect(results.map((r) => r.path)).toEqual([join(outputDir, "ok.json")]);
+    expect(readFileSync(results[0].path, "utf8")).toBe("audit report");
+    expect(results[0].thresholds.failures).toEqual([
+      { category: "seo", actual: 80, expected: 90 },
+    ]);
+    expect(launch).toHaveBeenCalledOnce();
+    expect(createBrowserContext).toHaveBeenCalledTimes(2);
+    const [first, second] = createBrowserContext.mock.results;
+    expect(first.value.close.mock.invocationCallOrder[0]).toBeLessThan(
+      createBrowserContext.mock.invocationCallOrder[1],
     );
-    errorSpy.mockRestore();
-  });
+    expect(second.value.close).toHaveBeenCalledBefore(close);
+    expect(close).toHaveBeenCalledOnce();
+  }));
+
+test("a single audit uses CHROME_PATH and returns only audited scores", () =>
+  withTempDirAsync("audit-one", async (outputDir) => {
+    vi.stubEnv("CHROME_PATH", process.execPath);
+    executablePath.mockReturnValue("/missing/chromium");
+    const result = await lighthouse("/", {
+      outputDir,
+      onlyCategories: ["seo"],
+    });
+    expect(result.path).toBe(join(outputDir, "home.html"));
+    expect(result.scores).toEqual({ seo: 0.8 });
+    expect(result.thresholds.passed).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+  }));
+
+test.each([
+  ["news/first/", "http://localhost:9/news/first/"],
+  ["/news/first/", "http://localhost:9/news/first/"],
+  ["https://example.com/x", "https://example.com/x"],
+])("audits %s and writes the explicit report path", (path, url) =>
+  withTempDirAsync("audit-path", async (dir) => {
+    const outputPath = join(dir, "nested", "report.html");
+    const result = await lighthouse(path, {
+      baseUrl: "http://localhost:9",
+      outputPath,
+    });
+    expect(result.url).toBe(url);
+    expect(readFileSync(outputPath, "utf8")).toBe("audit report");
+  }));
+
+test("an absent report rejects the audit and releases the browser", () =>
+  withTempDirAsync("audit-missing", async (outputDir) => {
+    run.mockResolvedValueOnce(undefined);
+    await expect(lighthouse("/missing/", { outputDir })).rejects.toThrow(
+      "Lighthouse returned no result for http://localhost:8080/missing/",
+    );
+    expect(close).toHaveBeenCalledOnce();
+  }));
+
+test("a missing Chromium executable gives installation guidance", async () => {
+  executablePath.mockReturnValue("/definitely/missing/chromium");
+  await expect(lighthouse("/")).rejects.toThrow(
+    "npx playwright install chromium",
+  );
+  expect(launch).not.toHaveBeenCalled();
 });
