@@ -1,7 +1,6 @@
 import { writeFileSync } from "node:fs";
 /* jscpd:ignore-start -- shared browser automation import block */
 import {
-  buildUrl,
   createBatchRunner,
   createPathContext,
   DEFAULT_BASE_URL,
@@ -12,34 +11,31 @@ import {
   launchChromeHeadless,
   log,
   prepareOutputDir,
-  sanitizePagePath,
-  startServer,
 } from "#media/browser-utils.js";
 
 /* jscpd:ignore-end */
 
-const CATEGORIES = frozenObject({
-  performance: "performance",
-  accessibility: "accessibility",
-  "best-practices": "best-practices",
-  seo: "seo",
-});
+export const CATEGORIES = [
+  "performance",
+  "accessibility",
+  "best-practices",
+  "seo",
+];
 
 const DEFAULT_OPTIONS = frozenObject({
   outputDir: getDefaultOutputDir("lighthouse-reports"),
   outputPath: null,
   baseUrl: DEFAULT_BASE_URL,
   timeout: DEFAULT_TIMEOUT,
-  categories: Object.keys(CATEGORIES),
+  categories: CATEGORIES,
   format: "html",
   onlyCategories: null,
   thresholds: null,
 });
 
-/** @typedef {import("#media/browser-utils.js").OperationContext<typeof DEFAULT_OPTIONS>} LighthouseContext */
-
-/** @type {Record<string, string>} */
-const FORMAT_EXTENSIONS = { html: "html", json: "json", csv: "csv" };
+/** @param {string | undefined} format */
+const reportFormat = (format) =>
+  format === "json" || format === "csv" ? format : "html";
 
 /**
  * @param {string} url
@@ -54,10 +50,7 @@ export const runLighthouse = async (url, outputPath, options) => {
       url,
       {
         port: chrome.port,
-        output:
-          options.format === "json" || options.format === "csv"
-            ? options.format
-            : "html",
+        output: reportFormat(options.format),
         logLevel: "error",
         onlyCategories: options.onlyCategories || options.categories,
       },
@@ -70,14 +63,6 @@ export const runLighthouse = async (url, outputPath, options) => {
       },
     );
   };
-
-  /** @param {any} lhr */
-  const extractScores = (lhr) => ({
-    performance: lhr.categories.performance?.score,
-    accessibility: lhr.categories.accessibility?.score,
-    "best-practices": lhr.categories["best-practices"]?.score,
-    seo: lhr.categories.seo?.score,
-  });
 
   /**
    * @param {Record<string, number | null | undefined>} scores
@@ -108,7 +93,12 @@ export const runLighthouse = async (url, outputPath, options) => {
       outputPath,
       Array.isArray(result.report) ? result.report.join("") : result.report,
     );
-    const scores = extractScores(result.lhr);
+    const scores = Object.fromEntries(
+      Object.entries(result.lhr.categories).map(([name, { score }]) => [
+        name,
+        score,
+      ]),
+    );
     return {
       success: true,
       path: outputPath,
@@ -134,32 +124,15 @@ export const runLighthouse = async (url, outputPath, options) => {
  * @param {object} [options]
  */
 export const lighthouse = async (pagePath, options = {}) => {
-  /** @param {string} fmt */
-  const formatExtension = (fmt) => FORMAT_EXTENSIONS[fmt] || "html";
-  const context = createPathContext(pagePath, DEFAULT_OPTIONS, options, {
-    extension: (opts) => formatExtension(opts.format),
-  });
+  const context = createPathContext(
+    pagePath,
+    DEFAULT_OPTIONS,
+    options,
+    (opts) => `.${reportFormat(opts.format)}`,
+  );
   log(`Running Lighthouse on ${context.url}`);
 
-  const result = await runLighthouse(
-    context.url,
-    context.outputPath,
-    context.opts,
-  );
-  /** @param {number | null} s */
-  const formatScore = (s) => (s === null ? "N/A" : `${Math.round(s * 100)}`);
-  const scoreStr = Object.entries(result.scores)
-    .map(([k, v]) => `${k}: ${formatScore(v)}`)
-    .join(", ");
-
-  log(`Lighthouse complete: ${scoreStr}`);
-  log(`Report saved: ${result.path}`);
-  return result;
+  return runLighthouse(context.url, context.outputPath, context.opts);
 };
 
 export const lighthouseMultiple = createBatchRunner(lighthouse);
-
-export const getCategories = () => ({ ...CATEGORIES });
-
-// Re-export shared utilities
-export { buildUrl, sanitizePagePath, startServer };

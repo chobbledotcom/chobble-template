@@ -32,28 +32,25 @@ const DEFAULT_OPTIONS = frozenObject({
 });
 
 /**
+ * Browser.newPage gives each capture its own context, closed with the page.
+ * @param {import("playwright").Browser} browser
  * @param {string} pagePath
- * @param {object} [options]
+ * @param {object} options
  */
-export const screenshot = async (pagePath, options = {}) => {
+const capturePage = async (browser, pagePath, options) => {
   const { url, outputPath, opts } = createPathContext(
     pagePath,
     DEFAULT_OPTIONS,
     options,
-    {
-      suffix: ({ viewport }) => (viewport === "desktop" ? "" : `-${viewport}`),
-      extension: "png",
-    },
+    ({ viewport }) => (viewport === "desktop" ? ".png" : `-${viewport}.png`),
   );
   log(`Taking screenshot of ${url} (${opts.viewport})`);
-
-  /** @param {import("playwright").Browser} browser */
-  const capturePage = async (browser) => {
-    const page = await browser.newPage({
-      viewport: VIEWPORTS[opts.viewport] || VIEWPORTS.desktop,
-      deviceScaleFactor: 1,
-      reducedMotion: "reduce",
-    });
+  prepareOutputDir(outputPath);
+  const page = await browser.newPage({
+    viewport: VIEWPORTS[opts.viewport] || VIEWPORTS.desktop,
+    reducedMotion: "reduce",
+  });
+  try {
     await page.goto(url, {
       waitUntil: "domcontentloaded",
       timeout: opts.timeout,
@@ -64,22 +61,48 @@ export const screenshot = async (pagePath, options = {}) => {
       path: outputPath,
       fullPage: opts.viewport === "full-page",
     });
-  };
-
-  const { chromium } = await import("playwright");
-  const executablePath = await ensureBrowserInstalled();
-  prepareOutputDir(outputPath);
-  const browser = await chromium.launch({ args: BROWSER_ARGS, executablePath });
-  try {
-    await capturePage(browser);
   } finally {
-    await browser.close();
+    await page.close();
   }
   log(`Screenshot saved: ${outputPath}`);
   return { success: true, path: outputPath, url, viewport: opts.viewport };
 };
 
-export const screenshotMultiple = createBatchRunner(screenshot);
+/**
+ * @template T
+ * @param {(capture: (path: string, options: object) => ReturnType<typeof capturePage>) => Promise<T>} run
+ */
+const withScreenshots = (run) => {
+  const launch = async () => {
+    const { chromium } = await import("playwright");
+    const executablePath = await ensureBrowserInstalled();
+    return chromium.launch({ args: BROWSER_ARGS, executablePath });
+  };
+
+  return launch().then(
+    async (browser) => {
+      try {
+        return await run(capturePage.bind(null, browser));
+      } finally {
+        await browser.close();
+      }
+    },
+    // A single shot rejects; batch callers report the failure for each target.
+    (error) => run(() => Promise.reject(error)),
+  );
+};
+
+/** @param {string} pagePath */
+export const screenshot = (pagePath, options = {}) =>
+  withScreenshots((capture) => capture(pagePath, options));
+
+/** @param {string[]} paths */
+export const screenshotMultiple = async (paths, options = {}) => {
+  if (!paths.length) return { results: [], errors: [] };
+  return withScreenshots((capture) =>
+    createBatchRunner(capture)(paths, options),
+  );
+};
 
 /**
  * @param {string} pagePath
@@ -87,13 +110,15 @@ export const screenshotMultiple = createBatchRunner(screenshot);
  */
 export const screenshotAllViewports = (pagePath, options = {}) => {
   const viewportNames = Object.keys(VIEWPORTS);
-  return runBatchOperations(
-    viewportNames,
-    (viewport) => screenshot(pagePath, { ...options, viewport }),
-    (i, reason) => ({
-      pagePath,
-      viewport: viewportNames[i],
-      error: reason.message,
-    }),
+  return withScreenshots((capture) =>
+    runBatchOperations(
+      viewportNames,
+      (viewport) => capture(pagePath, { ...options, viewport }),
+      (i, reason) => ({
+        pagePath,
+        viewport: viewportNames[i],
+        error: reason.message,
+      }),
+    ),
   );
 };

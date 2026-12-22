@@ -71,61 +71,32 @@ const showViewports = () => {
 };
 
 /**
- * @param {any[]} results
- * @param {(result: any) => string} getKey
+ * @param {string | string[]} input - One path for all viewports or a list of pages
+ * @param {object} options
  */
-const logCaptureResults = (results, getKey) => {
+const captureBatch = async (input, options) => {
+  const multiple = Array.isArray(input);
+  const description = multiple
+    ? `${input.length} pages`
+    : `${input} in all viewports`;
+  console.log(`\nTaking screenshots of ${description}...`);
+  const { results, errors } = multiple
+    ? await screenshotMultiple(input, options)
+    : await screenshotAllViewports(input, options);
+  console.log(`\nCompleted: ${results.length} screenshots`);
   for (const result of results) {
-    console.log(`  ${getKey(result)}: ${result.path}`);
+    console.log(`  ${multiple ? result.url : result.viewport}: ${result.path}`);
   }
+  return logErrors(errors, (err) => (multiple ? err.pagePath : err.viewport));
 };
-
-/**
- * @param {(input: any, options: object) => Promise<{ results: any[], errors: any[] }>} screenshotFn
- * @param {(input: any) => string} getDescription
- * @param {(result: any) => string} resultKey
- * @param {(err: any) => string} errorKey
- * @returns {(input: any, options: object) => Promise<boolean>}
- */
-const createBatchHandler =
-  (screenshotFn, getDescription, resultKey, errorKey) =>
-  async (input, options) => {
-    console.log(`\nTaking screenshots of ${getDescription(input)}...`);
-    const { results, errors } = await screenshotFn(input, options);
-    console.log(`\nCompleted: ${results.length} screenshots`);
-    logCaptureResults(results, resultKey);
-    return logErrors(errors, errorKey);
-  };
-
-const handleAllViewports = createBatchHandler(
-  screenshotAllViewports,
-  (p) => `${p} in all viewports`,
-  (r) => r.viewport,
-  (e) => e.viewport,
-);
-
-const handleMultiplePages = createBatchHandler(
-  screenshotMultiple,
-  (ps) => `${ps.length} pages`,
-  (r) => r.url,
-  (e) => e.pagePath,
-);
 
 /**
  * @param {string} pagePath
  * @param {object} options
  */
 const captureSinglePage = async (pagePath, options) => {
-  const result = await screenshot(pagePath, options);
-  console.log(`\nScreenshot saved: ${result.path}`);
+  await screenshot(pagePath, options);
   return false;
-};
-
-/** @param {{ isMultiple: boolean, values: Record<string, unknown> }} parsed */
-export const selectHandler = ({ isMultiple, values }) => {
-  if (values["all-viewports"]) return handleAllViewports;
-  if (isMultiple) return handleMultiplePages;
-  return captureSinglePage;
 };
 
 export const buildOptions = optionsBuilder((values) => ({
@@ -151,5 +122,6 @@ await runCliWhenMain(import.meta.url, PARSE_OPTIONS, USAGE, {
   extraExitChecks: (values) => {
     if (values["list-viewports"]) showViewports();
   },
-  selectHandler,
+  selectHandler: ({ isMultiple, values }) =>
+    isMultiple || values["all-viewports"] ? captureBatch : captureSinglePage,
 });

@@ -1,12 +1,17 @@
 import { join } from "node:path";
-import { describe, expect, test, vi } from "vitest";
-import { screenshot, screenshotAllViewports } from "#media/screenshot.js";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  screenshot,
+  screenshotAllViewports,
+  screenshotMultiple,
+} from "#media/screenshot.js";
 import { withTempDirAsync } from "#test/test-utils.js";
 
 const page = {
   goto: vi.fn(() => Promise.resolve()),
   waitForTimeout: vi.fn(() => Promise.resolve()),
   screenshot: vi.fn(() => Promise.resolve()),
+  close: vi.fn(),
 };
 const browser = {
   newPage: vi.fn(() => Promise.resolve(page)),
@@ -15,15 +20,14 @@ const browser = {
 const launchMock = vi.fn(() => Promise.resolve(browser));
 
 vi.mock("playwright", () => ({
-  chromium: { launch: (...args) => launchMock(...args) },
+  chromium: { launch: launchMock },
 }));
-// Browser presence is checked for real in browser-launch.test.js; here it
-// is stubbed because concurrent dynamic imports of a mocked module can
-// race past the mock registry and load the real playwright.
-vi.mock("#media/browser-utils.js", async (importOriginal) => ({
-  ...(await importOriginal()),
-  ensureBrowserInstalled: () => Promise.resolve(process.execPath),
-}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("CHROME_PATH", process.execPath);
+});
+afterEach(() => vi.unstubAllEnvs());
 
 describe("screenshot", () => {
   test("navigates and captures with the requested viewport", async () => {
@@ -82,11 +86,11 @@ describe("screenshot", () => {
 
   test("closes Chromium when navigation fails", async () => {
     await withTempDirAsync("screenshot-failure", async (outputDir) => {
-      browser.close.mockClear();
       page.goto.mockRejectedValueOnce(new Error("navigation failed"));
       await expect(screenshot("/", { outputDir })).rejects.toThrow(
         "navigation failed",
       );
+      expect(page.close).toHaveBeenCalledOnce();
       expect(browser.close).toHaveBeenCalledOnce();
     });
   });
@@ -109,27 +113,51 @@ describe("screenshot", () => {
   });
 });
 
-describe("screenshotAllViewports", () => {
-  // The four captures run concurrently, and concurrent dynamic imports of
-  // the mocked playwright can race past the mock registry - so this
-  // asserts the function's contract (one attempt per viewport, failures
-  // isolated per viewport) rather than all-success.
-  test("attempts every configured viewport and reports each outcome", async () => {
-    await withTempDirAsync("screenshot-all", async (dir) => {
+describe("screenshot batches", () => {
+  test("captures every viewport in one browser", async () => {
+    await withTempDirAsync("screenshot-all", async (outputDir) => {
       const { results, errors } = await screenshotAllViewports("/about/", {
-        outputDir: dir,
-        baseUrl: "http://localhost:9",
+        outputDir,
       });
-
-      const attempted = [
-        ...results.map((r) => r.viewport),
-        ...errors.map((e) => e.viewport),
-      ].sort();
-      expect(attempted).toEqual(["desktop", "full-page", "mobile", "tablet"]);
-      for (const err of errors) {
-        expect(err.pagePath).toBe("/about/");
-        expect(typeof err.error).toBe("string");
-      }
+      expect(errors).toEqual([]);
+      expect(results.map((r) => r.viewport)).toEqual([
+        "mobile",
+        "tablet",
+        "desktop",
+        "full-page",
+      ]);
+      expect(launchMock).toHaveBeenCalledOnce();
+      expect(page.close).toHaveBeenCalledTimes(4);
+      expect(browser.close).toHaveBeenCalledOnce();
     });
-  }, 10_000);
+  });
+
+  test("a failed page does not close the browser on its siblings", async () => {
+    await withTempDirAsync("screenshot-pages", async (outputDir) => {
+      page.goto.mockRejectedValueOnce(new Error("unreachable"));
+      const { results, errors } = await screenshotMultiple(["/bad/", "/ok/"], {
+        outputDir,
+      });
+      expect(errors).toEqual([{ pagePath: "/bad/", error: "unreachable" }]);
+      expect(results.map((r) => r.path)).toEqual([join(outputDir, "ok.png")]);
+      expect(launchMock).toHaveBeenCalledOnce();
+      expect(page.close).toHaveBeenCalledTimes(2);
+      expect(browser.close).toHaveBeenCalledOnce();
+    });
+  });
+
+  test("reports launch failures for every requested path", async () => {
+    launchMock.mockRejectedValueOnce(new Error("cannot start"));
+    const { errors } = await screenshotMultiple(["/one/", "/two/"]);
+    expect(errors).toEqual([
+      { pagePath: "/one/", error: "cannot start" },
+      { pagePath: "/two/", error: "cannot start" },
+    ]);
+    expect(launchMock).toHaveBeenCalledOnce();
+  });
+
+  test("an empty list needs no browser", async () => {
+    expect(await screenshotMultiple([])).toEqual({ results: [], errors: [] });
+    expect(launchMock).not.toHaveBeenCalled();
+  });
 });
