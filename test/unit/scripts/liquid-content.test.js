@@ -16,6 +16,23 @@ const checkContent = (files) =>
 test("checks each render with its own page data, pagination, tags and local bindings", () => {
   const result = checkContent({
     "src/pages/blank.md": "---\nblocks:\n---",
+    "src/pages/blank-computed.md": `---
+blocks:
+eleventyComputed:
+  blocks[0].type: markdown
+  blocks[0].content: Hello
+---`,
+    "src/pages/null-computed.md": `---
+blocks: null
+eleventyComputed:
+  blocks[0].type: markdown
+  blocks[0].content: Hello
+---`,
+    "src/pages/nested-computed.md": `---
+blocks: [{ type: stats, items: null }]
+eleventyComputed:
+  blocks[0].items[0]: "2|Pages"
+---`,
     "src/pages/null.md": "---\nblocks: null\n---",
     "src/pages/disabled.md": "---\nblocks: false\n---",
     "src/pages/blocks.md": `---
