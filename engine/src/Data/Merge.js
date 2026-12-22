@@ -8,6 +8,7 @@ export function isPlainObject(value) {
 	return prototype === null || prototype === Object.prototype;
 }
 
+/** @param {any} target @param {unknown} source @returns {any} */
 function mergeValue(target, source) {
 	if (Array.isArray(target) && Array.isArray(source)) return target.concat(source);
 	// Preserve the cascade's object branches unless explicitly overridden.
@@ -25,6 +26,7 @@ function mergeValue(target, source) {
 	return target;
 }
 
+/** @param {Record<string, unknown>} target @param {...object} sources */
 export function mergeData(target, ...sources) {
 	// JSON defaults can be the initial target rather than one of the sources.
 	if (isPlainObject(target)) {

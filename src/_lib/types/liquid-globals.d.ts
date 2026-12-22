@@ -1,12 +1,11 @@
 import type altTagsLookup from "#data/altTagsLookup.js";
-import type bodyClasses from "#data/body-classes.js";
 import type fonts from "#data/fonts.json";
 import type headerDecorations from "#data/header-decorations.json";
 import type headingDecorations from "#data/heading-decorations.json";
 import type lineStyles from "#data/line-styles.json";
 import type strings from "#data/strings.js";
 import type textDecoration from "#data/text-decoration.json";
-import type themeScssContent from "#data/themeScssContent.js";
+import type themeSource from "#data/themeSource.js";
 import type { SiteConfig } from "#lib/types/config.js";
 import type {
   BaseItemData,
@@ -105,13 +104,12 @@ type LoadedData<Files> = {
 type DataFiles = LoadedData<{
   strings: typeof strings;
   altTagsLookup: typeof altTagsLookup;
-  "body-classes": typeof bodyClasses;
   fonts: typeof fonts;
   "header-decorations": typeof headerDecorations;
   "heading-decorations": typeof headingDecorations;
   "line-styles": typeof lineStyles;
   "text-decoration": typeof textDecoration;
-  themeScssContent: typeof themeScssContent;
+  themeSource: typeof themeSource;
 }>;
 
 export type Globals = Omit<BaseItemData, keyof ComputedFields> & PageFields & ComputedFields & DataFiles & {
