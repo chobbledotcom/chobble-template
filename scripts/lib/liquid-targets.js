@@ -142,21 +142,21 @@ const literalName = (key) => {
   if (key.type === "Literal") return String(key.value);
 };
 
+/** @param {import("oxc-parser").ObjectExpression} object */
+const namedProperties = (object) =>
+  object.properties.flatMap((entry) => {
+    if (entry.type !== "Property" || entry.computed) return [];
+    const key = literalName(entry.key);
+    return key === undefined ? [] : [{ key, value: entry.value }];
+  });
+
 /** @param {import("oxc-parser").ObjectExpression} object @param {string} source */
 const directoryMap = (object, source) =>
   Object.fromEntries(
-    object.properties.flatMap((entry) => {
-      if (
-        entry.type !== "Property" ||
-        entry.computed ||
-        entry.value.type !== "ObjectExpression"
-      )
-        return [];
-      const { key, value } = entry;
-      const dir = literalName(key);
-      if (dir === undefined) return [];
+    namedProperties(object).flatMap(({ key, value }) => {
+      if (value.type !== "ObjectExpression") return [];
       const fields = source.slice(value.start, value.end);
-      return [[dir, literalCollectionFields(fields, dir)]];
+      return [[key, literalCollectionFields(fields, key)]];
     }),
   );
 
@@ -228,25 +228,16 @@ const configuredFields = ({ config, modules }) => {
   return defaults;
 };
 
-/** @param {import("oxc-parser").ObjectPropertyKind} entry */
-const literalEntry = (entry) => {
-  if (entry.type !== "Property" || entry.computed) return [];
-  const key = literalName(entry.key);
-  if (key === undefined) return [];
-  const { value } = entry;
-  return [
-    [
+/** @param {import("oxc-parser").ObjectExpression} object */
+const stringMap = (object) =>
+  Object.fromEntries(
+    namedProperties(object).map(({ key, value }) => [
       key,
       value.type === "Literal" && typeof value.value === "string"
         ? value.value
         : true,
-    ],
-  ];
-};
-
-/** @param {import("oxc-parser").ObjectExpression} object */
-const stringMap = (object) =>
-  Object.fromEntries(object.properties.flatMap(literalEntry));
+    ]),
+  );
 
 /** @param {import("oxc-parser").ObjectExpression} object */
 const dirEntries = (object) =>

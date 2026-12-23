@@ -5,13 +5,7 @@ import {
   lighthouse,
   lighthouseMultiple,
 } from "#media/lighthouse.js";
-import {
-  browserCommand,
-  COMMON_OPTIONS_HELP,
-  logErrors,
-  runCli,
-  usageError,
-} from "#scripts/cli-utils.js";
+import { browserCommand, COMMON_OPTIONS_HELP } from "#scripts/cli-utils.js";
 import { runIfMain } from "#scripts/lib/is-main-module.js";
 
 const USAGE = `
@@ -72,8 +66,9 @@ const logAudit = (result) => {
 /**
  * @param {string | string[]} input
  * @param {object} options
+ * @param {import("#scripts/cli-utils.js").BrowserCliHelpers["logErrors"]} logErrors
  */
-const auditPages = async (input, options) => {
+const auditPages = async (input, options, logErrors) => {
   if (!Array.isArray(input)) {
     const result = await lighthouse(input, options);
     logAudit(result);
@@ -100,12 +95,15 @@ export const lighthouseMain = browserCommand(
       threshold: { type: "string", multiple: true },
     },
   },
-  async (parsed) => {
+  async (parsed, cli) => {
     const thresholds = parsed.values.threshold?.map((arg) => {
       const [category, value] = arg.split("=");
       const score = Number.parseInt(value, 10);
       if (Number.isNaN(score) || score < 0 || score > 100) {
-        usageError(`Invalid threshold: ${arg}. Score must be 0-100.`, USAGE);
+        cli.usageError(
+          `Invalid threshold: ${arg}. Score must be 0-100.`,
+          USAGE,
+        );
       }
       return [category, score / 100];
     });
@@ -114,7 +112,9 @@ export const lighthouseMain = browserCommand(
       format: parsed.values.format,
       thresholds: thresholds && Object.fromEntries(thresholds),
     };
-    await runCli(parsed, options, auditPages);
+    await cli.runCli(parsed, options, (input, runOptions) =>
+      auditPages(input, runOptions, cli.logErrors),
+    );
   },
 );
 

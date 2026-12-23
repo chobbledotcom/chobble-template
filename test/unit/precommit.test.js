@@ -22,23 +22,6 @@ describe("precommit step environment", () => {
   });
 });
 
-/**
- * Assert that all expected strings appear in the errors array.
- * Uses functional iteration to verify each expectation independently.
- * Provides clear error messages when a specific string is not found.
- *
- * @param {Array<string>} errors - Array of error strings to search
- * @param {...string} expectedStrings - Strings that should appear in errors
- *
- * @example
- * expectErrorsToInclude(errors, "Unused files", "Unused exports");
- */
-const expectErrorsToInclude = (errors, ...expectedStrings) => {
-  for (const str of expectedStrings) {
-    expect(errors.some((e) => e.includes(str))).toBe(true);
-  }
-};
-
 /** Assert that errors contain the ❌ indicator */
 const expectErrorsHaveIndicator = (errors) =>
   expect(errors.some((e) => e.includes("❌"))).toBe(true);
@@ -82,12 +65,11 @@ Unlisted dependencies (1)
     const errors = extractErrorsFromOutput(knipOutput);
 
     // Should capture the summary lines
-    expectErrorsToInclude(
-      errors,
+    expectErrorsInclude(
       "Unused files",
       "Unused exports",
       "Unused dependencies",
-    );
+    )(errors);
   });
 
   test("extractErrorsFromOutput correctly parses jscpd errors", () => {
@@ -411,13 +393,12 @@ Unlisted dependencies (1)
 
     const errors = extractErrorsFromOutput(realKnipOutput);
 
-    expectErrorsToInclude(
-      errors,
+    expectErrorsInclude(
       "Unused files",
       "Unused exports",
       "Unused dependencies",
       "Unlisted dependencies",
-    );
+    )(errors);
 
     // Should have captured the summary lines
     expect(errors.length).toBeGreaterThan(0);

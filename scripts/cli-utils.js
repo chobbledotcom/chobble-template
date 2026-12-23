@@ -45,9 +45,13 @@ const parseBrowserArgs = (tool, args) => {
 };
 
 /**
+ * @typedef {{ runCli: typeof runCli, logErrors: typeof logErrors, usageError: typeof usageError }} BrowserCliHelpers
+ */
+
+/**
  * @template {import("node:util").ParseArgsOptionsConfig} T
  * @param {BrowserTool<T>} tool
- * @param {(parsed: ReturnType<typeof parseBrowserArgs<T>>) => Promise<void>} command
+ * @param {(parsed: ReturnType<typeof parseBrowserArgs<T>>, helpers: BrowserCliHelpers) => Promise<void>} command
  * @returns {(args?: string[]) => Promise<void>}
  */
 export const browserCommand = (tool, command) => async (args) => {
@@ -58,7 +62,7 @@ export const browserCommand = (tool, command) => async (args) => {
       `\nAvailable ${tool.list}:\n  ${tool.items().join("\n  ")}`,
     );
   }
-  await command(parsed);
+  await command(parsed, { runCli, logErrors, usageError });
 };
 
 /** @typedef {ReturnType<typeof parseBrowserArgs<{}>>} Invocation */

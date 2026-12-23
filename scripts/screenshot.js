@@ -6,17 +6,8 @@ import {
   screenshotMultiple,
   VIEWPORTS,
 } from "#media/screenshot.js";
-/* jscpd:ignore-start -- shared browser CLI imports */
-import {
-  browserCommand,
-  COMMON_OPTIONS_HELP,
-  logErrors,
-  runCli,
-  usageError,
-} from "#scripts/cli-utils.js";
+import { browserCommand, COMMON_OPTIONS_HELP } from "#scripts/cli-utils.js";
 import { runIfMain } from "#scripts/lib/is-main-module.js";
-
-/* jscpd:ignore-end */
 
 const USAGE = `
 Screenshot Tool - Capture screenshots of rendered pages
@@ -58,8 +49,9 @@ Examples:
 /**
  * @param {string | string[]} input - One path for all viewports or a list of pages
  * @param {object} options
+ * @param {import("#scripts/cli-utils.js").BrowserCliHelpers["logErrors"]} logErrors
  */
-const captureBatch = async (input, options) => {
+const captureBatch = async (input, options, logErrors) => {
   const multiple = Array.isArray(input);
   const description = multiple
     ? `${input.length} pages`
@@ -89,20 +81,24 @@ export const screenshotMain = browserCommand(
       "all-viewports": { type: "boolean", short: "a" },
     },
   },
-  async (parsed) => {
+  async (parsed, cli) => {
     const all = parsed.values["all-viewports"];
     if (all && parsed.positionals.length > 1) {
-      usageError("--all-viewports takes exactly one page path", USAGE);
+      cli.usageError("--all-viewports takes exactly one page path", USAGE);
     }
     if (all && parsed.values.output) {
-      usageError("--output cannot be used with --all-viewports", USAGE);
+      cli.usageError("--output cannot be used with --all-viewports", USAGE);
     }
-    await runCli(
+    await cli.runCli(
       parsed,
       { viewport: parsed.values.viewport },
       async (input, options) => {
-        if (all) return captureBatch(parsed.positionals[0], options);
-        if (Array.isArray(input)) return captureBatch(input, options);
+        if (all) {
+          return captureBatch(parsed.positionals[0], options, cli.logErrors);
+        }
+        if (Array.isArray(input)) {
+          return captureBatch(input, options, cli.logErrors);
+        }
         await screenshot(input, options);
         return false;
       },

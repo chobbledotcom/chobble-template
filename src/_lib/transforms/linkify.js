@@ -136,42 +136,36 @@ const formatUrlDisplay = (url) =>
     .replace(/\/$/, "");
 
 /**
- * Create a simple anchor element with href and display text
- * @param {*} document
- * @param {string} href
- * @param {string} text
- * @returns {HTMLAnchorElement}
+ * @param {number} phoneLen
+ * @param {string} [flags]
  */
-const createSimpleLink = (document, href, text) => {
-  const link = document.createElement("a");
-  link.href = href;
-  link.textContent = text;
-  return link;
-};
+const phonePattern = (phoneLen, flags = "") =>
+  new RegExp(`\\b(\\d(?:\\s*\\d){${phoneLen - 1}})\\b`, flags);
 
 /**
- * Replace each text node whose parsed parts contain the link type with a
- * fragment built by the given node factory. The shared core of every
- * linkify transform.
+ * Replace matched text nodes with anchor elements or plain text nodes.
  * @param {*} document
- * @param {Text[]} textNodes
- * @param {(text: string) => TextPart[]} parser
- * @param {string} linkType
- * @param {(part: TextPart) => Node} createNode
+ * @param {Text[]} nodes
+ * @param {RegExp} pattern
+ * @param {"configLink" | "phone"} type
+ * @param {(value: string) => string} toHref
  */
-const replaceMatchedTextNodes = (
-  document,
-  textNodes,
-  parser,
-  linkType,
-  createNode,
-) => {
-  for (const textNode of textNodes) {
-    const parts = parser(textNode.textContent);
-    if (!parts.some((p) => p.type === linkType) || !textNode.parentNode)
-      continue;
+const linkifyMatches = (document, nodes, pattern, type, toHref) => {
+  /** @param {TextPart} part */
+  const toNode = (part) => {
+    if (part.type !== type) return document.createTextNode(part.value);
+    const link = document.createElement("a");
+    link.href = toHref(part.value);
+    link.textContent = part.value;
+    return link;
+  };
+  for (const textNode of nodes) {
+    const parts = parseTextByPattern(textNode.textContent, pattern, (value) => {
+      return { type, value };
+    });
+    if (!parts.some((p) => p.type === type) || !textNode.parentNode) continue;
     const fragment = document.createDocumentFragment();
-    for (const part of parts) fragment.appendChild(createNode(part));
+    for (const part of parts) fragment.appendChild(toNode(part));
     textNode.parentNode.replaceChild(fragment, textNode);
   }
 };
@@ -185,7 +179,7 @@ const replaceMatchedTextNodes = (
 const hasPhonePattern = (content, phoneLen) =>
   phoneLen !== undefined &&
   phoneLen > 0 &&
-  new RegExp(`\\b\\d(?:\\s*\\d){${phoneLen - 1}}\\b`).test(content);
+  phonePattern(phoneLen).test(content);
 
 /**
  * Linkify phone numbers in document
@@ -197,24 +191,13 @@ const linkifyPhones = (document, config) => {
     return;
   }
 
-  const phonePat = new RegExp(
-    `\\b(\\d(?:\\s*\\d){${config.phoneNumberLength - 1}})\\b`,
-    "g",
-  );
-  replaceMatchedTextNodes(
+  const pattern = phonePattern(config.phoneNumberLength, "g");
+  linkifyMatches(
     document,
-    collectTextNodes(document, document.body, phonePat),
-    (text) =>
-      parseTextByPattern(text, phonePat, (value) => ({ type: "phone", value })),
+    collectTextNodes(document, document.body, pattern),
+    pattern,
     "phone",
-    (part) =>
-      part.type === "phone"
-        ? createSimpleLink(
-            document,
-            `tel:${part.value.replace(/\s/g, "")}`,
-            part.value,
-          )
-        : document.createTextNode(part.value),
+    (value) => `tel:${value.replace(/\s/g, "")}`,
   );
 };
 
@@ -242,22 +225,15 @@ const linkifyConfigLinks = (document, linksMap) => {
   if (texts.length === 0) return;
 
   const pattern = buildConfigLinksPattern(texts);
-
-  replaceMatchedTextNodes(
+  const nodes = flatMap((prose) => collectTextNodes(document, prose, pattern))([
+    ...document.querySelectorAll(".prose"),
+  ]);
+  linkifyMatches(
     document,
-    flatMap((prose) => collectTextNodes(document, prose, pattern))([
-      ...document.querySelectorAll(".prose"),
-    ]),
-    (text) =>
-      parseTextByPattern(text, pattern, (value) => ({
-        type: "configLink",
-        value,
-      })),
+    nodes,
+    pattern,
     "configLink",
-    (part) =>
-      part.type === "configLink"
-        ? createSimpleLink(document, linksMap[part.value], part.value)
-        : document.createTextNode(part.value),
+    (value) => linksMap[value],
   );
 };
 

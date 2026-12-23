@@ -12,7 +12,11 @@ import {
   extractSlowTests,
   extractTestTotal,
 } from "#test/precommit/output.js";
-import { getNonCodeQualityTestFiles } from "#test/test-runner-utils.js";
+import {
+  COMMON_STEPS,
+  codeQualityTestsStep,
+  getNonCodeQualityTestFiles,
+} from "#test/test-runner-utils.js";
 
 const CACHE_DIR = join(ROOT_DIR, ".cache");
 const TEST_COUNT_CACHE = join(CACHE_DIR, "precommit-test-count");
@@ -82,18 +86,17 @@ export const getSteps = () => {
 
   return [
     { name: "install", cmd: ["npm", "install"] },
-    {
-      name: "tests:code-quality",
-      cmd: ["npx", "vitest", "run", "test/unit/code-quality"],
-    },
-    { name: "lint", cmd: ["npm", "run", "lint"] },
-    { name: "lint:scss", cmd: ["npm", "run", "lint:scss"] },
-    { name: "knip", cmd: ["npm", "run", "knip"] },
-    { name: "typecheck", cmd: ["npm", "run", "typecheck"] },
-    { name: "typecheck:runtime", cmd: ["npm", "run", "typecheck:runtime"] },
-    { name: "typecheck:strict", cmd: ["npm", "run", "typecheck:strict"] },
-    { name: "cpd", cmd: ["npm", "run", "cpd"] },
-    { name: "cpd:ratchet", cmd: ["npm", "run", "cpd:ratchet"] },
+    ...[
+      codeQualityTestsStep,
+      COMMON_STEPS.lint,
+      COMMON_STEPS.lintScss,
+      COMMON_STEPS.knip,
+      COMMON_STEPS.typecheck,
+      COMMON_STEPS.typecheckRuntime,
+      COMMON_STEPS.typecheckStrict,
+      COMMON_STEPS.cpd,
+      COMMON_STEPS.cpdRatchet,
+    ].map(({ name, cmd, args }) => ({ name, cmd: [cmd, ...args] })),
     {
       name: "tests",
       cmd: [

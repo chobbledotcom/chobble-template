@@ -47,6 +47,14 @@ const snippetPath = (name, baseDir, language = "") => {
 const loadSnippet = (file) =>
   fs.existsSync(file) ? parseFrontMatter(fs.readFileSync(file, "utf8")) : null;
 
+/**
+ * @param {string} name
+ * @param {string} baseDir
+ * @param {string} language
+ */
+const loadNamedSnippet = (name, baseDir, language) =>
+  loadSnippet(snippetPath(name, baseDir, language));
+
 const readSnippetData = memoize(
   /**
    * A snippet's frontmatter, empty when the snippet does not exist. Its
@@ -57,7 +65,7 @@ const readSnippetData = memoize(
    * @returns {SnippetData}
    */
   (name, baseDir = process.cwd(), language = "") => {
-    const data = loadSnippet(snippetPath(name, baseDir, language))?.data;
+    const data = loadNamedSnippet(name, baseDir, language)?.data;
     if (!data) return {};
     if (!data.blocks) return data;
     return {
@@ -76,7 +84,7 @@ const renderSnippet = memoize(
    * @param {string} [language]
    */
   (name, defaultString = "", baseDir = process.cwd(), language = "") => {
-    const parsed = loadSnippet(snippetPath(name, baseDir, language));
+    const parsed = loadNamedSnippet(name, baseDir, language);
     return parsed ? renderMarkdown(parsed.content) : defaultString;
   },
   { cacheKey: cacheKeyFromArgs },

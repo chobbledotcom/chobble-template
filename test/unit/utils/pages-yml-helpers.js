@@ -3,6 +3,20 @@
  */
 
 /**
+ * @param {unknown} node
+ * @param {(obj: Record<string, unknown>) => void} visit
+ */
+const walkYamlObjects = (node, visit) => {
+  if (Array.isArray(node)) {
+    for (const entry of node) walkYamlObjects(entry, visit);
+    return;
+  }
+  if (!node || typeof node !== "object") return;
+  visit(/** @type {Record<string, unknown>} */ (node));
+  for (const value of Object.values(node)) walkYamlObjects(value, visit);
+};
+
+/**
  * Walk a parsed Pages CMS YAML tree and collect every block reference
  * (`{name, component}` entries) from any `blocks:` list of a `type: block`
  * field — those are the block types actually reachable from the CMS UI.
@@ -12,16 +26,11 @@
  * @returns {Array<{name: string, component: string}>}
  */
 export const collectBlockReferences = (node, acc = []) => {
-  if (Array.isArray(node)) {
-    for (const entry of node) collectBlockReferences(entry, acc);
-    return acc;
-  }
-  if (node && typeof node === "object") {
-    if (node.type === "block" && Array.isArray(node.blocks)) {
-      acc.push(...node.blocks);
+  walkYamlObjects(node, (obj) => {
+    if (obj.type === "block" && Array.isArray(obj.blocks)) {
+      acc.push(...obj.blocks);
     }
-    for (const value of Object.values(node)) collectBlockReferences(value, acc);
-  }
+  });
   return acc;
 };
 
@@ -31,14 +40,9 @@ export const collectBlockReferences = (node, acc = []) => {
  * @returns {object[]}
  */
 export const collectReferenceFields = (node, acc = []) => {
-  if (Array.isArray(node)) {
-    for (const entry of node) collectReferenceFields(entry, acc);
-    return acc;
-  }
-  if (node && typeof node === "object") {
-    if (node.type === "reference") acc.push(node);
-    for (const value of Object.values(node)) collectReferenceFields(value, acc);
-  }
+  walkYamlObjects(node, (obj) => {
+    if (obj.type === "reference") acc.push(obj);
+  });
   return acc;
 };
 
