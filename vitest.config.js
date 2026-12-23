@@ -75,8 +75,11 @@ export default defineConfig({
       // each worker's vite transform variant, and the merged report showed
       // phantom misses for functions the tests demonstrably execute.
       provider: "istanbul",
-      // Report only files the tests actually load
-      // (all: false), and require full line/function coverage of them.
+      // Report only files loaded in-process by test/unit/** (all: false), and
+      // require 100% line/function coverage of those modules. Engine builds
+      // spawned as child processes in test/integration/**, tsc content-mapper
+      // runs, and browser bundles are not instrumented here; they are covered
+      // by typecheck:runtime, typecheck:strict, and behavioral integration tests.
       all: false,
       reporter: ["lcov", "text-summary"],
       reportsDirectory: "./coverage",

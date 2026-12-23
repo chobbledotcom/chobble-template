@@ -16,7 +16,7 @@ export default class ProjectDirectories {
 		this.apply({ input, output });
 	}
 
-	apply({ input, output, data = "_data", includes = "_includes", layouts }) {
+	apply({ input, output, data = "_data", includes = "_includes", layouts = undefined }) {
 		if (input) {
 			if (!statSync(input, { throwIfNoEntry: false })?.isDirectory()) {
 				throw new Error(`Expected an existing input directory, got "${input}".`);

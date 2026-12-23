@@ -17,7 +17,7 @@
 			"default": "./cli.js"
 		},
 		"./dev-server": {
-			"types": "./dev-server/server.d.ts",
+			"types": "./dev-server/types/server.d.ts",
 			"default": "./dev-server/server.js"
 		},
 		"./front-matter": {

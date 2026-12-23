@@ -90,6 +90,7 @@ export const getSteps = () => {
     { name: "lint:scss", cmd: ["npm", "run", "lint:scss"] },
     { name: "knip", cmd: ["npm", "run", "knip"] },
     { name: "typecheck", cmd: ["npm", "run", "typecheck"] },
+    { name: "typecheck:runtime", cmd: ["npm", "run", "typecheck:runtime"] },
     { name: "typecheck:strict", cmd: ["npm", "run", "typecheck:strict"] },
     { name: "cpd", cmd: ["npm", "run", "cpd"] },
     { name: "cpd:ratchet", cmd: ["npm", "run", "cpd:ratchet"] },

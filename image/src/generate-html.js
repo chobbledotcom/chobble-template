@@ -12,6 +12,11 @@ const candidates = (variants, sizes) => variants.length === 1
   ? { srcset: variants[0].url }
   : { srcset: variants.map(entry => entry.srcset).join(", "), sizes };
 
+/**
+ * @param {import("../types/index.d.ts").ImageMetadata} metadata
+ * @param {Record<string, any>} [attributes]
+ * @param {{ pictureAttributes?: Record<string, string>, whitespaceMode?: "inline" | "block" }} [options]
+ */
 export function generateHTML(metadata, attributes = {}, options = {}) {
   const { sizes, ...img } = attributes;
   if (img.alt === undefined) {

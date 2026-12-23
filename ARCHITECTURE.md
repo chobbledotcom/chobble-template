@@ -311,13 +311,25 @@ trusted workspace.
 
 `npm test` ([`test/run-tests.js`](test/run-tests.js)) runs checks in parallel
 lanes: code-quality tests; Biome lint; Stylelint for SCSS; knip for dead
-exports; typecheck plus a strict-mode ratchet; copy-paste detection with its
-own deletion-only ratchet; a full build followed by the axe-core WCAG 2.2 AA
-audit of every built page; unit tests with coverage thresholds; and
-integration tests that spawn real Eleventy builds.
+exports; `typecheck` and `typecheck:strict` for `src/`, `scripts/`, `bin/`,
+`.eleventy.js`, templates, content, CSS/SCSS, and `.pages.yml`;
+`typecheck:runtime` (`tsconfig.runtime.json`) for the locally owned
+`@chobble/engine` (`engine/`) and `@chobble/image` (`image/`) runtimes and
+their declarations; copy-paste detection with its own deletion-only ratchet; a
+full build followed by the axe-core WCAG 2.2 AA audit of every built page; unit
+tests with coverage thresholds; and integration tests that spawn real Eleventy
+builds.
 
-Two properties matter as much as the list:
+Verification scope is deliberately split by execution boundary:
 
+- **In-process unit coverage (`vitest.config.js`, `all: false`).** The 100%
+  line and function thresholds cover only modules loaded in-process by
+  `test/unit/**`. They do **not** measure child-process engine builds
+  (`engine/src/**`, `engine/dev-server/**`), `scripts/content-mapper.js`
+  invoked by `tsc`, or browser bundles under `src/_lib/public/**`; those paths
+  are checked statically by `typecheck:runtime` / `typecheck:strict` and
+  behaviorally by `test/integration/**`, compiler tests, `check:links`, and
+  `check:a11y`.
 - **The tests are fork-safe.** They read fixtures from `test/fixtures/`, not
   the fork's own content — in-process imports of `src/_data/*.json` are
   redirected there, and the test-site factory overlays the same fixtures.

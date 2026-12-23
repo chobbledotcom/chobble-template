@@ -3,9 +3,10 @@ const log = (message) => console.log(`[chobble] ${message}`);
 function refreshStyles(stylesheets) {
 	let matched = false;
 	for (const link of document.querySelectorAll('link[rel="stylesheet"][href]')) {
+		if (!(link instanceof HTMLLinkElement)) continue;
 		const url = new URL(link.href);
 		if (!stylesheets.includes(url.pathname)) continue;
-		url.searchParams.set("_bust", Date.now());
+		url.searchParams.set("_bust", String(Date.now()));
 		link.href = url.href;
 		matched = true;
 	}

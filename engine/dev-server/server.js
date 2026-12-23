@@ -140,12 +140,14 @@ export default class DevServer {
 				return res.end("Invalid URL");
 			}
 			const page = await resolvePage(this.#root, local);
-			if (page?.redirect) {
-				const canonical = pathname.endsWith("/") ? pathname.slice(0, -1) : `${pathname}/`;
-				res.writeHead(301, { Location: canonical + search });
-				return res.end();
+			if (page) {
+				if ("redirect" in page) {
+					const canonical = pathname.endsWith("/") ? pathname.slice(0, -1) : `${pathname}/`;
+					res.writeHead(301, { Location: canonical + search });
+					return res.end();
+				}
+				return sendFile(req, res, page, inject);
 			}
-			if (page) return sendFile(req, res, page, inject);
 		}
 		res.statusCode = 404;
 		const missing = await lookup(this.#root, path.join(this.#root, "404.html"));
@@ -170,7 +172,9 @@ export default class DevServer {
 				port = error.port + 1;
 			}
 		}
-		this.#url = new URL(`http://localhost:${this.#http.address().port}${this.prefix}`);
+		const address = this.#http.address();
+		const boundPort = typeof address === "object" && address ? address.port : port;
+		this.#url = new URL(`http://localhost:${boundPort}${this.prefix}`);
 		if (this.liveReload) {
 			this.#sockets = new WebSocketServer({ server: this.#http });
 			this.#sockets.on("error", this.#report);

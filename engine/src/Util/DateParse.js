@@ -13,11 +13,11 @@ export function fromISOtoDateUTC(value, inputPath) {
 	const date = new Date(`${year}-${month}-${day}`);
 	if (year === "-000000" || date.getUTCDate() !== Number(day)) throw invalid();
 	if (hour === undefined) return date;
-	if (zoneHour > 23 || hour > 24) throw invalid();
+	if (Number(zoneHour) > 23 || Number(hour) > 24) throw invalid();
 	if (hour === "24" && (Number(minute) || Number(second) || /[1-9]/.test(fraction))) throw invalid();
 	const offset = (Number(zoneHour) * 60 + Number(zoneMinute)) * (sign === "-" ? -1 : 1);
 	const milliseconds = fraction.slice(0, 3).padEnd(3, "0");
-	date.setUTCHours(hour, minute - offset, second, milliseconds);
+	date.setUTCHours(Number(hour), Number(minute) - offset, Number(second), Number(milliseconds));
 	if (Number.isNaN(date.getTime())) throw invalid();
 	return date;
 }

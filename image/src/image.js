@@ -146,6 +146,7 @@ export default class Image {
 
     if(!this.isRemoteUrl && !Buffer.isBuffer(this.src)) {
       // This *is* a duplicate read but we intentionally don’t cache or reuse to reduce memory usage
+      /** @type {Buffer | string} */
       let fileContents = fs.readFileSync(this.src);
 
       // If the file starts with whitespace or the '<' character, it might be SVG.

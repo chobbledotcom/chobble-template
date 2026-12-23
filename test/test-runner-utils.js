@@ -183,6 +183,11 @@ export const COMMON_STEPS = {
   lint: { name: "lint", cmd: "npm", args: ["run", "lint"] },
   lintScss: { name: "lint:scss", cmd: "npm", args: ["run", "lint:scss"] },
   typecheck: { name: "typecheck", cmd: "npm", args: ["run", "typecheck"] },
+  typecheckRuntime: {
+    name: "typecheck:runtime",
+    cmd: "npm",
+    args: ["run", "typecheck:runtime"],
+  },
   typecheckStrict: {
     name: "typecheck:strict",
     cmd: "npm",

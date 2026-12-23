@@ -11,7 +11,7 @@
 	},
 	"type": "module",
 	"exports": {
-		".": { "types": "./server.d.ts", "default": "./server.js" }
+		".": { "types": "./types/server.d.ts", "default": "./server.js" }
 	},
 	"engines": { "node": ">=22.15" },
 	"dependencies": {

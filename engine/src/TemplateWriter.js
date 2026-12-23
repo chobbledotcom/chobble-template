@@ -58,7 +58,7 @@ async function render(config, files, paths, changes, incremental) {
 	return { graph, skipCount: entries.size - counts.length, writeCount: counts.reduce((sum, count) => sum + count, styles) };
 }
 
-export async function writeSite(config, files, changes, { incremental }) {
+export async function writeSite(config, files, changes, { incremental = false } = {}) {
 	// A failed config reload leaves no successful build to update incrementally.
 	const inputs = incremental && config.usesGraph && changes.every((file) => config.directories.isTemplateFile(file))
 		? changes : [];
