@@ -1,4 +1,5 @@
-import { getData, setPageData } from "./Data/DataPath.js";
+import { dataPath, getData, setPageData } from "./Data/DataPath.js";
+import { checkReservedPath } from "./Util/ReservedData.js";
 
 // Paginate an array, keeping shared data (especially collections) out of the
 // per-page copies. Each page resolves its own permalink with the alias in scope.
@@ -13,6 +14,8 @@ export function* paginate(data, inputPath) {
 		}
 	}
 	const { data: key, size, alias, before } = options;
+	const aliasPath = alias ? dataPath(data, alias) : null;
+	if (aliasPath) checkReservedPath(aliasPath, inputPath);
 
 	const source = getData(data, key);
 	if (!Array.isArray(source)) {
@@ -34,7 +37,7 @@ export function* paginate(data, inputPath) {
 			page: { ...data.page },
 			pagination: { ...options, items: size === 1 ? [page] : page, pages, pageNumber },
 		};
-		if (alias) setPageData(variant, alias, page);
+		if (aliasPath) setPageData(variant, aliasPath, page);
 		yield variant;
 	}
 }

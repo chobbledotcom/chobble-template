@@ -1,16 +1,17 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { debuglog, styleText } from "node:util";
+import { dataPath, getData } from "./Data/DataPath.js";
 import { isPlainObject, mergeData } from "./Data/Merge.js";
 import TemplateContent from "./TemplateContent.js";
-import { defaultPermalink, outputLocations } from "./TemplatePermalink.js";
+import { assertOutputPath, defaultPermalink, outputLocations } from "./TemplatePermalink.js";
 import { layoutChain, renderLayout } from "./TemplateLayout.js";
 import { layoutKey, templateFileInfo } from "./TemplateFileSlug.js";
 import { resolveComputed } from "./Data/ComputedData.js";
 import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
-import { checkReservedData } from "./Util/ReservedData.js";
+import { checkReservedData, checkReservedPath } from "./Util/ReservedData.js";
 
 const debug = debuglog("chobble:template");
 
@@ -74,15 +75,25 @@ class Template extends TemplateContent {
 		return value;
 	}
 
-	#addFields(computed, fields, prefix = "") {
+	#addFields(data, computed, seen, fields, prefix = []) {
+		const branch = prefix.length ? getData(data, prefix) : data;
 		for (const [name, value] of Object.entries(fields)) {
-			const key = prefix + name;
+			const parts = [...prefix, ...dataPath(branch, name)];
 			if (isPlainObject(value)) {
-				this.#addFields(computed, value, `${key}.`);
-			} else if (typeof value === "string" || Array.isArray(value)) {
-				computed.set(key, (data) => this.#renderValue(value, data));
+				if (parts[0] !== "page" || parts.length > 1) {
+					checkReservedPath(parts, this.inputPath);
+				}
+				this.#addFields(data, computed, seen, value, parts);
+				continue;
+			}
+			checkReservedPath(parts, this.inputPath);
+			const id = JSON.stringify(parts);
+			if (seen.has(id)) computed.delete(seen.get(id));
+			seen.set(id, parts);
+			if (typeof value === "string" || Array.isArray(value)) {
+				computed.set(parts, (input) => this.#renderValue(value, input));
 			} else {
-				computed.set(key, value);
+				computed.set(parts, value);
 			}
 		}
 	}
@@ -94,15 +105,14 @@ class Template extends TemplateContent {
 			return;
 		}
 
-		checkReservedData(fields, this.inputPath);
 		const computed = new Map();
 		// A function-valued permalink must run only once for both fields.
 		let locations;
 		// Cache only a completed lookup: a read of a pending field interrupts it.
 		const resolve = async (input) => (locations ??= await this.#outputLocations(input));
-		computed.set("page.url", async (input) => (await resolve(input)).url);
-		computed.set("page.outputPath", async (input) => (await resolve(input)).outputPath);
-		this.#addFields(computed, fields);
+		computed.set(["page", "url"], async (input) => (await resolve(input)).url);
+		computed.set(["page", "outputPath"], async (input) => (await resolve(input)).outputPath);
+		this.#addFields(data, computed, new Map(), fields);
 		const finish = await resolveComputed(data, computed);
 		if (finish) deferred.push({ inputPath: this.inputPath, finish });
 	}
@@ -139,6 +149,7 @@ class Template extends TemplateContent {
 	}
 
 	#write(outputPath, finalContent) {
+		assertOutputPath(outputPath, this.config.directories.output, this.inputPath);
 		// Synchronous writes keep concurrent renders from exhausting file descriptors.
 		mkdirSync(dirname(outputPath), { recursive: true });
 		writeFileSync(outputPath, finalContent);

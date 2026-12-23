@@ -30,14 +30,19 @@ export async function evaluateField(field, data, pending, root, current, collect
 	// Only proxy branches with unfinished children. Reading page.fileSlug
 	// must not wait for page.url when computing a permalink.
 	function observe(target, node) {
+		const hasPendingDescendant = (descendants) => {
+			if (!descendants) return false;
+			for (const key of descendants) if (unfinished(key)) return true;
+			return false;
+		};
 		const lookup = (key) => {
-			if (node === root && (unfinished(key) || (key === "collections" && !collectionsReady))) {
-				throw new PendingRead(key);
+			if (node === root && key === "collections" && !collectionsReady) {
+				throw new PendingRead("collections");
 			}
-			const child = node.children.get(key);
+			const child = node.children?.get(key);
 			if (!child) return;
 			if (unfinished(child.field)) throw new PendingRead(child.field);
-			if (child.descendants?.some(unfinished)) return child;
+			if (hasPendingDescendant(child.descendants)) return child;
 		};
 		// Liquid checks scope membership before reading a value.
 		const checkPresence = (key) => {
@@ -48,7 +53,7 @@ export async function evaluateField(field, data, pending, root, current, collect
 			get(target, key) {
 				// Array methods snapshot length before visiting indices. Wait only
 				// for missing indices that can extend it, not edits within bounds.
-				if (key === "length" && Array.isArray(target)) {
+				if (key === "length" && Array.isArray(target) && node.children) {
 					for (const part of node.children.keys()) {
 						const index = Number(part);
 						if (Number.isInteger(index) && index >= target.length && index < 0xffffffff && String(index) === part) {
@@ -73,7 +78,7 @@ export async function evaluateField(field, data, pending, root, current, collect
 				return Reflect.getOwnPropertyDescriptor(target, key);
 			},
 			ownKeys(target) {
-				if (node.descendants?.some(unfinished)) throw new PendingRead(node.descendants);
+				if (hasPendingDescendant(node.descendants)) throw new PendingRead(node.descendants);
 				return Reflect.ownKeys(target);
 			},
 		});

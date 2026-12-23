@@ -7,7 +7,7 @@ import {
   normalizePageTags,
   validPageTags,
 } from "#engine/Data/CollectionNames.js";
-import { getData, pathParts, setPageData } from "#engine/Data/DataPath.js";
+import { dataPath, getData, setPageData } from "#engine/Data/DataPath.js";
 import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
 import {
   checkBlocks,
@@ -80,12 +80,6 @@ const computedLeaves = (root, prefix = []) =>
       : [{ key: source.join("."), source, node }];
   });
 
-/** getData and setData prefer an existing literal page key, even if it
- * contains dots or brackets. Pagination writes into a copy of the page.
- * @param {Fields} data @param {string} key */
-const pagePath = (data, key) =>
-  Object.hasOwn(data, key) ? [key] : pathParts(key);
-
 /** YAML scalars carry locations but aren't containers. Replace a scalar
  * ancestor before setPageData decides whether to create an array or a map.
  * @param {Record<string, any>} data @param {string[]} target */
@@ -112,7 +106,7 @@ const fieldFragments = (yaml, data, renderPage, fragments = []) => {
       : [];
   const computed = definitions.map(({ key, source, node }) => {
     collectStrings(yaml, false, node, fragments, key);
-    const target = pagePath(data, key);
+    const target = dataPath(data, key);
     const replaced = replacedPath(effective, target);
     setPageData(effective, target, node);
     // Mask only the overwritten input, leaving sibling fields and any
@@ -134,8 +128,8 @@ const paginationPaths = (data) => {
   if (!isText(node) || !node.range) return;
   const [start, end] = node.range;
   return {
-    source: pagePath(data, node.value),
-    alias: isText(alias) && alias.value ? pagePath(data, alias.value) : [],
+    source: dataPath(data, node.value),
+    alias: isText(alias) && alias.value ? dataPath(data, alias.value) : [],
     start,
     length: end - start,
   };

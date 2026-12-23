@@ -3,10 +3,12 @@ import { dirname } from "node:path";
 import TemplateData from "./Data/TemplateData.js";
 import Template from "./Template.js";
 import { preparePages } from "./TemplateMap.js";
+import { assertOutputPath } from "./TemplatePermalink.js";
 import { BuildError } from "./Errors.js";
 import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
 
-async function writeStylesheet({ inputPath, outputPath, compile }) {
+async function writeStylesheet({ inputPath, outputPath, compile }, outputDir) {
+	assertOutputPath(outputPath, outputDir, inputPath);
 	try {
 		const css = await compile(readFileSync(inputPath, "utf8"), inputPath);
 		mkdirSync(dirname(outputPath), { recursive: true });
@@ -20,7 +22,7 @@ async function writeStylesheet({ inputPath, outputPath, compile }) {
 async function render(config, files, paths, changes, incremental) {
 	const { stylesheet } = config;
 	if (changes.length && changes.every((file) => stylesheet?.cssOnly?.(file))) {
-		return { graph: config.usesGraph, skipCount: paths.length, writeCount: await writeStylesheet(stylesheet) };
+		return { graph: config.usesGraph, skipCount: paths.length, writeCount: await writeStylesheet(stylesheet, config.directories.output) };
 	}
 
 	const templateData = new TemplateData(config, files);
@@ -43,7 +45,7 @@ async function render(config, files, paths, changes, incremental) {
 		? graph.select(changes, config.usesGraph) : null;
 	await preparePages(config, entries, graph, selected, incremental);
 
-	const styles = stylesheet && !selected ? await writeStylesheet(stylesheet) : 0;
+	const styles = stylesheet && !selected ? await writeStylesheet(stylesheet, config.directories.output) : 0;
 	const outputs = selected ? entries.values().filter(({ inputPath }) => selected.has(inputPath)) : entries.values();
 	const counts = await Promise.all(outputs.map(async ({ template, pages, inputPath }) => {
 		try {

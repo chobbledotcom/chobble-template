@@ -1,5 +1,6 @@
-import { isAbsolute, posix as path } from "node:path";
-import { fileKey, normalizeSeparators } from "./Util/PathNormalizer.js";
+import { isAbsolute, posix as path, resolve } from "node:path";
+import { BuildError } from "./Errors.js";
+import { dirContains, fileKey, normalizeSeparators } from "./Util/PathNormalizer.js";
 
 // Only default routes need a numbered directory. Authored permalinks already
 // have access to the pagination alias and page number.
@@ -10,15 +11,32 @@ export function defaultPermalink(dir, name, pageNumber) {
 	return path.join(dir, folder, part, "index.html");
 }
 
+export function assertOutputPath(outputPath, outputDir, inputPath) {
+	if (typeof outputPath !== "string" || !outputPath || outputPath.includes("\0")) {
+		throw new BuildError(`Invalid output path for "${inputPath}": ${outputPath}`);
+	}
+	const root = resolve(outputDir);
+	const target = resolve(normalizeSeparators(outputPath));
+	if (target === root || !dirContains(root, target)) {
+		throw new BuildError(
+			`Output path "${outputPath}" for "${inputPath}" must stay inside "${outputDir}".`,
+		);
+	}
+	return target;
+}
+
 export function outputLocations(permalink, outputDir) {
 	if (permalink === false) return { url: false, outputPath: false };
 	if (typeof permalink !== "string" || !permalink) {
 		throw new Error("Expected a non-empty permalink string or false.");
 	}
+	if (permalink.includes("\0")) {
+		throw new Error(`Permalink contains an invalid null byte: ${permalink}`);
+	}
 
 	const link = permalink.endsWith("/") ? `${permalink}index.html` : permalink;
 	const file = path.normalize(normalizeSeparators(link).replace(/^\/+/, ""));
-	if (file === ".." || file.startsWith("../") || isAbsolute(file)) {
+	if (!file || file === "." || file === ".." || file.startsWith("../") || isAbsolute(file)) {
 		throw new Error(`Permalink must stay inside the output directory: ${permalink}`);
 	}
 	return {

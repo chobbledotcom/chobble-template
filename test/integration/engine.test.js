@@ -1491,5 +1491,154 @@ describe("Chobble engine", () => {
     expect(() => outputLocations("../outside.html", "_site")).toThrow(
       /inside the output directory/,
     );
+    expect(() => outputLocations(".", "_site")).toThrow(
+      /inside the output directory/,
+    );
+  });
+
+  const expectRejectedBuildWithoutEscape = (
+    name,
+    files,
+    configSource,
+    pattern,
+  ) =>
+    withTempDir(name, (dir) => {
+      const siteDir = path.join(dir, "site");
+      fs.mkdirSync(path.join(siteDir, "src"), { recursive: true });
+      for (const [file, content] of Object.entries(files)) {
+        createTempFile(siteDir, file, content);
+      }
+      expect(() => buildWithConfig(siteDir, configSource)).toThrow(pattern);
+      for (const target of [
+        path.join(siteDir, "escaped.html"),
+        path.join(dir, "escaped.html"),
+        path.join(siteDir, "_site/good/index.html"),
+      ]) {
+        expect(fs.existsSync(target)).toBe(false);
+      }
+    });
+
+  test.each([
+    [
+      "dotted page.outputPath",
+      'eleventyComputed:\n  "page.outputPath": "../escaped.html"',
+      /reserved template data: page\.outputPath/,
+    ],
+    [
+      "dotted page.url",
+      'eleventyComputed:\n  "page.url": "/spoofed/"',
+      /reserved template data: page\.url/,
+    ],
+    [
+      "bracketed page.outputPath",
+      'eleventyComputed:\n  "page[\'outputPath\']": "../escaped.html"',
+      /reserved template data: page\.outputPath/,
+    ],
+    [
+      "nested bracketed page.outputPath",
+      'eleventyComputed:\n  page:\n    "[\'outputPath\']": "../escaped.html"',
+      /reserved template data: page\.outputPath/,
+    ],
+    [
+      "nested page.url child",
+      'eleventyComputed:\n  page:\n    url:\n      extra: "x"',
+      /reserved template data: page\.url/,
+    ],
+    [
+      "dotted page.date",
+      'eleventyComputed:\n  "page.date": "2020-01-01"',
+      /reserved template data: page\.date/,
+    ],
+    [
+      "scalar page replacement",
+      'eleventyComputed:\n  page: "nope"',
+      /reserved template data: page/,
+    ],
+    [
+      "dotted collections entry",
+      'eleventyComputed:\n  "collections.all": []',
+      /reserved template data: collections/,
+    ],
+    [
+      "bracketed collections entry",
+      "eleventyComputed:\n  \"collections['news']\": []",
+      /reserved template data: collections/,
+    ],
+    [
+      "dotted content property",
+      'eleventyComputed:\n  "content.body": "hijack"',
+      /reserved template data: content/,
+    ],
+    [
+      "computed templateEngineOverride",
+      'eleventyComputed:\n  templateEngineOverride: "md"',
+      /Unsupported templateEngineOverride/,
+    ],
+    [
+      "reserved pagination alias",
+      'items: ["../escaped.html"]\npagination:\n  data: items\n  size: 1\n  alias: page.outputPath',
+      /reserved template data: page\.outputPath/,
+    ],
+  ])("rejects %s before writing any output", (_label, frontMatter, pattern) => {
+    expectRejectedBuildWithoutEscape(
+      "reserved-computed",
+      { "src/index.liquid": `---\n${frontMatter}\n---\nHello` },
+      'export default () => ({ dir: { input: "src" } });',
+      pattern,
+    );
+  });
+
+  test("retains custom nested page fields, arrays, literal keys and computed permalink: false", () => {
+    withTempDir("valid-computed", (dir) => {
+      fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+      createTempFile(
+        dir,
+        "src/index.liquid",
+        `---
+"page.url": original-literal
+cards:
+  - { title: One }
+eleventyComputed:
+  "page.custom": "Custom"
+  page:
+    meta:
+      tag: "Nested"
+  "page.url": "updated-literal"
+  "cards[0].title": "Two"
+---
+{{ page.url }}|{{ page.custom }}|{{ page.meta.tag }}|{{ cards[0].title }}|{{ ["page.url"] }}`,
+      );
+      createTempFile(
+        dir,
+        "src/hidden.liquid",
+        "---\neleventyComputed:\n  permalink: false\n---\nDraft",
+      );
+      buildWithConfig(dir, 'export default () => ({ dir: { input: "src" } });');
+      expect(fs.readFileSync(path.join(dir, "_site/index.html"), "utf8")).toBe(
+        "/|Custom|Nested|Two|updated-literal",
+      );
+      expect(fs.existsSync(path.join(dir, "_site/hidden/index.html"))).toBe(
+        false,
+      );
+    });
+  });
+
+  test("enforces output containment before writing when page.outputPath is mutated directly", () => {
+    expectRejectedBuildWithoutEscape(
+      "output-boundary",
+      { "src/good.liquid": "Good", "src/bad.liquid": "Bad" },
+      `export default config => {
+         config.globalData.eleventyComputed = {
+           mutated: data => {
+             if (data.page.fileSlug === "bad") {
+               data.page.outputPath = "../escaped.html";
+             }
+             return "ok";
+           },
+         };
+         return { dir: { input: "src" } };
+       };`,
+      /must stay inside/,
+    );
   });
 });

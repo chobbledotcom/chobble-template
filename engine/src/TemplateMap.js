@@ -1,8 +1,10 @@
-import { extname } from "node:path";
+import { extname, relative } from "node:path";
 import { debuglog } from "node:util";
 
 import TemplateCollection from "./TemplateCollection.js";
 import { BuildError, pendingContentPage } from "./Errors.js";
+import { assertOutputPath } from "./TemplatePermalink.js";
+import { fileKey } from "./Util/PathNormalizer.js";
 
 const debug = debuglog("chobble:collections");
 
@@ -23,7 +25,7 @@ async function generate(inputPath, result) {
 	}
 }
 
-export async function preparePages({ collections, stylesheet }, entries, graph, selected, incremental) {
+export async function preparePages({ collections, directories, stylesheet }, entries, graph, selected, incremental) {
 	const index = new TemplateCollection();
 	const published = {};
 	const deferred = [];
@@ -63,7 +65,7 @@ export async function preparePages({ collections, stylesheet }, entries, graph, 
 	}
 	if (refreshAll) await publish("all");
 	await Promise.all(deferred.map(({ inputPath, finish }) => generate(inputPath, finish())));
-	validateOutputs(entries, stylesheet);
+	validateOutputs(entries, stylesheet, directories.output);
 	await renderBodies(ordered);
 }
 
@@ -97,27 +99,33 @@ async function renderBodies(ready) {
 	}
 }
 
-function validateOutputs(entries, stylesheet) {
+function validateOutputs(entries, stylesheet, outputDir) {
 	const owners = new Map();
-	if (stylesheet) owners.set(stylesheet.outputPath, stylesheet.inputPath);
+	if (stylesheet) {
+		const target = assertOutputPath(stylesheet.outputPath, outputDir, stylesheet.inputPath);
+		owners.set(target, stylesheet.inputPath);
+	}
 	for (const { inputPath, pages } of entries.values()) {
 		for (const { outputPath, url, data } of pages) {
 			if (outputPath === false) continue;
+			const target = assertOutputPath(outputPath, outputDir, inputPath);
+			const key = fileKey(relative(".", target));
 			// Check all inputs, including pages that haven't been visited yet.
-			if (entries.has(outputPath)) {
-				const target = outputPath === inputPath ? "itself" : `an existing template at "${outputPath}"`;
-				throw new BuildError(`The template at "${inputPath}" attempted to overwrite ${target}.`);
+			if (entries.has(outputPath) || entries.has(key)) {
+				const existing = entries.has(outputPath) ? outputPath : key;
+				const location = existing === inputPath ? "itself" : `an existing template at "${existing}"`;
+				throw new BuildError(`The template at "${inputPath}" attempted to overwrite ${location}.`);
 			}
-			if (owners.has(outputPath)) {
+			if (owners.has(target)) {
 				throw new BuildError(
-					`Output conflict: "${owners.get(outputPath)}" and "${inputPath}" both write to "${outputPath}". Use distinct permalink values.`,
+					`Output conflict: "${owners.get(target)}" and "${inputPath}" both write to "${outputPath}". Use distinct permalink values.`,
 				);
 			}
-			owners.set(outputPath, inputPath);
+			owners.set(target, inputPath);
 			if (
 				!data.eleventyAllowMissingExtension &&
-				extname(outputPath).length < 2 &&
-				!EXTENSIONLESS_URL_ALLOWLIST.some((suffix) => url.endsWith(suffix))
+				extname(target).length < 2 &&
+				!(typeof url === "string" && EXTENSIONLESS_URL_ALLOWLIST.some((suffix) => url.endsWith(suffix)))
 			) {
 				throw new BuildError(
 					`The output "${outputPath}" for "${inputPath}" has no file extension. ` +

@@ -13,15 +13,20 @@ export function pathParts(key) {
 	return parts;
 }
 
-/** @param {object} data @param {string | string[]} key */
+/** @param {unknown} data @param {string | string[]} key */
 export function isDirect(data, key) {
-	return !Array.isArray(key) && (!/[.\[]/.test(key) || Object.hasOwn(data, key));
+	return !Array.isArray(key) && (!/[.\[]/.test(key) || (data != null && typeof data === "object" && Object.hasOwn(data, key)));
+}
+
+/** @param {unknown} data @param {string | string[]} key @returns {string[]} */
+export function dataPath(data, key) {
+	if (Array.isArray(key)) return key;
+	return isDirect(data, key) ? [key] : pathParts(key);
 }
 
 /** @param {Record<string, any>} data @param {string | string[]} key */
 export function getData(data, key) {
-	if (typeof key === "string" && isDirect(data, key)) return data[key];
-	for (const part of Array.isArray(key) ? key : pathParts(key)) {
+	for (const part of dataPath(data, key)) {
 		if (data == null) return;
 		data = data[part];
 	}
@@ -45,12 +50,7 @@ export function setPageData(data, key, value) {
 
 /** @param {Record<string, any>} data @param {string | string[]} key @param {unknown} value */
 export function setData(data, key, value, isolate = false) {
-	if (typeof key === "string" && isDirect(data, key)) {
-		checkKey(key);
-		data[key] = value;
-		return;
-	}
-	const parts = Array.isArray(key) ? key : pathParts(key);
+	const parts = dataPath(data, key);
 	for (const part of parts) checkKey(part);
 	for (let i = 0; i < parts.length - 1; i++) {
 		const part = parts[i];
