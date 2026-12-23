@@ -31,15 +31,16 @@ const computeAndStore = (cache, key, result) => {
  * For caching by array/object reference (e.g., collection lookups),
  * use memoizeByRef instead - it uses WeakMap for automatic cleanup.
  *
- * @param {Function} fn - Function to memoize
- * @param {{ cacheKey?: (args: unknown[]) => string | number }} [options]
- * @returns {Function} Memoized function
+ * @template {any[]} A
+ * @template R
+ * @param {(...args: A) => R} fn - Function to memoize
+ * @param {{ cacheKey?: (args: A) => string | number }} [options]
+ * @returns {(...args: A) => R} Memoized function
  */
 const memoize = (fn, options = {}) => {
   const cache = new Map();
   const keyFn = options.cacheKey || DEFAULT_KEY_FN;
 
-  /** @param {unknown[]} args */
   return (...args) => {
     const key = keyFn(args);
     if (cache.has(key)) return cache.get(key);
@@ -50,9 +51,10 @@ const memoize = (fn, options = {}) => {
 /**
  * Create a cached function using WeakMap for object identity caching.
  * The result is cached per array reference, allowing garbage collection.
- * @template T, R
- * @param {(arr: T[]) => R} buildFn - Function that builds the result from an array
- * @returns {(arr: T[]) => R} Cached version of the build function
+ * @template {object} K
+ * @template R
+ * @param {(arr: K) => R} buildFn - Function that builds the result from an array
+ * @returns {(arr: K) => R} Cached version of the build function
  */
 const memoizeByRef = (buildFn) => {
   const cache = new WeakMap();

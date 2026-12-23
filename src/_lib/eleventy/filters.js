@@ -66,7 +66,7 @@ const cacheBust = (url) => {
  * editing the source item titles.
  *
  * @param {string} str - Source string.
- * @param {string} pattern - JavaScript regex source (global flag is applied).
+ * @param {string | null | undefined} pattern - JavaScript regex source (global flag is applied).
  * @returns {string} String with all matches removed and whitespace trimmed.
  *   Returns the input unchanged if `pattern` is falsy.
  */
@@ -80,7 +80,7 @@ const removePattern = (str, pattern) => {
  * can wrap the tag segments in markup (e.g. a muted span) without any HTML
  * being constructed in JS.
  *
- * @param {string} str - Source string.
+ * @param {string | null | undefined} str - Source string.
  * @returns {Array<{ text: string, isTag: boolean }>} Ordered segments. Tag
  *   segments include the leading `#`. Returns an empty array for non-string or
  *   empty input.
@@ -99,7 +99,7 @@ const byName = sort(compareBy((item) => item.data.name));
 /**
  * Alphabetise a collection, drop the current page, and attach the separator
  * each entry needs in a prose list ("a, b and c").
- * @param {Array<{ url: string, data: { name: string } }>} collection
+ * @param {readonly { url: string, data: { name: string } }[] | null | undefined} collection
  * @param {string} currentUrl
  */
 const prepareItemsTextList = (collection, currentUrl) => {
@@ -120,7 +120,7 @@ const prepareItemsTextList = (collection, currentUrl) => {
 
 /**
  * @param {import("#lib/types/schema.d.ts").PageSchema} meta
- * @param {string[]} tags
+ * @param {string[]} [tags]
  */
 const schemaJson = (meta, tags = []) => {
   const graph = [
@@ -162,7 +162,7 @@ const FILTERS = frozenObject({
   getBodyClasses,
   getBySlug,
   getItemsByPath,
-  /** @param {string} path @param {unknown[]} [pages] */
+  /** @param {string} path @param {readonly unknown[]} [pages] */
   gitDates: (path, pages) =>
     pages ? datesByCollection(pages)(path) : datesFor(path),
   guidesByCategory,
@@ -188,6 +188,8 @@ const FILTERS = frozenObject({
   withSchemaBreadcrumbs,
   withSchemaLanguage,
 });
+
+export { FILTERS };
 
 /** @param {import("#lib/types").UserConfig} eleventyConfig */
 export const configureFilters = (eleventyConfig) =>

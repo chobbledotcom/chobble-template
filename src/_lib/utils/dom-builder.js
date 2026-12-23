@@ -10,7 +10,6 @@ const filterDefinedAttrs = filterObject((_k, v) => v != null);
 
 /**
  * Get shared DOM document instance for building elements
- * @returns {Promise<Document>} Shared document instance
  */
 const getSharedDocument = memoize(async () => {
   const dom = await loadDOM("");
@@ -51,7 +50,7 @@ const parseHtml = async (html, document = null) => {
   const doc = document || (await getSharedDocument());
   const template = doc.createElement("template");
   template.innerHTML = html;
-  return template.content.firstElementChild;
+  return Reflect.get(template, "content").firstElementChild;
 };
 
 export { createHtml, parseHtml };

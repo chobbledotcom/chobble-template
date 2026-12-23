@@ -23,7 +23,7 @@ const PARENT_URL_MAP = {
  * Returns array of { label, url } objects (url is null for current page)
  * @param {{ url: string }} page - Current page object with url property
  * @param {string} title - Page title
- * @param {string|undefined} navigationParent - Navigation parent name
+ * @param {string | null | undefined} navigationParent - Navigation parent name
  * @param {import("#lib/types").Language} pageLanguage - The language this page
  *   is written in. Its home page is the first crumb, so a trail never sends a
  *   reader from one language to another.

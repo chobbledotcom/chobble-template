@@ -68,7 +68,7 @@ export const iconFilePath = (iconId, baseDir) => {
  * Uses dedupeAsync to prevent concurrent fetches for the same icon.
  *
  * @param {string} iconId - Icon identifier in format "prefix:name"
- * @param {string} baseDir - Base directory (defaults to process.cwd())
+ * @param {string} [baseDir] - Base directory (defaults to process.cwd())
  * @returns {Promise<string>} SVG content
  * @throws {Error} If icon ID is invalid or fetch fails
  */
@@ -116,7 +116,7 @@ export const getIcon = dedupeAsync(
  * - Image path (starts with "/") → returns <img> tag
  * - Otherwise → returns value as-is (emoji, HTML entity, etc.)
  *
- * @param {string} icon - Icon value
+ * @param {string | null | undefined} icon - Icon value
  * @param {string} [baseDir] - Site root holding the icon cache
  * @returns {Promise<string>} Rendered HTML
  */
