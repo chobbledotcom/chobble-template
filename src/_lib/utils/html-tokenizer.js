@@ -2,13 +2,13 @@
  * HTML tokenizer utilities.
  *
  * Provides functions for tokenizing HTML and generating HTML from tokens.
- * Uses @nfrasser/simple-html-tokenizer for parsing.
+ * Uses #engine/Util/HtmlTokenizer.js (powered by htmlparser2) for parsing.
  *
  * @typedef {import('#lib/types').HtmlAttribute} HtmlAttribute
  * @typedef {import('#lib/types').HtmlToken} HtmlToken
  * @typedef {import('#lib/types').TokenTransformFn} TokenTransformFn
  */
-import { tokenize } from "@nfrasser/simple-html-tokenizer";
+import { tokenizeHtml } from "#engine/Util/HtmlTokenizer.js";
 
 /**
  * Token type to HTML string converters.
@@ -39,7 +39,7 @@ const TOKEN_CONVERTERS = {
  * @throws {Error} If an unknown token type is encountered
  */
 const transformHtml = (html, transformFn) =>
-  tokenize(html)
+  tokenizeHtml(html)
     .map(transformFn)
     .map((token) => {
       const converter = TOKEN_CONVERTERS[token.type];

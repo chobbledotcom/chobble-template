@@ -1,7 +1,7 @@
 /**
  * Transform for adding target="_blank" to external links.
  *
- * Uses simple-html-tokenizer for efficient string-based processing,
+ * Uses the shared htmlparser2 tokenizer for efficient string-based processing,
  * avoiding DOM parsing overhead.
  */
 import { transformHtml } from "#utils/html-tokenizer.js";

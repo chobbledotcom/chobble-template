@@ -1,8 +1,7 @@
 /**
  * HTML Tokenizer types
  *
- * Types for the simple-html-tokenizer library and our wrapper utilities.
- * Based on @nfrasser/simple-html-tokenizer token shapes.
+ * Types for the shared htmlparser2-backed tokenizer and wrapper utilities.
  */
 
 /**

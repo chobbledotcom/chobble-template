@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { tokenize } from "@nfrasser/simple-html-tokenizer";
 import { globSync } from "tinyglobby";
+import { tokenizeHtml } from "#engine/Util/HtmlTokenizer.js";
 
 const INTERNAL_ORIGIN = "https://internal.invalid";
 const URI_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -80,7 +80,7 @@ const targetExists = (files, target) =>
  */
 const checkHtmlFile = (outputDir, files, source) => {
   const html = readFileSync(path.join(outputDir, source), "utf8");
-  const tokens = tokenize(html);
+  const tokens = tokenizeHtml(html);
   if (isRedirectDocument(tokens)) return [];
   return getInternalHrefs(tokens)
     .map((href) => ({ source, href, target: resolveTarget(source, href) }))
