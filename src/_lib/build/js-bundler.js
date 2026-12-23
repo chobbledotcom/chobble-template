@@ -17,7 +17,7 @@ const buildBundle = (name, isDevelopment, options = {}) =>
     ...options,
   });
 
-/** @param {*} eleventyConfig */
+/** @param {import("#lib/types").UserConfig} eleventyConfig */
 export const configureJsBundler = (eleventyConfig) => {
   eleventyConfig.on("eleventy.before", async () => {
     const isDevelopment = process.env.ELEVENTY_RUN_MODE === "serve";

@@ -43,6 +43,7 @@ const AVATAR_URL = "/images/reviewers";
 /**
  * A review already stored: its file, who wrote it, where, and what they said.
  * @typedef {{ file: string, name: string, source: string, content: string }} StoredReview
+ * @typedef {Record<string, unknown> & { user?: { name?: unknown, profilePic?: unknown }, reviews?: unknown[] }} ActorRow
  */
 
 /**
@@ -94,7 +95,7 @@ const reviewOf = (name, content, rating, url, date, photo) => ({
  * @param {string} name
  * @param {string} setting
  * @param {string} actor
- * @param {(row: any) => ReturnType<typeof reviewOf>} review
+ * @param {(row: ActorRow) => ReturnType<typeof reviewOf>} review
  */
 const pageSource = (name, setting, actor, review) => ({
   name,
@@ -102,7 +103,7 @@ const pageSource = (name, setting, actor, review) => ({
   actor,
   /** @param {string} url */
   startUrl: (url) => url,
-  /** @param {any[]} items */
+  /** @param {ActorRow[]} items */
   rows: (items) => items,
   review,
 });
@@ -118,9 +119,9 @@ const SOURCES = [
     reviewOf(
       row.name,
       trustpilotContent(textOf(row.reviewTitle), textOf(row.reviewText)),
-      Number.parseInt(row.ratingValue, 10),
+      Number.parseInt(String(row.ratingValue), 10),
       row.url,
-      row.date,
+      String(row.date),
       row.avatar,
     ),
   ),
@@ -133,20 +134,31 @@ const SOURCES = [
       `https://www.google.com/maps/place/?q=place_id:${placeId}`,
     /**
      * The actor returns places, each holding its reviews if it has any.
-     * @param {any[]} items
+     * @param {ActorRow[]} items
+     * @returns {ActorRow[]}
      */
-    rows: (items) =>
-      items.flatMap((item) =>
-        Array.isArray(item.reviews) ? item.reviews : [],
-      ),
-    /** @param {any} row */
+    rows: (items) => {
+      /**
+       * @param {unknown} entry
+       * @returns {entry is ActorRow}
+       */
+      const isActorRow = (entry) => Boolean(entry) && typeof entry === "object";
+      /**
+       * @param {ActorRow} item
+       * @returns {ActorRow[]}
+       */
+      const placeReviews = (item) =>
+        Array.isArray(item.reviews) ? item.reviews.filter(isActorRow) : [];
+      return items.flatMap(placeReviews);
+    },
+    /** @param {ActorRow} row */
     review: (row) =>
       reviewOf(
         row.name,
         textOf(row.text),
-        row.stars,
+        Number(row.stars),
         row.reviewerUrl,
-        row.publishedAtDate,
+        String(row.publishedAtDate),
         row.reviewerPhotoUrl,
       ),
   },
@@ -157,7 +169,7 @@ const SOURCES = [
       textOf(row.text),
       row.isRecommended ? 5 : 1,
       row.url,
-      row.date,
+      String(row.date),
       row.user?.profilePic,
     ),
   ),
@@ -169,7 +181,7 @@ const SOURCES = [
  * @param {string} value - The source's `review_sources` setting
  * @param {string | undefined} since - Only ask for reviews from this date on
  * @param {string} token
- * @returns {Promise<any[]>}
+ * @returns {Promise<ActorRow[]>}
  */
 const actorItems = async (source, value, since, token) => {
   const response = await fetch(
@@ -215,8 +227,8 @@ const storedReviews = (reviewsDir) =>
       );
       return {
         file,
-        name: parsed.data.name,
-        source: parsed.data.source,
+        name: textOf(parsed.data.name),
+        source: textOf(parsed.data.source),
         content: parsed.content,
       };
     });

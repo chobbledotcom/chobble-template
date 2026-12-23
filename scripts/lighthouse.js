@@ -65,7 +65,7 @@ const logAudit = (result) => {
 
 /**
  * @param {string | string[]} input
- * @param {object} options
+ * @param {import("#scripts/cli-utils.js").CommonRunOptions & { onlyCategories: string[] | undefined, format: string, thresholds: Record<string, number> | undefined }} options
  * @param {import("#scripts/cli-utils.js").BrowserCliHelpers["logErrors"]} logErrors
  */
 const auditPages = async (input, options, logErrors) => {

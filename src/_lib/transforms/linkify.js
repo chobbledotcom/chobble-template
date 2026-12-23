@@ -11,6 +11,11 @@ import { frozenSet } from "#utils/fp/set.js";
 
 /** @typedef {{ type: "text" | "phone" | "configLink", value: string }} TextPart */
 /** @typedef {{ parts: TextPart[], lastIndex: number }} TextPartsAccumulator */
+/** @typedef {import("#lib/types").HappyDOMDocument} HappyDOMDocument */
+/** @typedef {import("#lib/types").HappyDOMElement} HappyDOMElement */
+/** @typedef {import("#lib/types").HappyDOMNode} HappyDOMNode */
+/** @typedef {import("#lib/types").HappyDOMText} HappyDOMText */
+/** @typedef {import("#lib/types").HappyDOMTreeWalker} HappyDOMTreeWalker */
 
 /** Tags to skip when processing text nodes */
 const SKIP_TAGS = frozenSet(["a", "script", "style", "code", "pre", "title"]);
@@ -84,7 +89,7 @@ const parseTextByPattern = (text, pattern, partFactory) => {
 
 /**
  * Check if any ancestor element is in SKIP_TAGS (stops at block-level elements)
- * @param {Element | null} element
+ * @param {HappyDOMElement | null} element
  * @returns {boolean}
  */
 const hasSkipAncestor = (element) => {
@@ -97,24 +102,34 @@ const hasSkipAncestor = (element) => {
 
 /**
  * Recursively collect all text nodes from a tree walker
- * @param {TreeWalker & { currentNode: Text }} walker - SHOW_TEXT walker
- * @param {Text[]} acc
- * @returns {Text[]}
+ * @param {HappyDOMTreeWalker} walker - SHOW_TEXT walker
+ * @param {HappyDOMText[]} acc
+ * @returns {HappyDOMText[]}
  */
-const walkTextNodes = (walker, acc = []) =>
-  walker.nextNode() ? walkTextNodes(walker, [...acc, walker.currentNode]) : acc;
+const walkTextNodes = (walker, acc = []) => {
+  /**
+   * Narrow a happy-dom Node to a Text node using its DOM nodeType.
+   * @param {HappyDOMNode} candidate
+   * @returns {candidate is HappyDOMText}
+   */
+  const isTextNode = (candidate) => candidate.nodeType === 3;
+
+  const node = walker.nextNode();
+  if (!node) return acc;
+  return walkTextNodes(walker, isTextNode(node) ? [...acc, node] : acc);
+};
 
 /**
  * Collect text nodes matching a pattern using recursive walker
- * @param {*} document
- * @param {Element} root
+ * @param {HappyDOMDocument} document
+ * @param {HappyDOMElement} root
  * @param {RegExp} pattern
- * @returns {Text[]}
+ * @returns {HappyDOMText[]}
  */
 const collectTextNodes = (document, root, pattern) =>
   walkTextNodes(
     document.createTreeWalker(root, 4, {
-      /** @param {Text} node */
+      /** @param {HappyDOMNode} node */
       acceptNode: (node) => {
         if (!node.parentElement || hasSkipAncestor(node.parentElement))
           return 2;
@@ -144,8 +159,8 @@ const phonePattern = (phoneLen, flags = "") =>
 
 /**
  * Replace matched text nodes with anchor elements or plain text nodes.
- * @param {*} document
- * @param {Text[]} nodes
+ * @param {HappyDOMDocument} document
+ * @param {HappyDOMText[]} nodes
  * @param {RegExp} pattern
  * @param {"configLink" | "phone"} type
  * @param {(value: string) => string} toHref
@@ -183,7 +198,7 @@ const hasPhonePattern = (content, phoneLen) =>
 
 /**
  * Linkify phone numbers in document
- * @param {*} document
+ * @param {HappyDOMDocument} document
  * @param {{ phoneNumberLength?: number }} config
  */
 const linkifyPhones = (document, config) => {
@@ -217,7 +232,7 @@ const buildConfigLinksPattern = (texts) => {
 /**
  * Linkify text based on configured links map, only within .prose elements.
  * Each text match is replaced with an anchor linking to the configured URL.
- * @param {*} document
+ * @param {HappyDOMDocument} document
  * @param {Record<string, string>} linksMap - Keys are text to match, values are URLs
  */
 const linkifyConfigLinks = (document, linksMap) => {

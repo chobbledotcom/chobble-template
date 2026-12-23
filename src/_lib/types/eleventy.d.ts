@@ -9,7 +9,11 @@
  * - Specific collection item types (e.g., ProductCollectionItem) reduce need for defensive code
  */
 
-import type { PagesCMSEleventyNavigation, PagesCMSFaq } from '../../../.pages.yml';
+import type {
+  PagesCMSEleventyNavigation,
+  PagesCMSFaq,
+  PagesCMSOption,
+} from '../../../.pages.yml';
 
 /** Menu options available in front matter in addition to the CMS fields. */
 export type EleventyNav = PagesCMSEleventyNavigation & {
@@ -66,14 +70,7 @@ export type BaseItemData = {
 /**
  * One option of a product: a size or variant to buy, or a length of hire.
  */
-export type ProductOption = {
-  /** Option name, e.g. "Large" or "Weekend" */
-  name: string;
-  /** Price of one of this option */
-  unit_price: number;
-  /** Days of hire this option prices; set on every option of a hire product */
-  days?: number;
-};
+export type ProductOption = PagesCMSOption;
 
 /**
  * What a product's add-to-quote button carries. See #utils/quote-item.js.

@@ -9,7 +9,7 @@
  */
 export type ImageProps = ComputeImageProps & {
   returnElement?: boolean;
-  document?: Document | null;
+  document?: import("./dom.d.ts").HappyDOMDocument | null;
 };
 
 /**
@@ -43,10 +43,12 @@ export type ImageTransformOptions = {
   fetchpriority: string | null;
   noLqip: boolean;
   returnElement: true;
-  document: Document;
+  document: import("./dom.d.ts").HappyDOMDocument;
 };
 
 /**
  * Function signature for processing images in transforms
  */
-export type ProcessImageFn = (options: ImageTransformOptions) => Promise<string | Element>;
+export type ProcessImageFn = (
+  options: ImageTransformOptions,
+) => Promise<string | import("./dom.d.ts").HappyDOMElement>;

@@ -1,22 +1,17 @@
 import type { FILTERS } from "#eleventy/filters.js";
-import type {
-  BaseItemData,
-  GuideCategoryCollectionItem,
-  ReviewCollectionItem,
-} from "#lib/types/eleventy.js";
 import type { Blocks, Globals } from "#lib/types/liquid-globals.js";
 import type { ArrayEntry } from "#lib/types/liquid-scope.js";
 import type { PageSchema } from "#lib/types/schema.js";
 import type { normalizeImageUrl } from "#media/image-utils.js";
 import type { imageShortcode } from "#media/image.js";
-import type { filterItems } from "#utils/collection-filter.js";
 
 type Nil = null | undefined;
 type Scalar = string | number | boolean | Nil;
-type NamedItem = { url: string; data: Pick<BaseItemData, "name"> };
 
 type LiquidCallable<F> = F extends (...args: infer A) => infer R
-  ? (...args: A) => Awaited<R>
+  ? R extends PromiseLike<unknown>
+    ? (...args: A) => Awaited<R>
+    : F
   : F;
 
 // Derive standalone filter signatures directly from src/_lib/eleventy/filters.js
@@ -25,14 +20,9 @@ type RegisteredFilters = {
   [K in keyof typeof FILTERS]: LiquidCallable<(typeof FILTERS)[K]>;
 };
 
-// Polymorphic overrides where templates need generic element/block preservation
-// or narrower return shapes than the untyped JS helper can express.
+// Narrow overrides only where Liquid templates pass a wider schema input than
+// the standalone JS helper signature accepts.
 type FilterOverrides = {
-  splitBlocksForColumns<T extends Blocks[number]>(
-    blocks: readonly T[] | Nil,
-    tags: Globals["tags"] | undefined,
-    layouts: Globals["blockLayouts"] | undefined,
-  ): { before: T[]; columns: T[][] | null; rest: T[] };
   withSchemaLanguage(
     meta: Globals["meta"],
     language: Globals["pageLanguage"],
@@ -42,28 +32,6 @@ type FilterOverrides = {
     showBreadcrumbs: boolean,
     ...args: Parameters<RegisteredFilters["breadcrumbsFilter"]>
   ): PageSchema;
-  filterItems<T extends object>(
-    items: readonly T[],
-    filter: Partial<Parameters<typeof filterItems>[1]> | Nil,
-  ): T[];
-  generalGuides<T extends GuideCategoryCollectionItem>(items: readonly T[]): T[];
-  getItemsByPath<T extends NamedItem>(
-    items: readonly T[],
-    paths: readonly string[] | Nil,
-  ): T[];
-  guidesByCategory<T extends GuideCategoryCollectionItem>(
-    items: readonly T[],
-    category: string,
-  ): T[];
-  guidesForProperty<T extends GuideCategoryCollectionItem>(
-    items: readonly T[],
-    property: string | Nil,
-  ): T[];
-  minimumRating<T extends ReviewCollectionItem>(
-    reviews: readonly T[],
-    rating: number | undefined,
-  ): T[];
-  sortItems<T extends NamedItem>(items: readonly T[]): T[];
 };
 
 /** Liquid passes the resolved result of each filter to the next one. */

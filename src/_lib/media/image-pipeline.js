@@ -84,7 +84,7 @@ export const prepareLqipMetadata = async (
  * Generate picture HTML and wrap it in the standard image wrapper.
  * Shared by both local and external image processing paths.
  * @param {ImageMetadata} htmlMetadata - Metadata without LQIP
- * @param {Record<string, string | null>} imgAttributes - Image element attributes
+ * @param {{ alt: string | null; [key: string]: string | null | undefined }} imgAttributes - Image element attributes
  * @param {Object} wrapperOptions
  * @param {string | null} [wrapperOptions.classes] - CSS classes (wrapper only)
  * @param {string | null} [wrapperOptions.style] - CSS style string
@@ -106,8 +106,8 @@ export const wrapProcessedImage = async (
  * never empty, so a null parse is a broken invariant, not a result.
  * @param {string} html - HTML string
  * @param {boolean} returnElement - Whether to return Element
- * @param {Document|null} document - Document for element creation
- * @returns {Promise<string|Element>}
+ * @param {import("#lib/types").HappyDOMDocument | null} document - Document for element creation
+ * @returns {Promise<string | import("#lib/types").HappyDOMElement>}
  */
 export const resolveOutput = async (html, returnElement, document) => {
   if (!returnElement) return html;

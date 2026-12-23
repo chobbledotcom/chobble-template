@@ -30,6 +30,20 @@ import {
 import { flatMap } from "#utils/fp/array.js";
 
 /**
+ * @typedef {Object} AstNode
+ * @property {string} [type]
+ * @property {number} [start]
+ * @property {number} [end]
+ * @property {AstNode} [left]
+ * @property {AstNode} [right]
+ * @property {string} [operator]
+ * @property {AstNode} [argument]
+ * @property {boolean} [prefix]
+ * @property {unknown} [value]
+ * @property {AstNode} [expression]
+ */
+
+/**
  * @typedef {Object} Mutant
  * @property {number} column
  * @property {number} end
@@ -81,18 +95,21 @@ const MUTABLE_NODES = {
 };
 
 /**
- * @param {any} node
+ * @param {AstNode} node
  * @param {string} content
  * @param {boolean} exhaustive
  */
 const operatorMutants = (node, content, exhaustive) => {
   const tables = node.type ? MUTABLE_NODES[node.type] : undefined;
   const { left, operator, right } = node;
-  if (!tables || !left || !right || !operator) return [];
+  if (!tables || !operator) return [];
+  if (left?.end === undefined || right?.start === undefined) return [];
   const table = tables[exhaustive ? 1 : 0];
   const replacements = operator in table ? table[operator] : [];
+  const leftEnd = left.end;
+  const rightStart = right.start;
   return replacements.map((newOperator) =>
-    spanMutant(content, left.end, right.start, operator, newOperator),
+    spanMutant(content, leftEnd, rightStart, operator, newOperator),
   );
 };
 
@@ -106,20 +123,22 @@ const UNARY_MUTATIONS = {
 };
 
 /**
- * @param {any} node
+ * @param {AstNode} node
  * @param {string} content
  */
 const unaryMutants = (node, content) => {
   const { argument, operator, start } = node;
-  if (!argument || operator === undefined || start === undefined) return [];
+  if (operator === undefined || start === undefined) return [];
+  if (argument?.start === undefined) return [];
   // A prefix unary operator occupies [node.start, argument.start).
   const unaryMutations =
     operator in UNARY_MUTATIONS ? UNARY_MUTATIONS[operator] : [];
+  const argStart = argument.start;
   return unaryMutations.map((m) =>
     spanMutant(
       content,
       start,
-      argument.start,
+      argStart,
       operator,
       m.newOperator,
       m.replacement,
@@ -130,34 +149,37 @@ const unaryMutants = (node, content) => {
 // --- Update operators: `i++ ↔ i--` ---------------------------------------
 
 /**
- * @param {any} node
+ * @param {AstNode | undefined} node
+ * @returns {node is AstNode & { start: number, end: number }}
+ */
+const hasSpan = (node) =>
+  node !== undefined && node.start !== undefined && node.end !== undefined;
+
+/**
+ * @param {AstNode} node
  * @param {string} content
  */
 const updateMutants = (node, content) => {
-  const { argument, end, operator, prefix, start } = node;
+  const { argument, operator, prefix } = node;
   // An UpdateExpression always carries argument/operator/start/end; this guard
   // is pure defence against a malformed node.
-  if (!argument || operator === undefined) return [];
+  if (!hasSpan(node) || !hasSpan(argument) || !operator) return [];
   const flipped = operator === "++" ? "--" : "++";
   // Prefix occupies [node.start, argument.start); postfix [argument.end, node.end).
   const [opStart, opEnd] = prefix
-    ? [start, argument.start]
-    : [argument.end, end];
+    ? [node.start, argument.start]
+    : [argument.end, node.end];
   return [spanMutant(content, opStart, opEnd, operator, flipped, flipped)];
 };
 
 // --- Boolean literals: `true ↔ false` ------------------------------------
 
 /**
- * @param {any} node
+ * @param {AstNode} node
  * @param {string} content
  */
 const booleanMutants = (node, content) => {
-  if (
-    typeof node.value !== "boolean" ||
-    node.start === undefined ||
-    node.end === undefined
-  ) {
+  if (typeof node.value !== "boolean" || !hasSpan(node)) {
     return [];
   }
   const to = String(!node.value);
@@ -171,25 +193,24 @@ const booleanMutants = (node, content) => {
 const REMOVABLE_EXPRESSIONS = new Set(["AwaitExpression", "CallExpression"]);
 
 /**
- * @param {any} node
+ * @param {AstNode} node
  * @param {string} content
  */
 const statementRemovalMutants = (node, content) => {
-  const { end, expression, start } = node;
+  const { expression } = node;
   if (
-    !expression ||
+    !expression?.type ||
     !REMOVABLE_EXPRESSIONS.has(expression.type) ||
-    start === undefined ||
-    end === undefined
+    !hasSpan(node)
   ) {
     return [];
   }
   // Use the full statement text as the operator so each removed-statement
   // mutant has a unique, stable key (truncating it could collide distinct
   // statements at the same position or let a stale ignore entry keep matching).
-  const text = content.slice(start, end).replace(/\s+/g, " ").trim();
+  const text = content.slice(node.start, node.end).replace(/\s+/g, " ").trim();
   // Replace with an empty statement — valid even as a braceless if/for/while body.
-  return [spanMutant(content, start, end, text, "(removed)", ";")];
+  return [spanMutant(content, node.start, node.end, text, "(removed)", ";")];
 };
 
 // --- Dispatch + entry point ----------------------------------------------
@@ -197,7 +218,7 @@ const statementRemovalMutants = (node, content) => {
 /**
  * @param {string} content
  * @param {boolean} exhaustive
- * @returns {(node: any) => Mutant[]}
+ * @returns {(node: AstNode) => Mutant[]}
  */
 const mutantsForNode = (content, exhaustive) => (node) => {
   switch (node.type) {
@@ -241,7 +262,7 @@ const TYPE_FIELDS = new Set([
 /**
  * @param {unknown} value
  * @param {boolean} inType
- * @returns {Generator<{ inType: boolean, node: any }>}
+ * @returns {Generator<{ inType: boolean, node: AstNode }>}
  */
 function* walkChild(value, inType) {
   if (Array.isArray(value)) {
@@ -252,13 +273,23 @@ function* walkChild(value, inType) {
 }
 
 /**
- * @param {any} node
+ * @param {unknown} value
+ * @returns {value is AstNode}
+ */
+const isAstNode = (value) =>
+  value !== null &&
+  typeof value === "object" &&
+  "type" in value &&
+  typeof value.type === "string";
+
+/**
+ * @param {unknown} node
  * @param {boolean} [inType]
- * @returns {Generator<{ inType: boolean, node: any }>}
+ * @returns {Generator<{ inType: boolean, node: AstNode }>}
  */
 function* walk(node, inType = false) {
   if (!node || typeof node !== "object") return;
-  if (typeof node.type === "string") yield { inType, node };
+  if (isAstNode(node)) yield { inType, node };
   for (const [key, value] of Object.entries(node)) {
     yield* walkChild(value, inType || TYPE_FIELDS.has(key));
   }

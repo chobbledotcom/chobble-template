@@ -75,6 +75,12 @@ export type {
 export type {
   ElementAttributes,
   ElementChildren,
+  HappyDOMDocument,
+  HappyDOMElement,
+  HappyDOMHTMLElement,
+  HappyDOMNode,
+  HappyDOMText,
+  HappyDOMTreeWalker,
   HappyDOMWindow,
   DOM,
 } from './dom.d.ts';

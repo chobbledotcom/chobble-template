@@ -43,8 +43,8 @@ const createHtml = async (tagName, attributes = {}, children = "") => {
 /**
  * Parse an HTML string into a DOM element
  * @param {string} html - The HTML string to parse
- * @param {Document | null} [document=null] - Optional existing document to use
- * @returns {Promise<Element | null>} The parsed element
+ * @param {import("#lib/types").HappyDOMDocument | null} [document=null] - Optional existing document to use
+ * @returns {Promise<import("#lib/types").HappyDOMElement | null>} The parsed element
  */
 const parseHtml = async (html, document = null) => {
   const doc = document || (await getSharedDocument());

@@ -15,9 +15,17 @@ export type ElementAttributes = Record<string, string | null>;
 export type ElementChildren = string | Element | Element[];
 
 /**
- * Happy-DOM window type (re-exported for convenience)
+ * Happy-DOM types (re-exported for server-side DOM transforms)
  */
-export type { Window as HappyDOMWindow } from 'happy-dom';
+export type {
+  Document as HappyDOMDocument,
+  Element as HappyDOMElement,
+  HTMLElement as HappyDOMHTMLElement,
+  Node as HappyDOMNode,
+  Text as HappyDOMText,
+  TreeWalker as HappyDOMTreeWalker,
+  Window as HappyDOMWindow,
+} from 'happy-dom';
 
 /**
  * DOM wrapper with window and serialization

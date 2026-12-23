@@ -3,7 +3,7 @@ import { buildDocsReferences } from "#utils/docs-references.js";
 import { groupByWithCache } from "#utils/fp/memoize.js";
 import { normaliseSlug } from "#utils/slug-utils.js";
 
-/** @typedef {import("#lib/types").EleventyCollectionItem & {data: {"guide-category"?: string}}} Guide */
+/** @typedef {{data: {"guide-category"?: string, property?: string}}} Guide */
 
 const indexByGuideCategory = groupByWithCache(
   /** @param {Guide} guide */
@@ -14,9 +14,10 @@ const indexByGuideCategory = groupByWithCache(
 );
 
 /**
- * @param {Guide[]} guidePages
+ * @template {Guide} T
+ * @param {readonly T[]} guidePages
  * @param {string} categorySlug
- * @returns {import("#lib/types").EleventyCollectionItem[]}
+ * @returns {T[]}
  */
 const guidesByCategory = (guidePages, categorySlug) =>
   indexByGuideCategory(guidePages)[categorySlug] ?? [];
@@ -25,8 +26,9 @@ const guidesByCategory = (guidePages, categorySlug) =>
  * Guide categories or pages with no property of their own, i.e. the ones that
  * belong in a site-wide guide listing rather than a single property's guide.
  *
- * @param {import("#lib/types").EleventyCollectionItem[]} guides
- * @returns {import("#lib/types").EleventyCollectionItem[]}
+ * @template {Guide} T
+ * @param {readonly T[]} guides
+ * @returns {T[]}
  */
 const generalGuides = (guides) =>
   guides.filter((guide) => !guide.data.property);
@@ -37,9 +39,10 @@ const generalGuides = (guides) =>
  * With no property slug (a category that isn't tied to a property) only the
  * general ones are left.
  *
- * @param {import("#lib/types").EleventyCollectionItem[]} guides
+ * @template {Guide} T
+ * @param {readonly T[]} guides
  * @param {string | undefined | null} propertySlug
- * @returns {import("#lib/types").EleventyCollectionItem[]}
+ * @returns {T[]}
  */
 const guidesForProperty = (guides, propertySlug) => {
   if (!propertySlug) return generalGuides(guides);

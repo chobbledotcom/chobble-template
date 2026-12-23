@@ -8,7 +8,7 @@
 /**
  * Match a single non-array value against a filter config.
  * @param {unknown} value
- * @param {FilterConfig} filterConfig
+ * @param {Partial<FilterConfig>} filterConfig
  */
 const matchesValue = (value, filterConfig) => {
   const stringValue = String(value);
@@ -24,19 +24,18 @@ const matchesValue = (value, filterConfig) => {
  * element matches the operator (per-element exact match for `equals`,
  * per-element substring for `includes`).
  *
- * @param {Record<string, unknown>[]} items - Eleventy collection items
- * @param {FilterConfig} filterConfig - Filter configuration
- * @returns {Record<string, unknown>[]} Filtered items
+ * @template {object} T
+ * @param {readonly T[]} items - Eleventy collection items
+ * @param {Partial<FilterConfig> | null | undefined} filterConfig - Filter configuration
+ * @returns {T[]} Filtered items
  */
 const filterItems = (items, filterConfig) => {
-  if (!filterConfig) return items;
-
+  if (!filterConfig) return [...items];
   if (!filterConfig.property) {
     throw new Error(
       `Block filter requires a "property" field, got: ${JSON.stringify(filterConfig)}`,
     );
   }
-
   if (
     filterConfig.includes === undefined &&
     filterConfig.equals === undefined
@@ -45,21 +44,22 @@ const filterItems = (items, filterConfig) => {
       `Block filter requires an operator ("includes" or "equals"), got: ${JSON.stringify(filterConfig)}`,
     );
   }
-
-  // Resolves the filter's dot-notation property path on an item.
-  /** @param {any} item */
-  const getNestedProperty = (item) => {
-    return filterConfig.property
-      .split(".")
-      .reduce((current, part) => current?.[part], item);
-  };
-
+  const parts = filterConfig.property.split(".");
+  /** @param {unknown} item @returns {unknown} */
+  const getNestedProperty = (item) =>
+    parts.reduce(
+      (current, part) =>
+        current && typeof current === "object" && part in current
+          ? Object.getOwnPropertyDescriptor(current, part)?.value
+          : undefined,
+      item,
+    );
   return items.filter((item) => {
     const value = getNestedProperty(item);
     if (value === undefined || value === null) return false;
-    if (Array.isArray(value))
-      return value.some((v) => matchesValue(v, filterConfig));
-    return matchesValue(value, filterConfig);
+    return Array.isArray(value)
+      ? value.some((v) => matchesValue(v, filterConfig))
+      : matchesValue(value, filterConfig);
   });
 };
 

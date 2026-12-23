@@ -143,7 +143,7 @@ export const imageLoadingAttributes = (loading, fetchpriority) => {
  * @param {string | null} [options.sizes] - Manual sizes list or fallback for auto
  * @param {string | null} [options.loading] - Loading attribute
  * @param {string | null} [options.fetchpriority] - Authored fetch priority
- * @returns {Record<string, string | null>}
+ * @returns {{ alt: string | null; sizes: string; loading: string; decoding: string; fetchpriority?: string }}
  */
 export const prepareImageAttributes = ({
   alt = "",

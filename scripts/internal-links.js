@@ -11,16 +11,13 @@ const listFiles = (rootDir) =>
   globSync("**/*", { cwd: rootDir, onlyFiles: true });
 
 /**
- * @param {any} token
+ * @param {import("#lib/types").StartTagToken} token
  * @param {string} name
  */
 const getAttribute = (token, name) =>
-  token.attributes.find(
-    /** @param {[string, string]} attr */
-    ([attribute]) => attribute.toLowerCase() === name,
-  )?.[1];
+  token.attributes.find(([attribute]) => attribute.toLowerCase() === name)?.[1];
 
-/** @param {any[]} tokens */
+/** @param {import("#lib/types").HtmlToken[]} tokens */
 const isRedirectDocument = (tokens) =>
   tokens.some(
     (token) =>
@@ -33,12 +30,12 @@ const isRedirectDocument = (tokens) =>
 const shouldSkipHref = (href) =>
   !href || href.startsWith("//") || URI_SCHEME.test(href);
 
-/** @param {any[]} tokens */
+/** @param {import("#lib/types").HtmlToken[]} tokens */
 const getInternalHrefs = (tokens) => {
   return tokens.flatMap((token) => {
     if (token.type !== "StartTag") return [];
     const href = getAttribute(token, "href");
-    return shouldSkipHref(href) ? [] : [href];
+    return !href || shouldSkipHref(href) ? [] : [href];
   });
 };
 

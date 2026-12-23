@@ -14,12 +14,12 @@ export const configureScreenshots = (eleventyConfig) => {
   };
   const targets = { urls: config.pages };
   if (config.collections || !config.pages) {
-    /** @param {import("#lib/types").EleventyCollectionApi} api */
+    /** @param {import("@chobble/engine/UserConfig").CollectionApi} api */
     const collect = (api) => {
       const items = config.collections
         ? config.collections.flatMap((tag) => api.getFilteredByTag(tag))
         : api.getAll();
-      targets.urls = items.map(({ url }) => url).filter(Boolean);
+      targets.urls = items.flatMap(({ url }) => (url ? [url] : []));
       return [];
     };
     eleventyConfig.addCollection("_screenshotPages", collect);

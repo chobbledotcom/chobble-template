@@ -104,18 +104,21 @@ const memoizeByRef = (buildFn) => {
  * const urlMap = indexByUrl(items);    // Cached per indexByUrl
  */
 /**
- * Create a cached function that transforms array to object via entries
  * @template T
  * @template V
- * @param {(arr: T[]) => Iterable<[string, V]>} toEntries - Function that converts array to entries
- * @returns {(arr: T[]) => Record<string, V>} Cached transformer
+ * @param {(arr: readonly T[]) => Iterable<[string, V]>} toEntries - Function that converts array to entries
+ * @returns {(arr: readonly T[]) => Record<string, V>} Cached transformer
  */
 const cachedEntries = (toEntries) =>
   memoizeByRef((arr) => Object.fromEntries(toEntries(arr)));
 
-const indexBy =
-  /** @param {(item: *) => string} getKey */
-  (getKey) => cachedEntries((arr) => arr.map((item) => [getKey(item), item]));
+/**
+ * @template T
+ * @param {(item: T) => string} getKey
+ * @returns {<U extends T>(arr: readonly U[]) => Record<string, U>}
+ */
+const indexBy = (getKey) =>
+  cachedEntries((arr) => arr.map((item) => [getKey(item), item]));
 
 /**
  * Create a grouper that builds and caches a reverse index for arrays.
@@ -132,7 +135,7 @@ const indexBy =
  *
  * @template T
  * @param {(item: T) => string[]} getKeys - Function that extracts group keys from each item
- * @returns {(arr: T[]) => Record<string, T[]>} Grouper function that caches per array
+ * @returns {<U extends T>(arr: readonly U[]) => Record<string, U[]>} Grouper function that caches per array
  *
  * @example
  * // Create a category grouper at module level

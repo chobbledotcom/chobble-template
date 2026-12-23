@@ -1,4 +1,4 @@
-type Fields = Record<string, any>;
+type Fields = Record<string, unknown>;
 
 /** Preserve the original header text for tools that need source locations. */
 export function splitFrontMatter(source: string): { content: string; header?: string; language?: string };

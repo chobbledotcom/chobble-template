@@ -125,7 +125,7 @@ const processImageData = dedupeAsync(
 
 /**
  * @param {ImageProps} props - Image processing properties
- * @returns {Promise<string | Element>} Wrapped image HTML or Element
+ * @returns {Promise<string | import("#lib/types").HappyDOMElement>} Wrapped image HTML or Element
  */
 const processAndWrapImage = async ({
   returnElement = false,

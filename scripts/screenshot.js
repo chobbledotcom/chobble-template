@@ -48,7 +48,7 @@ Examples:
 
 /**
  * @param {string | string[]} input - One path for all viewports or a list of pages
- * @param {object} options
+ * @param {import("#scripts/cli-utils.js").CommonRunOptions & { viewport: string }} options
  * @param {import("#scripts/cli-utils.js").BrowserCliHelpers["logErrors"]} logErrors
  */
 const captureBatch = async (input, options, logErrors) => {

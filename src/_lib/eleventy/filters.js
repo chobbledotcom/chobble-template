@@ -171,9 +171,15 @@ const FILTERS = frozenObject({
   isBunnyVideo,
   isoDate: formatIso,
   isYouTubeId,
-  /** @param {import("#lib/types").ReviewCollectionItem[]} reviews @param {number} rating */
+  /**
+   * @template {{ data: { rating: number } }} T
+   * @param {readonly T[]} reviews
+   * @param {number | undefined} rating
+   */
   minimumRating: (reviews, rating) =>
-    reviews.filter((review) => review.data.rating >= rating),
+    reviews.filter(
+      (review) => rating !== undefined && review.data.rating >= rating,
+    ),
   prepareItemsTextList,
   removePattern,
   renderIcon,

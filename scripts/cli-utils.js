@@ -101,9 +101,14 @@ const pageInput = ({ values, positionals, usage }) => {
 };
 
 /**
+ * @typedef {{ outputDir: string, outputPath: string | undefined, baseUrl: string, timeout: number }} CommonRunOptions
+ */
+
+/**
+ * @template {Record<string, unknown>} O
  * @param {Invocation} parsed
- * @param {object} options
- * @param {(input: string | string[], options: object) => Promise<boolean>} run
+ * @param {O} options
+ * @param {(input: string | string[], options: O & CommonRunOptions) => Promise<boolean>} run
  */
 export const runCli = async (parsed, options, run) => {
   const input = pageInput(parsed);

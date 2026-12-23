@@ -62,8 +62,8 @@ const map = (fn) => (arr) => arr.map(fn);
 /**
  * Curried flatMap function
  * @template T, R
- * @param {(item: T, index: number, array: T[]) => R | R[]} fn - Transform function
- * @returns {(arr: T[]) => R[]} Function that flat-maps array
+ * @param {(item: T, index: number, array: readonly T[]) => R | R[]} fn - Transform function
+ * @returns {(arr: readonly T[]) => R[]} Function that flat-maps array
  */
 const flatMap = (fn) => (arr) => arr.flatMap(fn);
 
@@ -80,7 +80,7 @@ const reduce = (fn, initial) => (arr) => arr.reduce(fn, initial);
  * Non-mutating sort function
  * @template T
  * @param {(a: T, b: T) => number} comparator - Comparison function
- * @returns {(arr: T[]) => T[]} Function that sorts array
+ * @returns {<U extends T>(arr: readonly U[]) => U[]} Function that sorts array
  */
 const sort = (comparator) => (arr) => [...arr].sort(comparator);
 
@@ -88,9 +88,9 @@ const sort = (comparator) => (arr) => [...arr].sort(comparator);
  * Sort by a property or getter function.
  * Auto-detects type: uses localeCompare for strings, subtraction for numbers.
  *
- * @template T
+ * @template {object} T
  * @param {string | ((item: T) => string | number)} key - Property name or getter
- * @returns {(arr: T[]) => T[]} Function that sorts array
+ * @returns {<U extends T>(arr: readonly U[]) => U[]} Function that sorts array
  *
  * @example
  * // By property name
@@ -110,9 +110,12 @@ const sortBy = (key) => {
 /**
  * Getter for a named property - sortBy's string form.
  * @param {string} key
- * @returns {(obj: any) => string | number}
+ * @returns {(obj: object) => string | number}
  */
-const propGetter = (key) => (obj) => obj[key];
+const propGetter = (key) => (obj) => {
+  const value = Object.getOwnPropertyDescriptor(obj, key)?.value;
+  return typeof value === "number" ? value : String(value);
+};
 
 /**
  * Remove duplicate values

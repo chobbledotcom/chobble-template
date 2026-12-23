@@ -65,7 +65,7 @@ const mapFieldType = (field, output) => {
  */
 const generateInterfaceName = (fieldName) => {
   const singular = fieldName
-    .replace(/s$/, "")
+    .replace(/(?<!s)s$/, "")
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join("");
@@ -87,7 +87,7 @@ const isNestedObjectType = (field) => field.type === "object" && !!field.fields;
 const generateNestedInterfaceName = (parentName, fieldName) => {
   const capitalizedName =
     fieldName.charAt(0).toUpperCase() + fieldName.slice(1);
-  return `${parentName}${capitalizedName.replace(/s$/, "")}`;
+  return `${parentName}${capitalizedName.replace(/(?<!s)s$/, "")}`;
 };
 
 /**
@@ -184,13 +184,37 @@ const registerTopLevelField = (field, output) => {
 };
 
 /**
+ * @param {unknown} value
+ * @returns {value is Record<string, object>}
+ */
+const isObjectRecord = (value) =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * @param {unknown} config
+ * @returns {Record<string, object> | undefined}
+ */
+const getComponents = (config) => {
+  if (!isObjectRecord(config) || !("components" in config)) return undefined;
+  return isObjectRecord(config.components) ? config.components : undefined;
+};
+
+/**
+ * @param {unknown} config
+ * @returns {unknown}
+ */
+const getContent = (config) =>
+  isObjectRecord(config) && "content" in config ? config.content : undefined;
+
+/**
  * Generate interfaces for every object-typed field across the config
- * @param {any} config
+ * @param {unknown} config
  * @returns {TypeOutput}
  */
 const extractAllTypes = (config) => {
   const output = newTypeOutput();
-  if (!Array.isArray(config?.content)) {
+  const content = getContent(config);
+  if (!Array.isArray(content)) {
     output.diagnostics.push({
       code: 2,
       messageText: "Expected a PagesCMS content section",
@@ -199,10 +223,11 @@ const extractAllTypes = (config) => {
     });
     return output;
   }
+  const components = getComponents(config);
 
-  for (const item of config.content) {
+  for (const item of content) {
     if (item?.fields === undefined) continue;
-    const fields = resolveFields(item.fields, config.components, output);
+    const fields = resolveFields(item.fields, components, output);
     for (const field of fields) {
       registerTopLevelField(field, output);
     }

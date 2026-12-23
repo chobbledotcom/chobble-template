@@ -31,7 +31,7 @@ const collectToMap = (pairs) => reduce(appendToMap, new Map())(pairs);
  * @template T
  * @template K
  * @param {(item: T) => Iterable<[K, T]>} toPairs - Pair extraction function
- * @returns {(items: T[]) => Map<K, T[]>} Grouping function
+ * @returns {(items: readonly T[]) => Map<K, T[]>} Grouping function
  */
 const collectBy = (toPairs) =>
   pipe(
@@ -47,7 +47,7 @@ const collectBy = (toPairs) =>
  *
  * @template T
  * @template K
- * @param {T[]} items - Array of items to index
+ * @param {readonly T[]} items - Array of items to index
  * @param {(item: T) => K[]} getKeys - Function that extracts an array of keys from each item
  * @returns {Map<K, T[]>} Map from key to array of items
  *

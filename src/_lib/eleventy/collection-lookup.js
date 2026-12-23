@@ -39,7 +39,7 @@ export const indexBySlug = indexBy((item) => item.fileSlug);
  * Creates an inputPath → item lookup object for O(1) access.
  *
  * @template {EleventyCollectionItem} T
- * @param {T[]} collection - Collection to index
+ * @param {readonly T[]} collection - Collection to index
  * @returns {Record<string, T>} Lookup object keyed by inputPath
  */
 export const indexByInputPath = indexBy((item) => item.inputPath);
@@ -80,8 +80,8 @@ export const getBySlug = (collection, slug) => {
  * with `.md`; otherwise it is resolved as a single file path.
  *
  * @template {EleventyCollectionItem} T
- * @param {T[]} collection - The full collection (typically collections.all)
- * @param {string[]} paths - Array of inputPath or directory values to resolve
+ * @param {readonly T[]} collection - The full collection (typically collections.all)
+ * @param {readonly string[] | null | undefined} paths - Array of inputPath or directory values to resolve
  * @returns {T[]} Matching items in the order of the input paths
  */
 export const getItemsByPath = (collection, paths) => {

@@ -67,7 +67,7 @@ const readSnippetData = memoize(
   (name, baseDir = process.cwd(), language = "") => {
     const data = loadNamedSnippet(name, baseDir, language)?.data;
     if (!data) return {};
-    if (!data.blocks) return data;
+    if (!Array.isArray(data.blocks)) return data;
     return {
       ...data,
       blocks: normaliseBlocks(data.blocks, ` in snippet "${name}"`),

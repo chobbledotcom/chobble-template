@@ -26,7 +26,8 @@ export const validatePageBodyContent = (content, layout, inputPath) => {
 /**
  * Wrap splitBlocksForColumns so the columns-per-layout lookup resolves from
  * the page's tags and layouts, as the filter registration requires.
- * @param {Array<{ type: string } & Record<string, unknown>> | undefined} blocks
+ * @template {{ type: string }} T
+ * @param {readonly T[] | null | undefined} blocks
  * @param {string[] | undefined} tags
  * @param {Record<string, unknown> | undefined} layouts
  */

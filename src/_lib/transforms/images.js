@@ -21,15 +21,19 @@ const LEGACY_WIDTHS_ATTRIBUTE = "widths";
 const NO_LQIP_ATTRIBUTE = "chobble:no-lqip";
 const IMAGE_PROCESSING_PARALLELISM = availableParallelism();
 
+/** @typedef {import("#lib/types").HappyDOMDocument} HappyDOMDocument */
+/** @typedef {import("#lib/types").HappyDOMElement} HappyDOMElement */
+
 /**
  * Fix invalid HTML where divs are sole children of paragraphs
- * @param {*} document
+ * @param {HappyDOMDocument} document
  */
 const fixDivsInParagraphs = (document) => {
   const invalidParagraphs = Array.from(document.querySelectorAll("p")).filter(
-    (p) => p.childNodes.length === 1 && p.firstChild.nodeName === "DIV",
+    (p) => p.childNodes.length === 1 && p.firstChild?.nodeName === "DIV",
   );
   for (const p of invalidParagraphs) {
+    if (!p.firstChild || !p.parentNode) continue;
     p.parentNode.insertBefore(p.firstChild, p);
     p.parentNode.removeChild(p);
   }
@@ -37,8 +41,8 @@ const fixDivsInParagraphs = (document) => {
 
 /**
  * Extract image options from an img element
- * @param {Element} img
- * @param {*} document
+ * @param {HappyDOMElement} img
+ * @param {HappyDOMDocument} document
  * @returns {ImageTransformOptions}
  */
 const extractImageOptions = (img, document) => {
@@ -71,7 +75,7 @@ const extractImageOptions = (img, document) => {
 
 /**
  * Process all images in document
- * @param {*} document
+ * @param {HappyDOMDocument} document
  * @param {ProcessImageFn} processAndWrapImage - Image processing function
  * @returns {Promise<void>}
  */
@@ -80,7 +84,7 @@ const processImages = async (document, processAndWrapImage) => {
 
   if (images.length === 0) return;
 
-  /** @param {Element} img */
+  /** @param {HappyDOMElement} img */
   const processImageElement = async (img) => {
     if (img.hasAttribute(IGNORE_ATTRIBUTE)) {
       img.removeAttribute(IGNORE_ATTRIBUTE);
