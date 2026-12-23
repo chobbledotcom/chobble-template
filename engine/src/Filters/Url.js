@@ -1,6 +1,10 @@
 import { posix as path } from "node:path";
 import { rewriteUrls } from "../Util/HtmlUrls.js";
 
+/**
+ * @param {string} url
+ * @param {string} root
+ */
 function urlFilter(url, root) {
   if (!url?.startsWith("/") || url.startsWith("//")) return url;
   // Only the pathname belongs to the filesystem-style join. A query or
@@ -14,6 +18,11 @@ function urlFilter(url, root) {
 
 // Resolve against the unprefixed post first, so ../, query-only links and
 // fragments all point at the right page even in an external feed reader.
+/**
+ * @param {string} value
+ * @param {string | URL} base
+ * @param {(url: string) => string} prefix
+ */
 function absoluteUrl(value, base, prefix) {
   if (URL.canParse(value)) return value;
   const url = new URL(value, base);
@@ -21,17 +30,25 @@ function absoluteUrl(value, base, prefix) {
   return url.href;
 }
 
+/** @param {import("../UserConfig.js").default} config */
 export function configureUrls(config) {
   const root = path.join("/", config.pathPrefix, "/");
+  /** @param {string} url */
   const prefix = (url) => urlFilter(url, root);
   config.addFilter("url", prefix);
-  config.addFilter("htmlBaseUrl", (url, base) =>
-    absoluteUrl(url, base, prefix),
+  config.addFilter(
+    "htmlBaseUrl",
+    /** @param {string} url @param {string} base */
+    (url, base) => absoluteUrl(url, base, prefix),
   );
-  config.addFilter("transformWithHtmlBase", (html, base, pageUrl) => {
-    const post = new URL(pageUrl, base);
-    return rewriteUrls(html, (url) => absoluteUrl(url, post, prefix));
-  });
+  config.addFilter(
+    "transformWithHtmlBase",
+    /** @param {string} html @param {string} base @param {string} pageUrl */
+    (html, base, pageUrl) => {
+      const post = new URL(pageUrl, base);
+      return rewriteUrls(html, (url) => absoluteUrl(url, post, prefix));
+    },
+  );
 
   if (root !== "/") config.prefixHtml = (html) => rewriteUrls(html, prefix);
 }

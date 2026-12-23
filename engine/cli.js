@@ -12,34 +12,39 @@ const help = `Usage: node engine/cli.js [options]
   --help          Show this help
   --version       Print the engine version`;
 
-const BOOLEAN_FLAGS = [
-  "serve",
-  "watch",
-  "incremental",
-  "quiet",
-  "help",
-  "version",
-];
-/** @type {import("node:util").ParseArgsConfig["options"]} */
-const CLI_OPTIONS = {
-  ...Object.fromEntries(
-    BOOLEAN_FLAGS.map((flag) => [flag, { type: "boolean" }]),
-  ),
+const BOOL = /** @type {const} */ ({ type: "boolean" });
+const CLI_OPTIONS = /** @type {const} */ ({
+  serve: BOOL,
+  watch: BOOL,
+  incremental: BOOL,
+  quiet: BOOL,
+  help: BOOL,
+  version: BOOL,
   port: { type: "string" },
-};
+});
 
+/**
+ * @param {{ serve?: boolean, watch?: boolean }} values
+ * @returns {"serve" | "watch" | "build"}
+ */
 function getRunMode(values) {
   if (values.serve) return "serve";
   return values.watch ? "watch" : "build";
 }
 
+/**
+ * @param {import("./src/Core.js").default} core
+ * @param {"serve" | "watch" | "build"} runMode
+ * @param {boolean | undefined} serve
+ * @param {string | undefined} port
+ */
 async function executeRun(core, runMode, serve, port) {
   if (runMode === "build") {
     await core.write();
     return;
   }
   await core.watch();
-  if (serve) await core.serve(port);
+  if (serve) await core.serve(port === undefined ? undefined : Number(port));
   process.once("SIGINT", () => core.close());
 }
 

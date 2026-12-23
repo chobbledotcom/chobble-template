@@ -2,6 +2,7 @@
 import { Parser } from "htmlparser2";
 import parseSrcset from "parse-srcset";
 
+/** @type {Record<string, string[]>} */
 const attributes = {
   a: ["href", "ping"],
   area: ["href", "ping"],
@@ -25,6 +26,11 @@ const attributes = {
   video: ["poster", "src"],
 };
 
+/**
+ * @param {string} name
+ * @param {string} value
+ * @param {(url: string) => string} rewrite
+ */
 function rewriteAttribute(name, value, rewrite) {
   if (name === "ping") return value.replace(/\S+/g, (url) => rewrite(url));
   if (name !== "srcset" && name !== "imagesrcset") return rewrite(value.trim());
@@ -45,13 +51,26 @@ function rewriteAttribute(name, value, rewrite) {
 // Adapted from http-equiv-refresh 2.0.1. Leave timed reloads without URLs alone.
 const refresh = /^(\s*\d+\s*;\s*(?:url\s*=\s*)?)(["']?)(.+?)\2(\s*)$/i;
 
+/**
+ * @param {string} html
+ * @param {(url: string) => string} rewrite
+ */
 export function rewriteUrls(html, rewrite) {
   let result = "";
   let cursor = 0;
-  let fields, meta;
+  /** @type {string[] | undefined} */
+  let fields;
+  /** @type {{ refresh?: boolean, content?: { value: string, quote: string | null | undefined, end: number } } | undefined} */
+  let meta;
 
   // With entity decoding off, endIndex points just past the original value.
   // Splice only changed values: scripts, SVG, entities and whitespace stay intact.
+  /**
+   * @param {string} value
+   * @param {string} next
+   * @param {number} end
+   * @param {string | null | undefined} quote
+   */
   function replace(value, next, end, quote) {
     if (next === value) return;
     result += html.slice(cursor, end - value.length);
@@ -61,20 +80,34 @@ export function rewriteUrls(html, rewrite) {
     cursor = end;
   }
 
-  function recordMetaField(name, value, quote, end) {
+  /**
+   * @param {{ refresh?: boolean, content?: { value: string, quote: string | null | undefined, end: number } }} current
+   * @param {string} name
+   * @param {string} value
+   * @param {string | null | undefined} quote
+   * @param {number} end
+   */
+  function recordMetaField(current, name, value, quote, end) {
     // Either attribute can appear first. Only remember the first of each.
-    if (name === "http-equiv" && meta.refresh === undefined) {
-      meta.refresh = value.toLowerCase() === "refresh";
+    if (name === "http-equiv" && current.refresh === undefined) {
+      current.refresh = value.toLowerCase() === "refresh";
     }
-    if (name === "content" && meta.content === undefined) {
-      meta.content = { value, quote, end };
+    if (name === "content" && current.content === undefined) {
+      current.content = { value, quote, end };
     }
   }
 
-  function handleMetaAttribute(name, value, quote, end) {
-    recordMetaField(name, value, quote, end);
-    if (!meta.refresh || !meta.content) return;
-    const { content } = meta;
+  /**
+   * @param {{ refresh?: boolean, content?: { value: string, quote: string | null | undefined, end: number } }} current
+   * @param {string} name
+   * @param {string} value
+   * @param {string | null | undefined} quote
+   * @param {number} end
+   */
+  function handleMetaAttribute(current, name, value, quote, end) {
+    recordMetaField(current, name, value, quote, end);
+    if (!current.refresh || !current.content) return;
+    const { content } = current;
     const next = content.value.replace(
       refresh,
       (_, prefix, delimiter, url, trailing) =>
@@ -92,7 +125,7 @@ export function rewriteUrls(html, rewrite) {
       },
       onattribute(name, value, quote) {
         if (meta) {
-          handleMetaAttribute(name, value, quote, parser.endIndex);
+          handleMetaAttribute(meta, name, value, quote, parser.endIndex);
         } else if (value && fields?.includes(name)) {
           replace(
             value,

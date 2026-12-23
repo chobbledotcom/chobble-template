@@ -8,9 +8,12 @@ import { dirContains } from "./Util/PathNormalizer.js";
 // One snapshot of the directory tree. Content edits reuse the scan results;
 // additions, removals and ignore-file edits get a fresh snapshot.
 export class Files {
+  /** @type {Promise<string[]> | undefined} */
   #templates;
+  /** @type {Promise<string[]> | undefined} */
   #globalData;
 
+  /** @param {import("./TemplateConfig.js").RuntimeConfig} config */
   constructor(config) {
     const { input, output, data, includes, layouts } = config.directories;
     this.passthrough = new TemplatePassthrough(config);
@@ -34,6 +37,7 @@ export class Files {
     ];
     this.watchIgnores = [...ignored];
     const watchTargets = new Set([input, CONFIG_FILE, ...this.ignoreFiles]);
+    /** @param {string | undefined} target */
     const addWatchTarget = (target) => {
       if (!target || dirContains(input, target)) return;
       if (!dirContains(output, input) && dirContains(output, target)) return;

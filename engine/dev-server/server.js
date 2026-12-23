@@ -11,6 +11,32 @@ import WebSocket, { WebSocketServer } from "ws";
 import { dirContains } from "../src/Util/PathNormalizer.js";
 import { injectReload, reloadAsset } from "./server/reload.js";
 
+/**
+ * @typedef {import("node:http").IncomingMessage} IncomingMessage
+ * @typedef {import("node:http").ServerResponse} ServerResponse
+ * @typedef {{ info(message: string): void, error(message: string): void }} ServerLogger
+ * @typedef {{ file: string, size: number }} ResolvedFile
+ * @typedef {{ redirect: true }} RedirectResult
+ */
+
+/** @param {unknown} error */
+function errorCode(error) {
+  return error && typeof error === "object" && "code" in error
+    ? error.code
+    : undefined;
+}
+
+/** @param {unknown} error */
+function errorPort(error) {
+  return error &&
+    typeof error === "object" &&
+    "port" in error &&
+    typeof error.port === "number"
+    ? error.port
+    : undefined;
+}
+
+/** @param {string} file */
 function contentType(file) {
   const type = mime.getType(file) ?? "application/octet-stream";
   return type.startsWith("text/") ||
@@ -20,6 +46,11 @@ function contentType(file) {
     : type;
 }
 
+/**
+ * @param {string} root
+ * @param {string} file
+ * @returns {Promise<ResolvedFile | undefined>}
+ */
 async function lookup(root, file) {
   if (!dirContains(root, file)) return;
   try {
@@ -29,11 +60,18 @@ async function lookup(root, file) {
     const info = await stat(target);
     if (info.isFile()) return { file: target, size: info.size };
   } catch (error) {
-    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+    const code = errorCode(error);
+    if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
   }
 }
 
 // When both exist, /post serves post.html and /post/ serves post/index.html.
+/**
+ * @param {string} root
+ * @param {string} base
+ * @param {boolean} slash
+ * @returns {Promise<ResolvedFile | RedirectResult | undefined>}
+ */
 async function resolveFallbackPage(root, base, slash) {
   const index = path.join(base, "index.html");
   const html = `${base}.html`;
@@ -42,6 +80,11 @@ async function resolveFallbackPage(root, base, slash) {
   if (await lookup(root, slash ? html : index)) return { redirect: true };
 }
 
+/**
+ * @param {string} root
+ * @param {string} pathname
+ * @returns {Promise<ResolvedFile | RedirectResult | undefined>}
+ */
 async function resolvePage(root, pathname) {
   const base = path.resolve(root, pathname);
   if (base === root) return lookup(root, path.join(root, "index.html"));
@@ -54,40 +97,64 @@ async function resolvePage(root, pathname) {
   return resolveFallbackPage(root, base, slash);
 }
 
+/**
+ * @param {ServerResponse} res
+ * @param {number} status
+ * @param {string} location
+ */
 function sendRedirect(res, status, location) {
   res.writeHead(status, { Location: location });
   res.end();
   return true;
 }
 
+/**
+ * @param {ServerResponse} res
+ * @param {string} body
+ * @param {boolean} inject
+ */
 function sendHtml(res, body, inject) {
   const html = inject ? injectReload(body) : body;
   res.setHeader("Content-Length", Buffer.byteLength(html));
   res.end(html);
 }
 
+/**
+ * @param {IncomingMessage} req
+ * @param {ServerResponse} res
+ * @param {number} size
+ * @returns {import("range-parser").Range | false | null}
+ */
 function resolveRange(req, res, size) {
+  const header = req.headers.range;
   // No etags or last-modified validators, so If-Range always gets the full file.
   if (
     res.statusCode !== 200 ||
-    !/^ *bytes=/.test(req.headers.range) ||
+    !header ||
+    !/^ *bytes=/.test(header) ||
     req.headers["if-range"]
   ) {
     return null;
   }
-  const ranges = parseRange(size, req.headers.range, { combine: true });
+  const ranges = parseRange(size, header, { combine: true });
   if (ranges === -1) {
     res.writeHead(416, { "Content-Range": `bytes */${size}` });
     res.end();
     return false;
   }
-  if (ranges.length !== 1) return null;
+  if (ranges === -2 || ranges.length !== 1) return null;
   const [range] = ranges;
   res.statusCode = 206;
   res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
   return range;
 }
 
+/**
+ * @param {IncomingMessage} req
+ * @param {ServerResponse} res
+ * @param {ResolvedFile} resolved
+ * @param {boolean} inject
+ */
 async function sendFile(req, res, { file, size }, inject) {
   const type = contentType(file);
   res.setHeader("Content-Type", type);
@@ -105,6 +172,10 @@ async function sendFile(req, res, { file, size }, inject) {
 const debug = debuglog("chobble:server");
 
 export default class DevServer {
+  /**
+   * @param {Error} error
+   * @param {string} [url]
+   */
   #report = (error, url) => {
     const detail = error.stack ?? error.message;
     this.logger.error(url ? `HTTP ${url}: ${detail}` : detail);
@@ -112,18 +183,29 @@ export default class DevServer {
 
   #http = createServer((req, res) => {
     this.#handle(req, res).catch((error) => {
-      if (error.code === "ERR_STREAM_PREMATURE_CLOSE") return;
-      this.#report(error, req.url);
+      if (errorCode(error) === "ERR_STREAM_PREMATURE_CLOSE") return;
+      this.#report(
+        error instanceof Error ? error : new Error(String(error)),
+        req.url,
+      );
       if (res.headersSent) return res.destroy();
       res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("Internal server error");
     });
   });
+  /** @type {WebSocketServer | undefined} */
   #sockets;
-  #root;
-  #url;
+  /** @type {string} */
+  #root = "";
+  /** @type {URL} */
+  #url = new URL("http://localhost");
+  /** @type {Promise<void> | undefined} */
   #closing;
 
+  /**
+   * @param {string} dir
+   * @param {{ pathPrefix?: string, liveReload?: boolean, logger?: ServerLogger }} [options]
+   */
   constructor(
     dir,
     { pathPrefix = "/", liveReload = true, logger = console } = {},
@@ -134,6 +216,10 @@ export default class DevServer {
     this.liveReload = liveReload;
   }
 
+  /**
+   * @param {string} pathname
+   * @param {ServerResponse} res
+   */
   #serveReloadAsset(pathname, res) {
     if (!this.liveReload) return false;
     const script = reloadAsset(pathname);
@@ -143,6 +229,11 @@ export default class DevServer {
     return true;
   }
 
+  /**
+   * @param {string} pathname
+   * @param {string} search
+   * @param {ServerResponse} res
+   */
   #redirectPrefix(pathname, search, res) {
     if (
       this.prefix === "/" ||
@@ -153,6 +244,7 @@ export default class DevServer {
     return sendRedirect(res, 302, this.prefix + search);
   }
 
+  /** @param {string} pathname */
   #decodeLocalPath(pathname) {
     try {
       const local = decodeURIComponent(pathname.slice(this.prefix.length));
@@ -164,6 +256,13 @@ export default class DevServer {
     }
   }
 
+  /**
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   * @param {string} pathname
+   * @param {string} search
+   * @param {boolean} inject
+   */
   async #servePrefixed(req, res, pathname, search, inject) {
     const local = this.#decodeLocalPath(pathname);
     if (local === null) {
@@ -183,8 +282,17 @@ export default class DevServer {
     return true;
   }
 
+  /** @param {IncomingMessage} req */
+  #requestUrl(req) {
+    return new URL(this.#url.origin + (req.url ?? "/"));
+  }
+
+  /**
+   * @param {IncomingMessage} req
+   * @param {ServerResponse} res
+   */
   async #handle(req, res) {
-    const { pathname, search } = new URL(this.#url.origin + req.url);
+    const { pathname, search } = this.#requestUrl(req);
     const mode = req.headers["sec-fetch-mode"];
     const inject = this.liveReload && (!mode || mode === "navigate");
     debug("%s %s", req.method, pathname);
@@ -207,6 +315,7 @@ export default class DevServer {
     );
   }
 
+  /** @param {number} initialPort */
   async #listenWithRetry(initialPort) {
     let port = initialPort;
     // Interactive previews can move to the next port. Automation needs the
@@ -217,15 +326,17 @@ export default class DevServer {
         await once(this.#http, "listening");
         return port;
       } catch (error) {
+        const busyPort = errorPort(error);
         if (
           !this.liveReload ||
-          error.code !== "EADDRINUSE" ||
+          errorCode(error) !== "EADDRINUSE" ||
           attempt === 10 ||
-          error.port === 65535
+          busyPort === undefined ||
+          busyPort === 65535
         ) {
           throw error;
         }
-        port = error.port + 1;
+        port = busyPort + 1;
       }
     }
   }
@@ -253,6 +364,7 @@ export default class DevServer {
     return this.#url;
   }
 
+  /** @param {Record<string, unknown>} event */
   broadcast(event) {
     if (!this.#sockets?.clients.size) return;
     const message = JSON.stringify(event);

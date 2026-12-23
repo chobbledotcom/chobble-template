@@ -4,11 +4,23 @@ import chokidar from "chokidar";
 import { compileGlobs } from "./Util/GlobMatcher.js";
 import { fileKey } from "./Util/PathNormalizer.js";
 
+/**
+ * @typedef {"add" | "change" | "unlink"} WatchEvent
+ * @typedef {(event: WatchEvent, path: string) => void} WatchHandler
+ */
+
 export class Watch {
+  /** @type {import("chokidar").FSWatcher | undefined} */
   #chokidar;
   #closed = false;
+  /** @type {Set<string>} */
   #files = new Set();
 
+  /**
+   * @param {WatchEvent} event
+   * @param {string} path
+   * @param {WatchHandler} onChange
+   */
   #handleEvent(event, path, onChange) {
     // Chokidar closes a single-file watch right after emitting unlink when
     // other roots exist. Re-register after _closePath so recreation fires add.
@@ -21,7 +33,9 @@ export class Watch {
   }
 
   #partitionRoots() {
+    /** @type {string[]} */
     const existing = [];
+    /** @type {string[]} */
     const missing = [];
     for (const root of this.#files) {
       (existsSync(root) ? existing : missing).push(root);
@@ -29,6 +43,11 @@ export class Watch {
     return { existing, missing };
   }
 
+  /**
+   * @param {import("./Files.js").Files} files
+   * @param {Iterable<string>} modules
+   * @param {WatchHandler} onChange
+   */
   async start(files, modules, onChange) {
     for (const target of files.watchTargets) this.#files.add(target);
     for (const file of modules) this.#files.add(file);
@@ -37,6 +56,7 @@ export class Watch {
     const options = {
       ignoreInitial: true,
       awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 25 },
+      /** @param {string} file */
       ignored: (file) => file !== "." && file !== "./" && excluded(file),
     };
 
@@ -46,18 +66,21 @@ export class Watch {
     this.#chokidar = chokidar.watch(existing, options);
     if (existing.length) await once(this.#chokidar, "ready");
     if (missing.length) this.#chokidar.add(missing);
-    for (const event of ["add", "change", "unlink"]) {
+    /** @type {WatchEvent[]} */
+    const events = ["add", "change", "unlink"];
+    for (const event of events) {
       this.#chokidar.on(event, (path) =>
         this.#handleEvent(event, path, onChange),
       );
     }
   }
 
+  /** @param {Iterable<string>} files */
   addModules(files) {
     for (const file of files) {
       if (this.#files.has(file)) continue;
       this.#files.add(file);
-      this.#chokidar.add(file);
+      this.#chokidar?.add(file);
     }
   }
 

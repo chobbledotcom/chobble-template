@@ -2,12 +2,18 @@ import path from "node:path";
 import Util, { addLeadingDotSlash } from "./util.js";
 
 export default class BuildLogger {
+  /** @type {import("../types/index.d.ts").LoggerHost | undefined} */
   #eleventyConfig;
 
   constructor() {
     this.hasAssigned = false;
   }
 
+  /**
+   * @param {import("../types/index.d.ts").LoggerHost} eleventyConfig
+   * @param {() => void} beforeCallback
+   * @param {() => void} afterCallback
+   */
   setupOnce(eleventyConfig, beforeCallback, afterCallback) {
     if(this.hasAssigned) {
       return;
@@ -26,6 +32,7 @@ export default class BuildLogger {
     });
   }
 
+  /** @param {string | Buffer} imageSource */
   getFriendlyImageSource(imageSource) {
     if(Buffer.isBuffer(imageSource)) {
       return `<Buffer>`;
@@ -42,6 +49,7 @@ export default class BuildLogger {
     return addLeadingDotSlash(imageSource);
   }
 
+  /** @param {string} message */
   log(message) {
     if(typeof this.#eleventyConfig?.logger?.logWithOptions !== "function") {
       return;

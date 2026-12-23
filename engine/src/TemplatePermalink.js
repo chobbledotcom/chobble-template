@@ -9,6 +9,11 @@ import {
 
 // Only default routes need a numbered directory. Authored permalinks already
 // have access to the pagination alias and page number.
+/**
+ * @param {string} dir
+ * @param {string} name
+ * @param {number | undefined} pageNumber
+ */
 export function defaultPermalink(dir, name, pageNumber) {
   const part = pageNumber ? String(pageNumber) : "";
 
@@ -16,6 +21,11 @@ export function defaultPermalink(dir, name, pageNumber) {
   return path.join(dir, folder, part, "index.html");
 }
 
+/**
+ * @param {unknown} outputPath
+ * @param {string} outputDir
+ * @param {string} inputPath
+ */
 export function assertOutputPath(outputPath, outputDir, inputPath) {
   if (
     typeof outputPath !== "string" ||
@@ -36,6 +46,12 @@ export function assertOutputPath(outputPath, outputDir, inputPath) {
   return target;
 }
 
+/**
+ * @param {string} outputPath
+ * @param {string} outputDir
+ * @param {string} inputPath
+ * @param {string} content
+ */
 export function writeOutputFile(outputPath, outputDir, inputPath, content) {
   assertOutputPath(outputPath, outputDir, inputPath);
   // Synchronous writes keep concurrent renders from exhausting file descriptors.
@@ -43,6 +59,11 @@ export function writeOutputFile(outputPath, outputDir, inputPath, content) {
   writeFileSync(outputPath, content);
 }
 
+/**
+ * @param {unknown} permalink
+ * @param {string} outputDir
+ * @returns {{ url: string | false, outputPath: string | false }}
+ */
 export function outputLocations(permalink, outputDir) {
   if (permalink === false) return { url: false, outputPath: false };
   if (typeof permalink !== "string" || !permalink) {

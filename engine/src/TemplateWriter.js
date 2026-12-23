@@ -6,7 +6,21 @@ import { preparePages } from "./TemplateMap.js";
 import { writeOutputFile } from "./TemplatePermalink.js";
 import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
 
+/**
+ * @typedef {import("./TemplateConfig.js").RuntimeConfig} RuntimeConfig
+ * @typedef {import("./TemplateConfig.js").RuntimeStylesheet} RuntimeStylesheet
+ * @typedef {import("./TemplateMap.js").TemplateEntry} TemplateEntry
+ * @typedef {import("./Files.js").Files} Files
+ */
+
+/**
+ * @param {RuntimeStylesheet} stylesheet
+ * @param {string} outputDir
+ */
 async function writeStylesheet({ inputPath, outputPath, compile }, outputDir) {
+  if (!inputPath || typeof outputPath !== "string") {
+    throw new BuildError("Stylesheet paths are not resolved.");
+  }
   try {
     const css = await compile(readFileSync(inputPath, "utf8"), inputPath);
     writeOutputFile(outputPath, outputDir, inputPath, css);
@@ -19,9 +33,20 @@ async function writeStylesheet({ inputPath, outputPath, compile }, outputDir) {
   }
 }
 
+/**
+ * @param {RuntimeConfig} config
+ * @param {Files} files
+ * @param {string[]} paths
+ * @param {string[]} changes
+ * @param {boolean} incremental
+ */
 async function render(config, files, paths, changes, incremental) {
   const { stylesheet } = config;
-  if (changes.length && changes.every((file) => stylesheet?.cssOnly?.(file))) {
+  if (
+    stylesheet &&
+    changes.length &&
+    changes.every((file) => stylesheet.cssOnly?.(file))
+  ) {
     return {
       graph: config.usesGraph,
       skipCount: paths.length,
@@ -31,12 +56,14 @@ async function render(config, files, paths, changes, incremental) {
 
   const templateData = new TemplateData(config, files);
   const renderers = { config, layouts: new Map() };
+  /** @type {Map<string, TemplateEntry>} */
   const entries = new Map();
   await Promise.all(
     paths.map(async (inputPath) => {
       const template = new Template(inputPath, renderers);
       // Keep discovery order even when sidecars finish in a different order.
-      const entry = { inputPath, template };
+      /** @type {TemplateEntry} */
+      const entry = { inputPath, template, data: {}, pages: [] };
       entries.set(inputPath, entry);
       try {
         entry.data = await template.getData(templateData);
@@ -83,6 +110,12 @@ async function render(config, files, paths, changes, incremental) {
   };
 }
 
+/**
+ * @param {RuntimeConfig} config
+ * @param {Files} files
+ * @param {string[]} changes
+ * @param {{ incremental?: boolean }} [options]
+ */
 export async function writeSite(
   config,
   files,

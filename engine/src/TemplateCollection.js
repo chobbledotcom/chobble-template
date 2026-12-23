@@ -1,5 +1,13 @@
 import { getIncludedCollectionNames } from "./Data/CollectionNames.js";
 
+/**
+ * @typedef {import("./Template.js").TemplatePage} TemplatePage
+ */
+
+/**
+ * @param {TemplatePage} a
+ * @param {TemplatePage} b
+ */
 function byDateAndPath(a, b) {
   const date = a.date.getTime() - b.date.getTime();
   if (date !== 0 || a.inputPath === b.inputPath) return date;
@@ -7,24 +15,34 @@ function byDateAndPath(a, b) {
 }
 
 export default class TemplateCollection {
+  /** @type {TemplatePage[]} */
   #items = [];
+  /** @type {Map<string, TemplatePage[]>} */
   #byTag = new Map();
+  /** @type {Set<string>} */
   #publishedUrls = new Set();
 
+  /** @param {TemplatePage} page */
   add(page) {
     this.#items.push(page);
     for (const name of getIncludedCollectionNames(page.data)) {
-      if (!this.#byTag.has(name)) this.#byTag.set(name, []);
-      this.#byTag.get(name).push(page);
+      let bucket = this.#byTag.get(name);
+      if (!bucket) {
+        bucket = [];
+        this.#byTag.set(name, bucket);
+      }
+      bucket.push(page);
     }
   }
 
+  /** @param {TemplatePage} page */
   addPublished(page) {
     if (page.outputPath !== false && typeof page.url === "string") {
       this.#publishedUrls.add(page.url);
     }
   }
 
+  /** @param {string} url */
   hasPublishedUrl(url) {
     return this.#publishedUrls.has(url);
   }
@@ -33,6 +51,7 @@ export default class TemplateCollection {
     return this.#items.slice();
   }
 
+  /** @param {string} tag */
   getFilteredByTag(tag) {
     // Callbacks may sort their result in place. Never expose the index.
     const items = tag ? this.#byTag.get(tag) : this.#items;

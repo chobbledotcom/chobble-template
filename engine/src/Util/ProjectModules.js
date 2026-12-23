@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { DependencyMap } from "./DependencyMap.js";
 import { fileKey } from "./PathNormalizer.js";
 
+/** @param {string} file */
 export async function importProjectModule(file) {
   const module = await import(pathToFileURL(file).href);
   if (!("default" in module))
@@ -11,6 +12,7 @@ export async function importProjectModule(file) {
   return module.default;
 }
 
+/** @param {string} url */
 function projectPath(url) {
   return fileKey(relative(".", fileURLToPath(url)));
 }
@@ -19,7 +21,9 @@ function projectPath(url) {
 // lets Node handle package imports (#data/…, #config/…) and re-exports for us.
 export class WatchedModules {
   #graph = new DependencyMap();
+  /** @type {Map<string, number>} */
   #versions = new Map();
+  /** @type {Set<string>} */
   #newFiles = new Set();
   #hooks = registerHooks({
     resolve: (specifier, context, nextResolve) => {
@@ -28,6 +32,11 @@ export class WatchedModules {
     },
   });
 
+  /**
+   * @param {string} specifier
+   * @param {import("node:module").ResolveHookContext} context
+   * @param {import("node:module").ResolveFnOutput} result
+   */
   #trackResolve(specifier, context, result) {
     if (
       !result.url.startsWith("file:") ||
@@ -44,6 +53,10 @@ export class WatchedModules {
     return this.#bustCache(result, file);
   }
 
+  /**
+   * @param {string} specifier
+   * @param {string | undefined} parentURL
+   */
   #resolveParent(specifier, parentURL) {
     if (parentURL === import.meta.url) return undefined;
     if (!parentURL?.startsWith("file:")) return false;
@@ -52,12 +65,20 @@ export class WatchedModules {
     return this.#graph.has(parent) ? parent : false;
   }
 
+  /**
+   * @param {string | undefined} parent
+   * @param {string} file
+   */
   #recordDependency(parent, file) {
     if (!this.#graph.has(file)) this.#newFiles.add(file);
     if (parent) this.#graph.link(parent, file);
     else this.#graph.ensure(file);
   }
 
+  /**
+   * @param {import("node:module").ResolveFnOutput} result
+   * @param {string} file
+   */
   #bustCache(result, file) {
     const version = this.#versions.get(file);
     if (!version) return result;
@@ -66,24 +87,38 @@ export class WatchedModules {
     return { ...result, url: url.href };
   }
 
+  /** @param {string} file */
   #detachFile(file) {
     this.#versions.set(file, (this.#versions.get(file) ?? 0) + 1);
-    for (const input of this.#graph.get(file).inputs) {
-      this.#graph.get(input)?.consumers.delete(file);
+    const node = this.#graph.get(file);
+    if (node) {
+      for (const input of node.inputs) {
+        this.#graph.get(input)?.consumers.delete(file);
+      }
     }
     this.#graph.delete(file);
   }
 
+  /**
+   * @param {string} file
+   * @param {Set<string>} affected
+   */
+  #markFile(file, affected) {
+    if (this.#graph.has(file)) {
+      affected.add(file);
+      return;
+    }
+    const version = this.#versions.get(file);
+    if (version !== undefined) this.#versions.set(file, version + 1);
+  }
+
   // ESM caches by URL. Re-import every ancestor of a changed file so that
   // the next build observes its new exports, without re-running unrelated code.
+  /** @param {string[]} files */
   invalidate(files) {
+    /** @type {Set<string>} */
     const affected = new Set();
-    for (const file of files) {
-      if (this.#graph.has(file)) affected.add(file);
-      else if (this.#versions.has(file)) {
-        this.#versions.set(file, this.#versions.get(file) + 1);
-      }
-    }
+    for (const file of files) this.#markFile(file, affected);
     for (const file of affected) this.#graph.addConsumers(file, affected);
     // All importers are being removed too. Only their links to surviving
     // dependencies need detaching before the next resolve records new ones.

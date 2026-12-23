@@ -10,19 +10,47 @@ import ConsoleLogger, { reportFatal } from "./Util/ConsoleLogger.js";
 import { fileKey, stripDotSlash } from "./Util/PathNormalizer.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
 
+/**
+ * @typedef {import("./TemplateConfig.js").RuntimeConfig} RuntimeConfig
+ * @typedef {import("./Watch.js").WatchEvent} WatchEvent
+ * @typedef {import("@chobble/dev-server").default} DevServerInstance
+ */
+
 export default class Core {
   #logger = new ConsoleLogger();
+  /** @type {WatchedModules | undefined} */
   #modules;
+  /** @type {import("./Watch.js").Watch | undefined} */
   #watcher;
+  /** @type {DevServerInstance | undefined} */
   #server;
+  /** @type {number | undefined} */
   #port;
-  #pending;
+  /** @type {Map<string, WatchEvent>} */
+  #pending = new Map();
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   #timer;
   #building = false;
+  /** @type {Promise<unknown> | undefined} */
   #closing;
+  /** @type {RuntimeConfig | undefined} */
+  config;
+  /** @type {Files | undefined} */
+  files;
 
+  /** @param {{ quietMode?: boolean, incremental?: boolean, runMode?: string, input?: string, output?: string }} [options] */
   constructor(options = {}) {
     this.options = options;
+  }
+
+  #requireModules() {
+    if (!this.#modules) throw new Error("Watch modules not initialized.");
+    return this.#modules;
+  }
+
+  #requireConfig() {
+    if (!this.config) throw new Error("Engine not configured.");
+    return this.config;
   }
 
   // The file index and compiled functions cannot survive a change of directories.
@@ -37,11 +65,15 @@ export default class Core {
     await this.#build([]);
   }
 
+  /**
+   * @param {string[]} changes
+   * @param {boolean} [reset]
+   */
   async #build(changes, reset = false) {
     const start = performance.now();
     if (!this.config || reset) await this.#configure();
     else if (!changes.length) this.config.templateCache.clear();
-    const { config } = this;
+    const config = this.#requireConfig();
     if (reset || !this.files || !changes.length) this.files = new Files(config);
     try {
       await config.emit("eleventy.before");
@@ -59,6 +91,10 @@ export default class Core {
     return result.copies;
   }
 
+  /**
+   * @param {{ copies: Map<string, string>, skipCount: number, writeCount: number }} result
+   * @param {number} elapsed
+   */
   #logBuild({ copies, skipCount, writeCount }, elapsed) {
     const copied = copies.size
       ? `Copied ${styleText("bold", String(copies.size))} `
@@ -98,7 +134,7 @@ export default class Core {
   async #startWatch() {
     const { Watch } = await import("./Watch.js");
     await this.#watcher?.close();
-    if (this.#closing) return;
+    if (this.#closing || !this.files || !this.#modules) return;
     this.#watcher = new Watch();
     await this.#watcher.start(
       this.files,
@@ -107,6 +143,10 @@ export default class Core {
     );
   }
 
+  /**
+   * @param {WatchEvent} event
+   * @param {string} path
+   */
   #enqueue(event, path) {
     if (this.#closing) return;
     const file = fileKey(path);
@@ -122,6 +162,10 @@ export default class Core {
     this.#timer = setTimeout(() => this.#drain(), 100);
   }
 
+  /**
+   * @param {unknown} error
+   * @param {Map<string, WatchEvent>} batch
+   */
   #handleWatchBuildError(error, batch) {
     if (!(error instanceof BuildError)) throw error;
     const message = formatError(error);
@@ -140,7 +184,7 @@ export default class Core {
     this.#pending = new Map();
     try {
       await this.#rebuild(batch);
-      await this.config.emit("eleventy.afterwatch");
+      await this.#requireConfig().emit("eleventy.afterwatch");
       return true;
     } catch (error) {
       return this.#handleWatchBuildError(error, batch);
@@ -163,10 +207,15 @@ export default class Core {
     }
   }
 
+  /**
+   * @param {string[]} changes
+   * @param {Map<string, string>} copies
+   */
   async #syncServer(changes, copies) {
     const server = this.#server;
     if (!server) return;
-    const { directories, pathPrefix } = this.config;
+    const config = this.#requireConfig();
+    const { directories, pathPrefix } = config;
     if (
       server.dir !== directories.output ||
       server.prefix !== path.join("/", pathPrefix, "/")
@@ -175,24 +224,33 @@ export default class Core {
       if (!this.#closing) await this.serve(this.#port);
       return;
     }
-    server.broadcast(reloadEvent(server.prefix, this.config, changes, copies));
+    server.broadcast(reloadEvent(server.prefix, config, changes, copies));
   }
 
+  /**
+   * @param {Map<string, WatchEvent>} batch
+   * @param {boolean} reset
+   */
   #invalidateBatch(batch, reset) {
+    const config = this.#requireConfig();
     for (const [file, event] of batch) {
       if (!reset && event !== "change") this.files = undefined;
-      this.config.templateCache.delete(file);
+      config.templateCache.delete(file);
     }
   }
 
   #watchNewModules() {
     // Watch newly resolved dependencies even when a rebuild fails so fixing
     // a throwing helper recovers without touching another file.
-    if (!this.#closing && this.#watcher) {
+    if (!this.#closing && this.#watcher && this.#modules) {
       this.#watcher.addModules(this.#modules.takeNewFiles());
     }
   }
 
+  /**
+   * @param {string[]} changes
+   * @param {boolean} reset
+   */
   async #buildAndWatch(changes, reset) {
     try {
       return await this.#build(changes, reset);
@@ -201,9 +259,10 @@ export default class Core {
     }
   }
 
+  /** @param {Map<string, WatchEvent>} batch */
   async #rebuild(batch) {
     const changes = Array.from(batch.keys());
-    const affected = this.#modules.invalidate(changes);
+    const affected = this.#requireModules().invalidate(changes);
     const reset = affected.has(CONFIG_FILE) || changes.includes(CONFIG_FILE);
     const ignoresChanged = changes.some((file) =>
       this.files?.ignoreFiles.has(file),
@@ -211,7 +270,7 @@ export default class Core {
     this.#invalidateBatch(batch, reset);
     this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
     // The image logger releases its old before/after hooks on reset.
-    if (reset) await this.config.emit("eleventy.reset");
+    if (reset) await this.#requireConfig().emit("eleventy.reset");
     const copies = await this.#buildAndWatch(
       ignoresChanged ? [] : changes,
       reset,
@@ -221,9 +280,10 @@ export default class Core {
     await this.#syncServer(changes, copies);
   }
 
+  /** @param {number | undefined} port */
   async serve(port) {
     const { default: DevServer } = await import("@chobble/dev-server");
-    const { directories, pathPrefix } = this.config;
+    const { directories, pathPrefix } = this.#requireConfig();
     this.#port = port;
     this.#server = new DevServer(directories.output, {
       logger: this.#logger,

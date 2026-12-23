@@ -4,10 +4,20 @@ import { mergeData } from "./Data/Merge.js";
 import TemplateContent from "./TemplateContent.js";
 import { findLayout } from "./TemplateFileSlug.js";
 
+/**
+ * @typedef {import("./TemplateConfig.js").RuntimeConfig} RuntimeConfig
+ * @typedef {{ layouts: Map<string, TemplateContent>, config: RuntimeConfig }} LayoutRenderers
+ * @typedef {{ layouts: TemplateContent[], data: Record<string, unknown> }} LayoutChain
+ */
+
+/**
+ * @param {string} key
+ * @param {RuntimeConfig} config
+ */
 function resolveLayout(key, config) {
   const path = config.directories.getLayoutPath(key);
   const file = findLayout(path, (name) =>
-    statSync(name, { throwIfNoEntry: false })?.isFile(),
+    Boolean(statSync(name, { throwIfNoEntry: false })?.isFile()),
   );
   if (file) return file;
   throw new Error(`Layout "${key}" does not exist at ${path}.`);
@@ -18,25 +28,39 @@ function resolveLayout(key, config) {
 const rawStart = "<![CDATA[STARTRAW";
 const rawEnd = "ENDRAW]]>";
 
+/**
+ * @param {string} key
+ * @param {LayoutRenderers} renderers
+ * @returns {TemplateContent}
+ */
 function layoutFor(key, renderers) {
   const { layouts } = renderers;
-  if (!layouts.has(key)) {
-    layouts.set(
-      key,
-      new TemplateContent(resolveLayout(key, renderers.config), renderers),
-    );
-  }
-  return layouts.get(key);
+  const existing = layouts.get(key);
+  if (existing) return existing;
+  const created = new TemplateContent(
+    resolveLayout(key, renderers.config),
+    renderers,
+  );
+  layouts.set(key, created);
+  return created;
 }
 
 // Detect cycles by resolved path: "base" and "base.html" can name the same file.
+/**
+ * @param {string} key
+ * @param {LayoutRenderers} renderers
+ * @returns {LayoutChain}
+ */
 export function layoutChain(key, renderers) {
   const first = layoutFor(key, renderers);
   if (first.chain) return first.chain;
 
   const seen = new Set();
+  /** @type {TemplateContent[]} */
   const layouts = [];
+  /** @type {Record<string, unknown>[]} */
   const headers = [];
+  /** @type {TemplateContent | undefined} */
   let layout = first;
   while (layout) {
     if (seen.has(layout.inputPath)) {
@@ -46,9 +70,13 @@ export function layoutChain(key, renderers) {
     }
     seen.add(layout.inputPath);
     layouts.push(layout);
+    /** @type {Record<string, unknown>} */
     const header = layout.frontMatter;
     headers.push(header);
-    layout = header.layout && layoutFor(header.layout, renderers);
+    layout =
+      typeof header.layout === "string" && header.layout
+        ? layoutFor(header.layout, renderers)
+        : undefined;
   }
   // Merge parent-first, render child-first.
   const data = mergeData({}, ...headers.reverse());
@@ -57,6 +85,10 @@ export function layoutChain(key, renderers) {
   return first.chain;
 }
 
+/**
+ * @param {TemplateContent[]} layouts
+ * @param {{ templateContent: string, template: { extension: string }, data: Record<string, unknown> }} page
+ */
 export async function renderLayout(layouts, page) {
   let content = page.templateContent;
   for (const layout of layouts) {

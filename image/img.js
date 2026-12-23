@@ -20,8 +20,12 @@ processingQueue.on("active", () => {
   debug( `Concurrency: ${processingQueue.concurrency}, Size: ${processingQueue.size}, Pending: ${processingQueue.pending}` );
 });
 
+/**
+ * @param {import("./types/index.d.ts").LoggerHost} eleventyConfig
+ */
 export function setupLogger(eleventyConfig) {
-  if(typeof eleventyConfig?.logger?.logWithOptions !== "function") {
+  const logger = eleventyConfig?.logger;
+  if(typeof logger?.logWithOptions !== "function") {
     return;
   }
 
@@ -29,7 +33,7 @@ export function setupLogger(eleventyConfig) {
     const { total, cached } = cacheCounts();
     if (!total) return;
     const suffix = cached ? ` (${cached} cached)` : "";
-    eleventyConfig.logger.logWithOptions({
+    logger.logWithOptions({
       message: `${total} ${total === 1 ? "image" : "images"} optimized${suffix}`,
       prefix: Image.LOG_PREFIX,
       color: "green",
@@ -37,6 +41,10 @@ export function setupLogger(eleventyConfig) {
   });
 }
 
+/**
+ * @param {string | Buffer} src
+ * @param {import("./types/index.d.ts").ImageOptions} [opts]
+ */
 export default function queueImage(src, opts = {}) {
   return Image.create(src, opts).queue(processingQueue, buildLogger, directoryManager);
 }

@@ -7,10 +7,12 @@ const debugAssets = debuglog("chobble:assets");
 export default class DirectoryManager {
   #dirs = new Set();
 
+  /** @param {string} dir */
   isCreated(dir) {
     return this.#dirs.has(dir);
   }
 
+  /** @param {string} dir */
   create(dir) {
     if(this.isCreated(dir)) {
       return;
@@ -21,6 +23,7 @@ export default class DirectoryManager {
     fs.mkdirSync(dir, { recursive: true });
   }
 
+  /** @param {string} filepath */
   createFromFile(filepath) {
     let dir = path.dirname(filepath);
     this.create(dir);

@@ -1,6 +1,7 @@
 import { extname, relative } from "node:path";
 import { debuglog } from "node:util";
 import { BuildError, pendingContentPage } from "./Errors.js";
+import { paginationOf } from "./Pagination.js";
 import TemplateCollection from "./TemplateCollection.js";
 import { assertOutputPath } from "./TemplatePermalink.js";
 import { fileKey } from "./Util/PathNormalizer.js";
@@ -14,8 +15,24 @@ const EXTENSIONLESS_URL_ALLOWLIST = [
   "/_headers", // Cloudflare
 ];
 
+/**
+ * @typedef {import("./Template.js").default} Template
+ * @typedef {import("./Template.js").TemplatePage} TemplatePage
+ * @typedef {import("./Template.js").DeferredTask} DeferredTask
+ * @typedef {import("./TemplateConfig.js").RuntimeConfig} RuntimeConfig
+ * @typedef {import("./Util/TemplateDepGraph.js").TemplateDepGraph} TemplateDepGraph
+ * @typedef {{ inputPath: string, template: Template, data: Record<string, unknown>, pages: TemplatePage[] }} TemplateEntry
+ * @typedef {{ graph: TemplateDepGraph, index: TemplateCollection, published: Record<string, unknown>, deferred: DeferredTask[], selected: Set<string> | null, incremental: boolean }} PrepareContext
+ */
+
 // Collection-dependent fields finish later, but failures in either phase
 // belong to the same page and can be corrected while the watcher is running.
+/**
+ * @template T
+ * @param {string} inputPath
+ * @param {Promise<T>} result
+ * @returns {Promise<T>}
+ */
 async function generate(inputPath, result) {
   try {
     return await result;
@@ -27,15 +44,28 @@ async function generate(inputPath, result) {
   }
 }
 
+/**
+ * @param {boolean} member
+ * @param {TemplatePage} page
+ * @param {TemplateEntry} entry
+ * @param {Record<string, unknown>} data
+ */
 function shouldAddToCollection(member, page, entry, data) {
   return (
     member &&
-    (page === entry.pages[0] || data.pagination?.addAllPagesToCollections)
+    (page === entry.pages[0] ||
+      Boolean(paginationOf(data)?.addAllPagesToCollections))
   );
 }
 
+/**
+ * @param {TemplateEntry} entry
+ * @param {TemplateCollection} index
+ * @param {boolean} member
+ */
 function collectEntryPages(entry, index, member) {
   const { data } = entry;
+  /** @type {TemplatePage[]} */
   const pages = [];
   for (const page of entry.pages) {
     if (shouldAddToCollection(member, page, entry, data)) index.add(page);
@@ -44,6 +74,10 @@ function collectEntryPages(entry, index, member) {
   return pages;
 }
 
+/**
+ * @param {TemplateEntry} entry
+ * @param {PrepareContext} context
+ */
 async function prepareEntry(entry, context) {
   const { graph, index, published, deferred, selected, incremental } = context;
   const { data, template, inputPath } = entry;
@@ -69,6 +103,13 @@ async function prepareEntry(entry, context) {
   };
 }
 
+/**
+ * @param {RuntimeConfig} config
+ * @param {Map<string, TemplateEntry>} entries
+ * @param {TemplateDepGraph} graph
+ * @param {Set<string> | null} selected
+ * @param {boolean} incremental
+ */
 export async function preparePages(
   { collections, directories, stylesheet },
   entries,
@@ -77,12 +118,16 @@ export async function preparePages(
   incremental,
 ) {
   const index = new TemplateCollection();
+  /** @type {Record<string, unknown>} */
   const published = {};
+  /** @type {DeferredTask[]} */
   const deferred = [];
+  /** @type {TemplatePage[]} */
   const ordered = [];
   const context = { graph, index, published, deferred, selected, incremental };
   let refreshAll = false;
 
+  /** @param {string} name */
   async function publish(name) {
     try {
       published[name] = Object.hasOwn(collections, name)
@@ -91,7 +136,12 @@ export async function preparePages(
     } catch (cause) {
       throw new BuildError(`Error building collection "${name}".`, cause);
     }
-    debug("Collection: collections.%s size: %o", name, published[name]?.length);
+    const value = published[name];
+    debug(
+      "Collection: collections.%s size: %o",
+      name,
+      Array.isArray(value) ? value.length : undefined,
+    );
   }
 
   for (const entry of graph.order(entries)) {
@@ -111,6 +161,10 @@ export async function preparePages(
   await renderBodies(ordered);
 }
 
+/**
+ * @param {TemplatePage} page
+ * @param {Map<object, TemplatePage[]>} waiting
+ */
 async function renderPageBody(page, waiting) {
   try {
     const body = page.template.renderBody(page.data);
@@ -119,12 +173,21 @@ async function renderPageBody(page, waiting) {
   } catch (error) {
     const dependency = pendingContentPage(error);
     if (!dependency) throw error;
-    if (!waiting.has(dependency)) waiting.set(dependency, []);
-    waiting.get(dependency).push(page);
+    let readers = waiting.get(dependency);
+    if (!readers) {
+      readers = [];
+      waiting.set(dependency, readers);
+    }
+    readers.push(page);
     return false;
   }
 }
 
+/**
+ * @param {Map<object, TemplatePage[]>} waiting
+ * @param {TemplatePage} page
+ * @param {TemplatePage[]} ready
+ */
 function wakeReaders(waiting, page, ready) {
   const readers = waiting.get(page);
   if (!readers) return;
@@ -132,9 +195,11 @@ function wakeReaders(waiting, page, ready) {
   for (const reader of readers) ready.push(reader);
 }
 
+/** @param {TemplatePage[]} ready */
 async function renderBodies(ready) {
   // Body dependencies are discovered during rendering. Wake only the
   // readers of a completed page, including later pages of the same input.
+  /** @type {Map<object, TemplatePage[]>} */
   const waiting = new Map();
   for (const page of ready) {
     if (await renderPageBody(page, waiting)) {
@@ -143,13 +208,19 @@ async function renderBodies(ready) {
   }
 
   if (waiting.size) {
-    const paths = Array.from(waiting.keys(), (page) => page.inputPath);
+    const paths = Array.from(waiting.keys(), (page) =>
+      "inputPath" in page ? String(page.inputPath) : "",
+    );
     throw new BuildError(
       `Unresolved circular reference in collection content: ${paths.join(", ")}.`,
     );
   }
 }
 
+/**
+ * @param {string | false} url
+ * @param {Record<string, unknown>} data
+ */
 function isAllowedExtensionless(url, data) {
   if (data.eleventyAllowMissingExtension) return true;
   return (
@@ -158,6 +229,12 @@ function isAllowedExtensionless(url, data) {
   );
 }
 
+/**
+ * @param {Map<string, TemplateEntry>} entries
+ * @param {string} inputPath
+ * @param {string} outputPath
+ * @param {string} target
+ */
 function assertNoOverwrite(entries, inputPath, outputPath, target) {
   const key = fileKey(relative(".", target));
   // Check all inputs, including pages that haven't been visited yet.
@@ -170,6 +247,13 @@ function assertNoOverwrite(entries, inputPath, outputPath, target) {
   );
 }
 
+/**
+ * @param {TemplatePage} page
+ * @param {string} inputPath
+ * @param {Map<string, TemplateEntry>} entries
+ * @param {Map<string, string>} owners
+ * @param {string} outputDir
+ */
 function validatePageOutput(page, inputPath, entries, owners, outputDir) {
   const { outputPath, url, data } = page;
   if (outputPath === false) return;
@@ -189,9 +273,15 @@ function validatePageOutput(page, inputPath, entries, owners, outputDir) {
   }
 }
 
+/**
+ * @param {Map<string, TemplateEntry>} entries
+ * @param {RuntimeConfig["stylesheet"]} stylesheet
+ * @param {string} outputDir
+ */
 function validateOutputs(entries, stylesheet, outputDir) {
+  /** @type {Map<string, string>} */
   const owners = new Map();
-  if (stylesheet) {
+  if (stylesheet?.inputPath && typeof stylesheet.outputPath === "string") {
     const target = assertOutputPath(
       stylesheet.outputPath,
       outputDir,

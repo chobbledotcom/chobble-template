@@ -6,6 +6,16 @@ import { passthroughRule } from "./Util/FileDiscovery.js";
 import { compileGlobs, findFiles } from "./Util/GlobMatcher.js";
 import { dirContains } from "./Util/PathNormalizer.js";
 
+/**
+ * @typedef {import("./TemplateConfig.js").RuntimeConfig} RuntimeConfig
+ * @typedef {ReturnType<typeof passthroughRule> & { target: string | true, files?: Promise<string[]>, matches?: (file: string) => boolean }} CopyRule
+ */
+
+/**
+ * @param {string} source
+ * @param {unknown} target
+ * @returns {CopyRule}
+ */
 function copyRule(source, target) {
   if (target !== true && typeof target !== "string") {
     throw new BuildError(
@@ -15,6 +25,11 @@ function copyRule(source, target) {
   return { ...passthroughRule(source), target };
 }
 
+/**
+ * @param {string} file
+ * @param {CopyRule} rule
+ * @param {RuntimeConfig["directories"]} dirs
+ */
 function destinationName(file, rule, dirs) {
   if (rule.target === true) {
     return file.startsWith(dirs.input) ? file.slice(dirs.input.length) : file;
@@ -30,6 +45,11 @@ function destinationName(file, rule, dirs) {
   return target;
 }
 
+/**
+ * @param {string} file
+ * @param {CopyRule} rule
+ * @param {RuntimeConfig["directories"]} dirs
+ */
 function destination(file, rule, dirs) {
   const output = path.join(dirs.output, destinationName(file, rule, dirs));
   if (!dirContains(dirs.output, output)) {
@@ -40,6 +60,11 @@ function destination(file, rule, dirs) {
   return output;
 }
 
+/**
+ * @param {string} source
+ * @param {string} output
+ * @param {Map<string, Promise<string | undefined>>} directories
+ */
 async function copyEntry(source, output, directories) {
   const parent = path.dirname(output);
   try {
@@ -55,8 +80,10 @@ async function copyEntry(source, output, directories) {
 
 // Share one iterator so even a large media directory only has a bounded
 // number of open files. Each destination directory is created once.
+/** @param {Map<string, string>} plan */
 async function writeFiles(plan) {
   const entries = plan.entries();
+  /** @type {Map<string, Promise<string | undefined>>} */
   const directories = new Map();
   const worker = async () => {
     for (const [output, source] of entries) {
@@ -67,6 +94,7 @@ async function writeFiles(plan) {
 }
 
 export default class TemplatePassthrough {
+  /** @param {RuntimeConfig} config */
   constructor(config) {
     this.directories = config.directories;
     this.rules = Object.entries(config.passthroughCopies).map(
@@ -76,6 +104,10 @@ export default class TemplatePassthrough {
     this.watchRoots = this.rules.map((rule) => rule.root);
   }
 
+  /**
+   * @param {CopyRule} rule
+   * @param {string[]} changes
+   */
   #sources(rule, changes) {
     if (!changes.length) {
       if (!rule.files) {
@@ -84,9 +116,15 @@ export default class TemplatePassthrough {
       return rule.files;
     }
     if (!rule.matches) rule.matches = compileGlobs([rule.glob]);
-    return changes.filter((file) => rule.matches(file) && existsSync(file));
+    const matches = rule.matches;
+    return changes.filter((file) => matches(file) && existsSync(file));
   }
 
+  /**
+   * @param {Map<string, string>} plan
+   * @param {string[]} files
+   * @param {CopyRule} rule
+   */
   #addRuleToPlan(plan, files, rule) {
     for (const file of files) {
       const output = destination(file, rule, this.directories);
@@ -100,8 +138,10 @@ export default class TemplatePassthrough {
     }
   }
 
+  /** @param {string[]} changes */
   async copyAll(changes) {
     // A favicon can be copied to two destinations. Detect collisions before writing either.
+    /** @type {Map<string, string>} */
     const plan = new Map();
     if (!this.rules.length) return plan;
     const matches = await Promise.all(

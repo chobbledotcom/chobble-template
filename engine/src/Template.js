@@ -4,7 +4,7 @@ import { resolveComputed } from "./Data/ComputedData.js";
 import { dataPath, getData } from "./Data/DataPath.js";
 import { isPlainObject, mergeData } from "./Data/Merge.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
-import { paginate } from "./Pagination.js";
+import { paginate, paginationOf } from "./Pagination.js";
 import TemplateContent from "./TemplateContent.js";
 import { layoutKey, templateFileInfo } from "./TemplateFileSlug.js";
 import { layoutChain, renderLayout } from "./TemplateLayout.js";
@@ -19,15 +19,42 @@ import { checkReservedData, checkReservedPath } from "./Util/ReservedData.js";
 
 const debug = debuglog("chobble:template");
 
+/**
+ * @typedef {import("./TemplateContent.js").Renderers} Renderers
+ * @typedef {import("./Data/TemplateData.js").default} TemplateData
+ * @typedef {{ inputPath: string, finish: () => Promise<unknown> }} DeferredTask
+ * @typedef {{ url: string | false, outputPath: string | false, inputPath: string, fileSlug: string, filePathStem: string, date: Date }} PageObject
+ * @typedef {{
+ *   template: Template,
+ *   pageNumber: number | undefined,
+ *   data: Record<string, unknown>,
+ *   page: PageObject,
+ *   inputPath: string,
+ *   fileSlug: string,
+ *   filePathStem: string,
+ *   date: Date,
+ *   readonly outputPath: string | false,
+ *   readonly url: string | false,
+ *   templateContent: string,
+ *   readonly content: string,
+ *   _templateContent?: string,
+ * }} TemplatePage
+ */
+
 class Template extends TemplateContent {
+  /**
+   * @param {string} inputPath
+   * @param {Renderers} renderers
+   */
   constructor(inputPath, renderers) {
     super(inputPath, renderers);
     this.file = templateFileInfo(inputPath, this.config.directories.input);
   }
 
-  getLayout(layoutKey) {
+  /** @param {string} key */
+  getLayout(key) {
     try {
-      return layoutChain(layoutKey, this.renderers);
+      return layoutChain(key, this.renderers);
     } catch (e) {
       throw new BuildError(
         `Problem creating an Eleventy Layout for the "${this.inputPath}" template file.`,
@@ -36,13 +63,14 @@ class Template extends TemplateContent {
     }
   }
 
+  /** @param {Record<string, unknown>} data */
   async #outputLocations(data) {
     let permalink = data.permalink;
     if (permalink == null || permalink === "") {
       permalink = defaultPermalink(
         this.file.dir,
         this.file.name,
-        data.pagination?.pageNumber,
+        paginationOf(data)?.pageNumber,
       );
     } else if (typeof permalink === "function") {
       permalink = await permalink(data);
@@ -52,6 +80,7 @@ class Template extends TemplateContent {
     return outputLocations(permalink, this.config.directories.output);
   }
 
+  /** @param {Date} date */
   #pageIdentity(date) {
     return {
       inputPath: this.inputPath,
@@ -61,6 +90,10 @@ class Template extends TemplateContent {
     };
   }
 
+  /**
+   * @param {TemplateData} templateData
+   * @returns {Promise<Record<string, unknown>>}
+   */
   async getData(templateData) {
     const localData = await templateData.getTemplateDirectoryData(
       this.inputPath,
@@ -68,11 +101,14 @@ class Template extends TemplateContent {
     const globalData = await templateData.getGlobalData();
     const frontMatterData = this.frontMatter;
     const layout = layoutKey(frontMatterData, localData, globalData);
-    const layoutData = layout && this.getLayout(layout).data;
+    const layoutData =
+      typeof layout === "string" && layout
+        ? this.getLayout(layout).data
+        : undefined;
     const mergedData = mergeData(
       {},
       globalData,
-      layoutData,
+      layoutData ?? {},
       localData,
       frontMatterData,
     );
@@ -84,22 +120,42 @@ class Template extends TemplateContent {
 
   // Resolve nested strings into fresh values: pagination variants share the
   // original computed definitions, including arrays and their object elements.
+  /**
+   * @param {unknown} value
+   * @param {Record<string, unknown>} data
+   */
   #renderValue(value, data) {
     return mapLiquidValue(value, (text) => this.renderExpression(text, data));
   }
 
+  /**
+   * @param {Map<string[], unknown>} computed
+   * @param {Map<string, string[]>} seen
+   * @param {string[]} parts
+   * @param {unknown} value
+   */
   #storeComputed(computed, seen, parts, value) {
     checkReservedPath(parts, this.inputPath);
     const id = JSON.stringify(parts);
-    if (seen.has(id)) computed.delete(seen.get(id));
+    const previous = seen.get(id);
+    if (previous) computed.delete(previous);
     seen.set(id, parts);
     const entry =
       typeof value === "string" || Array.isArray(value)
-        ? (input) => this.#renderValue(value, input)
+        ? /** @param {Record<string, unknown>} input */ (input) =>
+            this.#renderValue(value, input)
         : value;
     computed.set(parts, entry);
   }
 
+  /**
+   * @param {Record<string, unknown>} data
+   * @param {Map<string[], unknown>} computed
+   * @param {Map<string, string[]>} seen
+   * @param {string} name
+   * @param {unknown} value
+   * @param {string[]} prefix
+   */
   #registerField(data, computed, seen, name, value, prefix) {
     const branch = prefix.length ? getData(data, prefix) : data;
     const parts = [...prefix, ...dataPath(branch, name)];
@@ -113,45 +169,73 @@ class Template extends TemplateContent {
     this.#addFields(data, computed, seen, value, parts);
   }
 
+  /**
+   * @param {Record<string, unknown>} data
+   * @param {Map<string[], unknown>} computed
+   * @param {Map<string, string[]>} seen
+   * @param {Record<string, unknown>} fields
+   * @param {string[]} [prefix]
+   */
   #addFields(data, computed, seen, fields, prefix = []) {
     for (const [name, value] of Object.entries(fields)) {
       this.#registerField(data, computed, seen, name, value, prefix);
     }
   }
 
+  /**
+   * @param {Record<string, unknown>} data
+   * @param {DeferredTask[]} deferred
+   */
   async #compute(data, deferred) {
     const fields = data.eleventyComputed;
     if (!isPlainObject(fields)) {
-      Object.assign(data.page, await this.#outputLocations(data));
+      Object.assign(
+        /** @type {object} */ (data.page),
+        await this.#outputLocations(data),
+      );
       return;
     }
 
+    /** @type {Map<string[], unknown>} */
     const computed = new Map();
     // A function-valued permalink must run only once for both fields.
+    /** @type {{ url: string | false, outputPath: string | false } | undefined} */
     let locations;
     // Cache only a completed lookup: a read of a pending field interrupts it.
+    /** @param {Record<string, unknown>} input */
     const resolve = async (input) =>
       (locations ??= await this.#outputLocations(input));
-    computed.set(["page", "url"], async (input) => (await resolve(input)).url);
+    computed.set(
+      ["page", "url"],
+      /** @param {Record<string, unknown>} input */ async (input) =>
+        (await resolve(input)).url,
+    );
     computed.set(
       ["page", "outputPath"],
-      async (input) => (await resolve(input)).outputPath,
+      /** @param {Record<string, unknown>} input */ async (input) =>
+        (await resolve(input)).outputPath,
     );
     this.#addFields(data, computed, new Map(), fields);
     const finish = await resolveComputed(data, computed);
     if (finish) deferred.push({ inputPath: this.inputPath, finish });
   }
 
+  /**
+   * @param {Record<string, unknown>} data
+   * @param {DeferredTask[]} deferred
+   * @returns {Promise<TemplatePage[]>}
+   */
   async getTemplates(data, deferred) {
     const variants =
       "pagination" in data ? paginate(data, this.inputPath) : [data];
+    /** @type {TemplatePage[]} */
     const pages = [];
     for (const variant of variants) {
       await this.#compute(variant, deferred);
-      const { page } = variant;
+      const page = /** @type {PageObject} */ (variant.page);
       pages.push({
         template: this,
-        pageNumber: variant.pagination?.pageNumber,
+        pageNumber: paginationOf(variant)?.pageNumber,
         data: variant,
         page,
         ...this.#pageIdentity(page.date),
@@ -162,8 +246,9 @@ class Template extends TemplateContent {
           return page.url;
         },
         get templateContent() {
-          if (Object.hasOwn(this, "_templateContent"))
-            return this._templateContent;
+          if (Object.hasOwn(this, "_templateContent")) {
+            return this._templateContent ?? "";
+          }
           const path =
             this.inputPath +
             (this.pageNumber ? ` (page ${this.pageNumber})` : "");
@@ -183,6 +268,10 @@ class Template extends TemplateContent {
     return pages;
   }
 
+  /**
+   * @param {string} outputPath
+   * @param {string} finalContent
+   */
   #write(outputPath, finalContent) {
     writeOutputFile(
       outputPath,
@@ -200,12 +289,27 @@ class Template extends TemplateContent {
     debug("%s written.", outputPath);
   }
 
-  async #renderPage(page) {
+  /** @param {TemplatePage} page */
+  #initialContent(page) {
     const { layout } = page.data;
-    let content = layout
-      ? await renderLayout(this.getLayout(layout).layouts, page)
+    return typeof layout === "string" && layout
+      ? renderLayout(this.getLayout(layout).layouts, {
+          ...page,
+          template: this,
+        })
       : page.templateContent;
-    if (!content || !page.outputPath.endsWith(".html")) return content;
+  }
+
+  /** @param {TemplatePage} page */
+  async #renderPage(page) {
+    let content = await this.#initialContent(page);
+    if (
+      !content ||
+      page.outputPath === false ||
+      !page.outputPath.endsWith(".html")
+    ) {
+      return content;
+    }
 
     // The site needs local paths to process images. Prefix its generated links last.
     const { transformHtml, prefixHtml } = this.config;
@@ -220,6 +324,7 @@ class Template extends TemplateContent {
     return prefixHtml ? prefixHtml(content) : content;
   }
 
+  /** @param {TemplatePage[]} pages */
   async writePages(pages) {
     let written = 0;
     for (const page of pages) {
@@ -231,12 +336,14 @@ class Template extends TemplateContent {
     return written;
   }
 
+  /** @param {"birthtimeMs" | "ctimeMs"} key */
   #fileDate(key) {
     const stat = statSync(this.inputPath);
     // Filesystems without birth time report the Unix epoch.
     return stat[key] ? new Date(stat[key]) : new Date();
   }
 
+  /** @param {string} value */
   #getStringDate(value) {
     const mode = value.toLowerCase();
     if (mode === "created") return this.#fileDate("birthtimeMs");
@@ -244,6 +351,7 @@ class Template extends TemplateContent {
     return fromISOtoDateUTC(value, this.inputPath);
   }
 
+  /** @param {unknown} value */
   getMappedDate(value) {
     if (!value) {
       const date = this.inputPath.match(/\d{4}-\d{2}-\d{2}/)?.[0];

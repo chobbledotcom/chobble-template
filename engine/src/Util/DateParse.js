@@ -3,6 +3,13 @@
 const iso =
   /^([+-]\d{6}|\d{4})-?(\d{2})-?(\d{2})(?:[Tt ](\d{2})(?::?([0-5]\d)(?::?([0-5]\d)(?:[.,](\d{1,9}))?)?)?(?:Z|([+-])(\d{2})(?::?([0-5]\d))?)?)?$/;
 
+/**
+ * @param {string} hour
+ * @param {string | number} minute
+ * @param {string | number} second
+ * @param {string} fraction
+ * @param {string | number} zoneHour
+ */
 function hasValidTime(hour, minute, second, fraction, zoneHour) {
   if (Number(zoneHour) > 23 || Number(hour) > 24) return false;
   return (
@@ -11,6 +18,10 @@ function hasValidTime(hour, minute, second, fraction, zoneHour) {
   );
 }
 
+/**
+ * @param {string} value
+ * @param {string} inputPath
+ */
 export function fromISOtoDateUTC(value, inputPath) {
   const invalid = () =>
     new Error(

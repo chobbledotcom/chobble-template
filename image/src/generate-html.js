@@ -1,7 +1,13 @@
+/** @type {Record<string, string>} */
 const ATTR_ESCAPES = { "&": "&amp;", '"': "&quot;", "\u00A0": "&nbsp;" };
+/** @param {string} value */
 const escapeAttribute = (value) =>
   String(value).replace(/[&"\u00A0]/g, (ch) => ATTR_ESCAPES[ch]);
 
+/**
+ * @param {string} name
+ * @param {Record<string, unknown>} attributes
+ */
 const tag = (name, attributes) => {
   const attrs = Object.entries(attributes)
     .map(([key, value]) => ` ${key}="${escapeAttribute(String(value ?? ""))}"`)
@@ -10,16 +16,21 @@ const tag = (name, attributes) => {
 };
 
 // Only a width-descriptor srcset needs sizes. A single URL implies 1x.
+/**
+ * @param {import("../types/index.d.ts").ImageVariant[]} variants
+ * @param {string | undefined} sizes
+ */
 const candidates = (variants, sizes) => variants.length === 1
   ? { srcset: variants[0].url }
   : { srcset: variants.map(entry => entry.srcset).join(", "), sizes };
 
 /**
  * @param {import("../types/index.d.ts").ImageMetadata} metadata
- * @param {Record<string, any>} [attributes]
+ * @param {Record<string, unknown>} [attributes]
  * @param {{ pictureAttributes?: Record<string, string>, whitespaceMode?: "inline" | "block" }} [options]
  */
 export function generateHTML(metadata, attributes = {}, options = {}) {
+  /** @type {Record<string, unknown>} */
   const { sizes, ...img } = attributes;
   if (img.alt === undefined) {
     throw new Error(`Missing \`alt\` attribute on image: ${img.src}`);
@@ -38,12 +49,13 @@ export function generateHTML(metadata, attributes = {}, options = {}) {
     throw new Error(`Missing \`sizes\` attribute on image optimization from: ${img.src}`);
   }
 
-  const { width, height } = fallback.at(-1);
+  const { width, height } = fallback[fallback.length - 1];
+  const sizeAttr = typeof sizes === "string" ? sizes : undefined;
   img.src = fallback[0].url;
   img.width = width;
   img.height = height;
   if (fallback.length > 1) {
-    Object.assign(img, candidates(fallback, sizes || "auto"));
+    Object.assign(img, candidates(fallback, sizeAttr || "auto"));
   } else if (responsive && lazy) {
     // An auto-sized source needs its lazy fallback to opt in, even without a srcset.
     img.sizes = "auto";
@@ -52,7 +64,7 @@ export function generateHTML(metadata, attributes = {}, options = {}) {
   if (formats.length === 1) return image;
 
   const sources = formats.filter(entries => entries !== fallback).map(entries =>
-    tag("source", { type: entries[0].sourceType, ...candidates(entries, sizes || "auto") })
+    tag("source", { type: entries[0].sourceType, ...candidates(entries, sizeAttr || "auto") })
   );
   const picture = tag("picture", options.pictureAttributes ?? {});
   const children = [...sources, image];

@@ -1,5 +1,6 @@
 import os from "node:os";
 
+/** @returns {import("../types/index.d.ts").ResolvedImageOptions} */
 export const getDefaults = () => ({
   widths: ["auto"],
   formats: ["webp", "jpeg"],

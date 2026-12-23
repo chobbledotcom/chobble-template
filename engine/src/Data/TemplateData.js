@@ -11,12 +11,25 @@ import { isPlainObject, mergeData } from "./Merge.js";
 
 const LOCAL_DATA_SUFFIX = ".11tydata.js";
 
+/**
+ * @typedef {import("../TemplateConfig.js").RuntimeConfig} RuntimeConfig
+ * @typedef {import("../Files.js").Files} Files
+ * @typedef {Array<string | Record<string, unknown>>} DirectoryLayers
+ */
+
 class TemplateData {
   // A new instance is created on every build, including watch rebuilds.
+  /** @type {Promise<Record<string, unknown>> | undefined} */
   #globalData;
+  /** @type {Map<string, DirectoryLayers>} */
   #directoryLayers = new Map();
+  /** @type {Map<string, Promise<Record<string, unknown>>>} */
   #localData = new Map();
 
+  /**
+   * @param {RuntimeConfig} config
+   * @param {Files} files
+   */
   constructor(config, files) {
     this.config = config;
     this.dirs = config.directories;
@@ -24,11 +37,13 @@ class TemplateData {
     this.files = files;
   }
 
+  /** @param {string} file */
   async #loadModule(file) {
     const value = await importProjectModule(file);
     return typeof value === "function" ? value(this.config.globalData) : value;
   }
 
+  /** @param {string} file */
   #loadJson(file) {
     try {
       return JSON.parse(readFileSync(file, "utf8").trim());
@@ -37,6 +52,12 @@ class TemplateData {
     }
   }
 
+  /**
+   * @param {Record<string, unknown>} data
+   * @param {Set<string>} defaults
+   * @param {string} file
+   * @param {string} ext
+   */
   async #applyGlobalFile(data, defaults, file, ext) {
     if (!file.endsWith(ext)) return;
     const stem = path.relative(this.dirs.data, file).slice(0, -ext.length);
@@ -46,10 +67,13 @@ class TemplateData {
       defaults.add(stem);
     } else {
       const value = await this.#loadModule(file);
+      const current = getData(data, keys);
       setData(
         data,
         keys,
-        defaults.has(stem) ? mergeData(getData(data, keys), value) : value,
+        defaults.has(stem) && isPlainObject(current)
+          ? mergeData(current, value)
+          : value,
       );
     }
     checkReservedData(data, file);
@@ -60,7 +84,9 @@ class TemplateData {
     checkReservedData(configured, CONFIG_FILE);
     const files = await this.files.getGlobalDataFiles();
     // Matching modules (e.g. config.js) override their JSON defaults.
+    /** @type {Record<string, unknown>} */
     const data = {};
+    /** @type {Set<string>} */
     const defaults = new Set();
     for (const ext of [".json", ".js"]) {
       for (const file of files) {
@@ -75,10 +101,16 @@ class TemplateData {
     return this.#globalData;
   }
 
+  /**
+   * @param {string} dir
+   * @returns {DirectoryLayers}
+   */
   #layersForDirectory(dir) {
-    if (this.#directoryLayers.has(dir)) return this.#directoryLayers.get(dir);
+    const cached = this.#directoryLayers.get(dir);
+    if (cached) return cached;
 
     const parent = path.dirname(dir);
+    /** @type {DirectoryLayers} */
     let layers =
       dir === this.inputDir || dir === parent
         ? []
@@ -102,6 +134,11 @@ class TemplateData {
     return layers;
   }
 
+  /**
+   * @param {unknown} data
+   * @param {string} file
+   * @returns {Record<string, unknown>}
+   */
   #normalizeLocal(data, file) {
     if (!isPlainObject(data)) {
       throw new BuildError(`Expected an object from data file ${file}`);
@@ -109,18 +146,25 @@ class TemplateData {
     return TemplateData.cleanupData({ ...data }, file);
   }
 
+  /**
+   * @param {string} file
+   * @returns {Promise<Record<string, unknown>>}
+   */
   #localFile(file) {
-    if (!this.#localData.has(file)) {
-      this.#localData.set(
-        file,
-        this.#loadModule(file).then((data) => this.#normalizeLocal(data, file)),
+    let pending = this.#localData.get(file);
+    if (!pending) {
+      pending = this.#loadModule(file).then((data) =>
+        this.#normalizeLocal(data, file),
       );
+      this.#localData.set(file, pending);
     }
-    return this.#localData.get(file);
+    return pending;
   }
 
+  /** @param {string} templatePath */
   async getTemplateDirectoryData(templatePath) {
     const { dir, name } = path.parse(path.normalize(templatePath));
+    /** @type {Record<string, unknown>} */
     const data = {};
     for (const layer of this.#layersForDirectory(dir || ".")) {
       mergeData(
@@ -136,6 +180,10 @@ class TemplateData {
     return data;
   }
 
+  /**
+   * @param {Record<string, unknown>} data
+   * @param {string} file
+   */
   static cleanupData(data, file) {
     checkReservedData(data, file);
     return normalizeDataTags(data, file);

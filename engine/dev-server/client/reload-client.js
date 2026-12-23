@@ -1,5 +1,7 @@
+/** @param {string} message */
 const log = (message) => console.log(`[chobble] ${message}`);
 
+/** @param {string[]} stylesheets */
 function refreshStyles(stylesheets) {
   let matched = false;
   for (const link of document.querySelectorAll(
@@ -16,6 +18,10 @@ function refreshStyles(stylesheets) {
   log("CSS updated without page reload.");
 }
 
+/**
+ * @param {string} data
+ * @param {number} retry
+ */
 function handleMessage(data, retry) {
   const { type, message, build, subtype } = JSON.parse(data);
   if (type === "eleventy.status") {

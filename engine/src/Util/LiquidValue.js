@@ -3,7 +3,7 @@ import { isPlainObject } from "../Data/Merge.js";
 /**
  * Recursively transform string leaves inside arrays and plain objects.
  * @param {unknown} value
- * @param {(text: string) => Promise<unknown>} renderString
+ * @param {(text: string) => unknown} renderString
  * @returns {Promise<unknown>}
  */
 export async function mapLiquidValue(value, renderString) {

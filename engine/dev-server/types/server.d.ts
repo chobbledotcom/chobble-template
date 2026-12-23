@@ -8,6 +8,8 @@ interface DevServerOptions {
 }
 
 export default class DevServer {
+    readonly dir: string;
+    readonly prefix: string;
     constructor(dir: string, options?: DevServerOptions);
     serve(port?: number | string): Promise<URL>;
     broadcast(event:

@@ -2,6 +2,7 @@ import { evalToken, Liquid, Tag } from "liquidjs";
 import { readPositionalArgs } from "../Util/LiquidValue.js";
 import { renderMarkdown } from "./Markdown.js";
 
+/** @param {(...args: never[]) => unknown} fn */
 function shortcode(fn) {
   return class extends Tag {
     // Liquid has already read the tag name. Read positional arguments once,
@@ -10,14 +11,20 @@ function shortcode(fn) {
       this.tokenizer.readValue(),
     );
 
+    /**
+     * @param {import("liquidjs").Context} ctx
+     * @returns {Generator<unknown, unknown, unknown>}
+     */
     *render(ctx) {
+      /** @type {unknown[]} */
       const args = [];
       for (const token of this.tokens) args.push(yield evalToken(token, ctx));
-      return yield fn(...args);
+      return yield fn(.../** @type {never[]} */ (args));
     }
   };
 }
 
+/** @param {import("../TemplateConfig.js").RuntimeConfig} config */
 export function createLiquid(config) {
   const { includes, input } = config.directories;
   const liquid = new Liquid({
@@ -37,7 +44,10 @@ export function createLiquid(config) {
     return renderMarkdown(content);
   });
   for (const [name, filter] of Object.entries(config.liquidFilters)) {
-    liquid.registerFilter(name, filter);
+    liquid.registerFilter(
+      name,
+      /** @type {Parameters<typeof liquid.registerFilter>[1]} */ (filter),
+    );
   }
   for (const [name, fn] of Object.entries(config.liquidShortcodes)) {
     liquid.registerTag(name, shortcode(fn));

@@ -1,6 +1,7 @@
 import { getIncludedCollectionNames } from "../Data/CollectionNames.js";
 import { pathParts } from "../Data/DataPath.js";
 import { BuildError } from "../Errors.js";
+import { paginationOf } from "../Pagination.js";
 import { DependencyMap } from "./DependencyMap.js";
 import { createReadProxy } from "./ReadProxy.js";
 
@@ -10,6 +11,12 @@ const ALL = `${PREFIX}all`;
 const BASIC = "basic";
 const CONFIGURED = "configured";
 
+/**
+ * @typedef {import("../TemplateMap.js").TemplateEntry} TemplateEntry
+ * @typedef {{ key: string, inputs: SetIterator<string> }} WalkFrame
+ */
+
+/** @param {unknown} key */
 function paginationSource(key) {
   if (typeof key !== "string") return;
   const [root, name] = pathParts(key);
@@ -20,13 +27,20 @@ function paginationSource(key) {
 // cause a page that left a tag to keep invalidating its former consumers.
 export class TemplateDepGraph {
   #links = new DependencyMap();
+  /** @type {Set<string>} */
   #readers = new Set();
 
+  /**
+   * @param {TemplateEntry} entry
+   * @param {Record<string, unknown>} collections
+   */
   #addEntry({ inputPath, data }, collections) {
     const links = this.#links;
-    const source = paginationSource(data.pagination?.data);
-    const custom =
-      source && source !== "all" && Object.hasOwn(collections, source);
+    const paginationData = paginationOf(data)?.data;
+    const source = paginationSource(paginationData);
+    const custom = Boolean(
+      source && source !== "all" && Object.hasOwn(collections, source),
+    );
     if (!source) {
       links.link(BASIC, inputPath);
     } else {
@@ -40,7 +54,7 @@ export class TemplateDepGraph {
     for (const name of getIncludedCollectionNames(data)) {
       this.#linkPublishedTag(
         inputPath,
-        data,
+        paginationData,
         name,
         source,
         custom,
@@ -49,12 +63,27 @@ export class TemplateDepGraph {
     }
   }
 
-  #linkPublishedTag(inputPath, data, name, source, custom, collections) {
+  /**
+   * @param {string} inputPath
+   * @param {unknown} paginationData
+   * @param {string} name
+   * @param {string | undefined} source
+   * @param {boolean} custom
+   * @param {Record<string, unknown>} collections
+   */
+  #linkPublishedTag(
+    inputPath,
+    paginationData,
+    name,
+    source,
+    custom,
+    collections,
+  ) {
     if (source === name) {
       // collections.all is snapshotted before its own paginators run.
       if (name === "all") return;
       throw new BuildError(
-        `Pagination in ${inputPath} both consumes and publishes ${data.pagination.data}`,
+        `Pagination in ${inputPath} both consumes and publishes ${paginationData}`,
       );
     }
     const tag = PREFIX + name;
@@ -64,6 +93,10 @@ export class TemplateDepGraph {
     this.#links.link(tag, inputPath);
   }
 
+  /**
+   * @param {Iterable<TemplateEntry>} entries
+   * @param {Record<string, unknown>} collections
+   */
   constructor(entries, collections) {
     this.#links.link(ALL, CONFIGURED);
     this.#links.link(CONFIGURED, BASIC);
@@ -73,26 +106,47 @@ export class TemplateDepGraph {
     }
   }
 
+  /**
+   * @param {WalkFrame[]} stack
+   * @param {Set<string>} seen
+   * @param {string} key
+   */
   #pushIfUnseen(stack, seen, key) {
     if (seen.has(key)) return false;
     seen.add(key);
-    stack.push({ key, inputs: this.#links.get(key).inputs.values() });
+    const node = this.#links.get(key);
+    if (!node) return false;
+    stack.push({ key, inputs: node.inputs.values() });
     return true;
   }
 
+  /**
+   * @param {WalkFrame[]} stack
+   * @param {Set<string>} seen
+   * @param {Map<string, TemplateEntry>} entries
+   * @returns {string | TemplateEntry | undefined}
+   */
   #stepFrame(stack, seen, entries) {
-    const { key, inputs } = stack.at(-1);
-    const input = inputs.next();
+    const frame = stack[stack.length - 1];
+    const input = frame.inputs.next();
     if (!input.done) {
       this.#pushIfUnseen(stack, seen, input.value);
       return;
     }
     stack.pop();
+    const { key } = frame;
     if (key === BASIC || key === CONFIGURED) return;
     return key.startsWith(PREFIX) ? key.slice(PREFIX.length) : entries.get(key);
   }
 
+  /**
+   * @param {string} start
+   * @param {Set<string>} seen
+   * @param {Map<string, TemplateEntry>} entries
+   * @returns {Generator<string | TemplateEntry>}
+   */
   *#walkFrom(start, seen, entries) {
+    /** @type {WalkFrame[]} */
     const stack = [];
     if (!this.#pushIfUnseen(stack, seen, start)) return;
     while (stack.length) {
@@ -101,7 +155,12 @@ export class TemplateDepGraph {
     }
   }
 
+  /**
+   * @param {Map<string, TemplateEntry>} entries
+   * @returns {Generator<string | TemplateEntry>}
+   */
   *order(entries) {
+    /** @type {Set<string>} */
     const seen = new Set();
     // Start at final consumers, then cover any rootless cycles. Finish each
     // input before its consumer, preserving registration order among siblings.
@@ -115,8 +174,13 @@ export class TemplateDepGraph {
 
   // Includes, computed fields and layouts can choose a collection dynamically.
   // Keep those reads out of pagination ordering: a page can list its own tag.
+  /**
+   * @param {TemplateEntry} entry
+   * @param {Record<string, unknown>} collections
+   */
   observeCollections({ inputPath, data }, collections) {
-    const source = paginationSource(data.pagination?.data);
+    const source = paginationSource(paginationOf(data)?.data);
+    /** @param {PropertyKey} key */
     const record = (key) => {
       if (typeof key === "string" && key !== source)
         this.#readers.add(inputPath);
@@ -124,7 +188,7 @@ export class TemplateDepGraph {
     return createReadProxy(collections, {
       get(target, key) {
         record(key);
-        return target[key];
+        return target[/** @type {string} */ (key)];
       },
       onRead: record,
       onOwnKeys: () => {
@@ -135,11 +199,17 @@ export class TemplateDepGraph {
 
   // Custom collections can depend on any member. Refresh their readers and
   // downstream paginators, including consumers of tags a changed page left.
+  /**
+   * @param {Iterable<string>} changed
+   * @param {TemplateDepGraph | undefined} previous
+   */
   select(changed, previous) {
     const write = new Set(changed);
-    for (const path of previous.#readers) write.add(path);
+    if (previous) {
+      for (const path of previous.#readers) write.add(path);
+    }
     for (const key of write) {
-      previous.#links.addConsumers(key, write);
+      if (previous) previous.#links.addConsumers(key, write);
       this.#links.addConsumers(key, write);
     }
     return write;

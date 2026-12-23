@@ -9,6 +9,7 @@ const PAGE_FIELDS = new Set([
   "outputPath",
 ]);
 
+/** @param {string[]} parts */
 function reservedName(parts) {
   const [root, field] = parts;
   if (root === "content" || root === "collections") return root;
@@ -18,24 +19,38 @@ function reservedName(parts) {
   }
 }
 
+/**
+ * @param {string} source
+ * @returns {never}
+ */
 function throwUnsupportedOverride(source) {
   throw new TypeError(
     `Unsupported templateEngineOverride in ${source}; syntax is determined by the file extension.`,
   );
 }
 
+/**
+ * @param {string} names
+ * @param {string} source
+ * @returns {never}
+ */
 function throwReservedData(names, source) {
   throw new TypeError(
     `Cannot override reserved template data: ${names} (source: ${source}).`,
   );
 }
 
+/**
+ * @param {string[]} parts
+ * @param {string} source
+ */
 export function checkReservedPath(parts, source) {
   if (parts[0] === "templateEngineOverride") throwUnsupportedOverride(source);
   const name = reservedName(parts);
   if (name) throwReservedData(name, source);
 }
 
+/** @param {unknown} page */
 function reservedPageKeys(page) {
   if (!isPlainObject(page)) return ["page"];
   return [...PAGE_FIELDS]
@@ -43,6 +58,10 @@ function reservedPageKeys(page) {
     .map((key) => `page.${key}`);
 }
 
+/**
+ * @param {Record<string, unknown>} data
+ * @param {string} source
+ */
 export function checkReservedData(data, source) {
   if ("templateEngineOverride" in data) throwUnsupportedOverride(source);
   const reserved = [];

@@ -1,8 +1,15 @@
 import { createReadProxy } from "../Util/ReadProxy.js";
 import { isPlainObject } from "./Merge.js";
 
+/**
+ * @typedef {import("./ComputedData.js").PathNode} PathNode
+ * @typedef {import("./ComputedData.js").PendingFields} PendingFields
+ * @typedef {import("./ComputedData.js").DependencyKey | Set<string[]> | undefined} PendingDependency
+ */
+
 // Liquid wraps errors thrown during property lookup, preserving the original.
 export class PendingRead extends Error {
+  /** @param {PendingDependency} dependency */
   constructor(dependency) {
     super("Pending computed data");
     this.dependency = dependency;
@@ -12,6 +19,11 @@ export class PendingRead extends Error {
 // A field can return a branch without reading its children, even inside a
 // new object or array. A later write replaces that branch, so don't publish
 // the old reference. Inspect data properties only, never collection getters.
+/**
+ * @param {unknown} value
+ * @param {WeakMap<object, Set<string[]> | undefined>} views
+ * @param {WeakSet<object>} seen
+ */
 function checkResult(value, views, seen) {
   if (!value || typeof value !== "object") return;
   const dependencies = views.get(value);
@@ -20,10 +32,18 @@ function checkResult(value, views, seen) {
   if (seen.has(value)) return;
   seen.add(value);
   for (const key of Object.keys(value)) {
-    checkResult(Object.getOwnPropertyDescriptor(value, key).value, views, seen);
+    checkResult(
+      Object.getOwnPropertyDescriptor(value, key)?.value,
+      views,
+      seen,
+    );
   }
 }
 
+/**
+ * @param {PropertyKey} part
+ * @param {number} length
+ */
 function isExtendingArrayIndex(part, length) {
   const index = Number(part);
   return (
@@ -34,6 +54,11 @@ function isExtendingArrayIndex(part, length) {
   );
 }
 
+/**
+ * @param {object} target
+ * @param {PathNode} node
+ * @param {(key: PropertyKey) => void} checkPresence
+ */
 function checkArrayLength(target, node, checkPresence) {
   if (!Array.isArray(target) || !node.children) return;
   // Array methods snapshot length before visiting indices. Wait only
@@ -43,6 +68,10 @@ function checkArrayLength(target, node, checkPresence) {
   }
 }
 
+/**
+ * @param {Set<string[]> | undefined} descendants
+ * @param {(key: string[]) => boolean} unfinished
+ */
 function hasPendingDescendant(descendants, unfinished) {
   if (!descendants) return false;
   for (const key of descendants) {
@@ -51,18 +80,35 @@ function hasPendingDescendant(descendants, unfinished) {
   return false;
 }
 
+/**
+ * @param {PathNode} node
+ * @param {PathNode} root
+ * @param {PropertyKey} key
+ * @param {boolean} collectionsReady
+ * @param {(key: string[]) => boolean} unfinished
+ * @returns {PathNode | undefined}
+ */
 function lookupChildNode(node, root, key, collectionsReady, unfinished) {
   if (node === root && key === "collections" && !collectionsReady) {
     throw new PendingRead("collections");
   }
   const child = node.children?.get(key);
   if (!child) return;
-  if (unfinished(child.field)) throw new PendingRead(child.field);
+  if (child.field && unfinished(child.field)) {
+    throw new PendingRead(child.field);
+  }
   if (hasPendingDescendant(child.descendants, unfinished)) return child;
 }
 
+/**
+ * @param {object} target
+ * @param {PropertyKey} key
+ * @param {PathNode | undefined} child
+ * @param {(value: object, child: PathNode) => object} observeChild
+ * @returns {unknown}
+ */
 function readObservedValue(target, key, child, observeChild) {
-  const value = target[key];
+  const value = /** @type {Record<PropertyKey, unknown>} */ (target)[key];
   if (!child) return value;
   if (value == null || typeof value !== "object") {
     throw new PendingRead(child.descendants);
@@ -70,6 +116,14 @@ function readObservedValue(target, key, child, observeChild) {
   return observeChild(value, child);
 }
 
+/**
+ * @param {(data: Record<string, unknown>) => unknown} field
+ * @param {Record<string, unknown>} data
+ * @param {PendingFields} pending
+ * @param {PathNode} root
+ * @param {string[]} current
+ * @param {boolean} collectionsReady
+ */
 export async function evaluateField(
   field,
   data,
@@ -78,9 +132,15 @@ export async function evaluateField(
   current,
   collectionsReady,
 ) {
+  /** @param {string[]} key */
   const unfinished = (key) => key !== current && pending.has(key);
+  /** @type {WeakMap<object, Set<string[]> | undefined> | undefined} */
   let views;
 
+  /**
+   * @param {object} value
+   * @param {PathNode} child
+   */
   function observeChild(value, child) {
     const view = observe(value, child);
     if (!views) views = new WeakMap();
@@ -90,10 +150,16 @@ export async function evaluateField(
 
   // Only proxy branches with unfinished children. Reading page.fileSlug
   // must not wait for page.url when computing a permalink.
+  /**
+   * @param {object} target
+   * @param {PathNode} node
+   */
   function observe(target, node) {
+    /** @param {PropertyKey} key */
     const lookup = (key) =>
       lookupChildNode(node, root, key, collectionsReady, unfinished);
     // Liquid checks scope membership before reading a value.
+    /** @param {PropertyKey} key */
     const checkPresence = (key) => {
       const child = lookup(key);
       if (child && !Object.hasOwn(target, key)) {
@@ -101,9 +167,9 @@ export async function evaluateField(
       }
     };
     return createReadProxy(target, {
-      get(target, key) {
-        if (key === "length") checkArrayLength(target, node, checkPresence);
-        return readObservedValue(target, key, lookup(key), observeChild);
+      get(obj, key) {
+        if (key === "length") checkArrayLength(obj, node, checkPresence);
+        return readObservedValue(obj, key, lookup(key), observeChild);
       },
       onRead: checkPresence,
       onOwnKeys() {
@@ -113,7 +179,9 @@ export async function evaluateField(
       },
     });
   }
-  const result = await field(observe(data, root));
+  const result = await field(
+    /** @type {Record<string, unknown>} */ (observe(data, root)),
+  );
   if (views && result && typeof result === "object") {
     checkResult(result, views, new WeakSet());
   }

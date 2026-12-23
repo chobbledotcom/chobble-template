@@ -7,6 +7,23 @@ import { importProjectModule } from "./Util/ProjectModules.js";
 
 export const CONFIG_FILE = "./.eleventy.js";
 
+/**
+ * @typedef {{
+ *   name: string,
+ *   compile(source: string, path: string): Promise<string>,
+ *   cssOnly?(file: string): boolean,
+ *   inputPath?: string,
+ *   outputPath?: string | false,
+ *   url?: string | false,
+ * }} RuntimeStylesheet
+ * @typedef {UserConfig} RuntimeConfig
+ */
+
+/**
+ * @param {{ input?: string, output?: string }} options
+ * @param {import("./Util/ConsoleLogger.js").default} logger
+ * @returns {Promise<RuntimeConfig>}
+ */
 export async function loadConfig(options, logger) {
   const config = new UserConfig(new ProjectDirectories(options), logger);
   try {
