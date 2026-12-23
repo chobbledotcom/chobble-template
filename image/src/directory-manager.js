@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createDebug } from "obug";
+import { debuglog } from "node:util";
 
-const debugAssets = createDebug("Eleventy:Assets");
+const debugAssets = debuglog("chobble:assets");
 
 export default class DirectoryManager {
   #dirs = new Set();

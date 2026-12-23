@@ -54,6 +54,12 @@ async function resolvePage(root, pathname) {
   return resolveFallbackPage(root, base, slash);
 }
 
+function sendRedirect(res, status, location) {
+  res.writeHead(status, { Location: location });
+  res.end();
+  return true;
+}
+
 function sendHtml(res, body, inject) {
   const html = inject ? injectReload(body) : body;
   res.setHeader("Content-Length", Buffer.byteLength(html));
@@ -144,9 +150,7 @@ export default class DevServer {
     ) {
       return false;
     }
-    res.writeHead(302, { Location: this.prefix + search });
-    res.end();
-    return true;
+    return sendRedirect(res, 302, this.prefix + search);
   }
 
   #decodeLocalPath(pathname) {
@@ -173,9 +177,7 @@ export default class DevServer {
       const canonical = pathname.endsWith("/")
         ? pathname.slice(0, -1)
         : `${pathname}/`;
-      res.writeHead(301, { Location: canonical + search });
-      res.end();
-      return true;
+      return sendRedirect(res, 301, canonical + search);
     }
     await sendFile(req, res, page, inject);
     return true;

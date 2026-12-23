@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createDebug } from "obug";
+import { debuglog } from "node:util";
 
 import Util, { createHashSync, isPlainObject } from "./util.js";
 import { Fetch } from "@11ty/eleventy-fetch";
@@ -11,8 +11,8 @@ import ImagePath from "./image-path.js";
 import { getDefaults } from "./global-options.js";
 import { cacheImage, cachedOutputSize, canReuseRemoteOutputs, recordInput } from "./caches.js";
 
-const debug = createDebug("Eleventy:Image");
-const debugAssets = createDebug("Eleventy:Assets");
+const debug = debuglog("chobble:image");
+const debugAssets = debuglog("chobble:assets");
 
 const MIME_TYPES = {
   "jpeg": "image/jpeg",

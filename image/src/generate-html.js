@@ -1,4 +1,6 @@
-import { escapeAttribute } from "entities";
+const ATTR_ESCAPES = { "&": "&amp;", '"': "&quot;", "\u00A0": "&nbsp;" };
+const escapeAttribute = (value) =>
+  String(value).replace(/[&"\u00A0]/g, (ch) => ATTR_ESCAPES[ch]);
 
 const tag = (name, attributes) => {
   const attrs = Object.entries(attributes)

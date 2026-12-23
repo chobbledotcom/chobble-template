@@ -18,18 +18,22 @@ function reservedName(parts) {
   }
 }
 
+function throwUnsupportedOverride(source) {
+  throw new TypeError(
+    `Unsupported templateEngineOverride in ${source}; syntax is determined by the file extension.`,
+  );
+}
+
+function throwReservedData(names, source) {
+  throw new TypeError(
+    `Cannot override reserved template data: ${names} (source: ${source}).`,
+  );
+}
+
 export function checkReservedPath(parts, source) {
-  if (parts[0] === "templateEngineOverride") {
-    throw new TypeError(
-      `Unsupported templateEngineOverride in ${source}; syntax is determined by the file extension.`,
-    );
-  }
+  if (parts[0] === "templateEngineOverride") throwUnsupportedOverride(source);
   const name = reservedName(parts);
-  if (name) {
-    throw new TypeError(
-      `Cannot override reserved template data: ${name} (source: ${source}).`,
-    );
-  }
+  if (name) throwReservedData(name, source);
 }
 
 function reservedPageKeys(page) {
@@ -40,18 +44,10 @@ function reservedPageKeys(page) {
 }
 
 export function checkReservedData(data, source) {
-  if ("templateEngineOverride" in data) {
-    throw new TypeError(
-      `Unsupported templateEngineOverride in ${source}; syntax is determined by the file extension.`,
-    );
-  }
+  if ("templateEngineOverride" in data) throwUnsupportedOverride(source);
   const reserved = [];
   if ("content" in data) reserved.push("content");
   if ("collections" in data) reserved.push("collections");
   if ("page" in data) reserved.push(...reservedPageKeys(data.page));
-  if (reserved.length) {
-    throw new TypeError(
-      `Cannot override reserved template data: ${reserved.join(", ")} (source: ${source}).`,
-    );
-  }
+  if (reserved.length) throwReservedData(reserved.join(", "), source);
 }

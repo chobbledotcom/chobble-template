@@ -1,5 +1,5 @@
+import { debuglog } from "node:util";
 import PQueue from "p-queue";
-import { createDebug } from "obug";
 
 import BuildLogger from "./src/build-logger.js";
 import Image from "./src/image.js";
@@ -7,7 +7,7 @@ import DirectoryManager from "./src/directory-manager.js";
 import { getDefaults } from "./src/global-options.js";
 import { cacheCounts, resetCaches } from "./src/caches.js";
 
-const debug = createDebug("Eleventy:Image");
+const debug = debuglog("chobble:image");
 
 let buildLogger = new BuildLogger();
 let directoryManager = new DirectoryManager();

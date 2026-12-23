@@ -318,4 +318,10 @@ describe("Chobble Image", () => {
         );
       }
     }));
+
+  test("escapes &, double quotes, and non-breaking spaces in attributes", () =>
+    withVariants(({ jpeg }) => {
+      const html = generateHTML({ jpeg: [jpeg[0]] }, { alt: 'A & "B"\u00A0C' });
+      expect(html).toContain('alt="A &amp; &quot;B&quot;&nbsp;C"');
+    }));
 });
