@@ -9,7 +9,7 @@
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
-import { dirContains } from "#engine/Util/PathNormalizer.js";
+import { dirContains } from "#engine/util/path-normalizer.js";
 
 /** Where repository files that publish no route are linked. */
 export const GITHUB_BASE = "https://github.com/chobbledotcom/chobble-template";

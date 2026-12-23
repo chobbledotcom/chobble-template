@@ -8,8 +8,8 @@ import { debuglog } from "node:util";
 import mime from "mime";
 import parseRange from "range-parser";
 import WebSocket, { WebSocketServer } from "ws";
-import { dirContains } from "../src/Util/PathNormalizer.js";
-import { injectReload, reloadAsset } from "./server/reload.js";
+import { injectReload, reloadAsset } from "#dev-server/server/reload.js";
+import { dirContains } from "#engine/util/path-normalizer.js";
 
 /**
  * @typedef {import("node:http").IncomingMessage} IncomingMessage

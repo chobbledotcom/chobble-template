@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { globSync } from "tinyglobby";
-import { tokenizeHtml } from "#engine/Util/HtmlTokenizer.js";
+import { tokenizeHtml } from "#engine/util/html-tokenizer.js";
 
 const INTERNAL_ORIGIN = "https://internal.invalid";
 const URI_SCHEME = /^[a-z][a-z0-9+.-]*:/i;

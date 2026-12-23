@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { createHtmlTransform } from "#eleventy/html-transform.js";
-import { configureUrls } from "#engine/Filters/Url.js";
+import { configureUrls } from "#engine/filters/url.js";
 import { createMockEleventyConfig } from "#test/test-utils.js";
 
 // The transform reads the site config at module scope. These tests cover the

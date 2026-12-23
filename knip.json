@@ -26,12 +26,6 @@
 		},
 		"engine": {
 			"project": [
-				"**/*.js",
-				"!dev-server/**"
-			]
-		},
-		"engine/dev-server": {
-			"project": [
 				"**/*.js"
 			]
 		},

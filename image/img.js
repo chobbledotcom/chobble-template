@@ -1,11 +1,11 @@
 import { debuglog } from "node:util";
 import PQueue from "p-queue";
 
-import BuildLogger from "./src/build-logger.js";
-import Image from "./src/image.js";
-import DirectoryManager from "./src/directory-manager.js";
-import { getDefaults } from "./src/global-options.js";
-import { cacheCounts, resetCaches } from "./src/caches.js";
+import BuildLogger from "#image/build-logger.js";
+import Image from "#image/image.js";
+import DirectoryManager from "#image/directory-manager.js";
+import { getDefaults } from "#image/global-options.js";
+import { cacheCounts, resetCaches } from "#image/caches.js";
 
 const debug = debuglog("chobble:image");
 
@@ -49,4 +49,4 @@ export default function queueImage(src, opts = {}) {
   return Image.create(src, opts).queue(processingQueue, buildLogger, directoryManager);
 }
 
-export { generateHTML } from "./src/generate-html.js";
+export { generateHTML } from "#image/generate-html.js";

@@ -6,11 +6,15 @@ import {
   normalizeDataTags,
   normalizePageTags,
   validPageTags,
-} from "#engine/Data/CollectionNames.js";
-import { mergeData } from "#engine/Data/Merge.js";
-import { findLayout, isTemplate, layoutKey } from "#engine/TemplateFileSlug.js";
-import { discoverProjectFiles } from "#engine/Util/FileDiscovery.js";
-import { normalizeSeparators } from "#engine/Util/PathNormalizer.js";
+} from "#engine/data/collection-names.js";
+import { mergeData } from "#engine/data/merge.js";
+import {
+  findLayout,
+  isTemplate,
+  layoutKey,
+} from "#engine/template-file-slug.js";
+import { discoverProjectFiles } from "#engine/util/file-discovery.js";
+import { normalizeSeparators } from "#engine/util/path-normalizer.js";
 import { SRC_DIR } from "#lib/paths.js";
 import { frozenSet } from "#utils/fp/set.js";
 

@@ -6,9 +6,9 @@ import { isScalar, parseDocument } from "yaml";
 import {
   normalizePageTags,
   validPageTags,
-} from "#engine/Data/CollectionNames.js";
-import { dataPath, getData, setPageData } from "#engine/Data/DataPath.js";
-import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
+} from "#engine/data/collection-names.js";
+import { dataPath, getData, setPageData } from "#engine/data/data-path.js";
+import { isPlainObject, mergeData } from "#engine/data/merge.js";
 import {
   checkBlocks,
   checkPageReferences,

@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { normalizeSeparators } from "#engine/Util/PathNormalizer.js";
+import { normalizeSeparators } from "#engine/util/path-normalizer.js";
 
 /** Remote URL prefixes accepted by frontmatter thumbnail resolution. */
 export const EXTERNAL_URL_PREFIXES = Object.freeze(["https://", "http://"]);

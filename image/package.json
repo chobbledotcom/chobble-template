@@ -10,6 +10,9 @@
 		"integrity": "sha512-4b8BSTd1XZSax3hFg1Iyv3B3Vc2DmuTenbFr7M0+x4H3fNJDYq3Bctc9rDxiD021hzO7v6MPXXCb5HsQT6//Aw=="
 	},
 	"type": "module",
+	"imports": {
+		"#image/*": "./src/*"
+	},
 	"exports": {
 		".": {
 			"types": "./types/index.d.ts",

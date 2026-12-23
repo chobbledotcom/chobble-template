@@ -4,12 +4,12 @@ import {
   stringifyFrontMatter,
 } from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
-import { resolveComputed } from "#engine/Data/ComputedData.js";
+import { resolveComputed } from "#engine/data/computed-data.js";
 import {
   defaultPermalink,
   outputLocations,
-} from "#engine/TemplatePermalink.js";
-import { fromISOtoDateUTC } from "#engine/Util/DateParse.js";
+} from "#engine/template-permalink.js";
+import { fromISOtoDateUTC } from "#engine/util/date-parse.js";
 import { useSharedSite } from "#test/test-site-factory.js";
 import { runEngine } from "#test/test-utils/run-engine.js";
 import { createTempFile, fs, path, withTempDir } from "#test/test-utils.js";

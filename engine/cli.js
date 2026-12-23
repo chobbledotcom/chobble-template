@@ -33,7 +33,7 @@ function getRunMode(values) {
 }
 
 /**
- * @param {import("./src/Core.js").default} core
+ * @param {import("#engine/core.js").default} core
  * @param {"serve" | "watch" | "build"} runMode
  * @param {boolean | undefined} serve
  * @param {string | undefined} port
@@ -61,7 +61,7 @@ export async function run(args) {
   }
 
   if (values.version) {
-    const { default: pkg } = await import("./package.json", {
+    const { default: pkg } = await import("#engine-pkg", {
       with: { type: "json" },
     });
     console.log(pkg.version);
@@ -71,7 +71,7 @@ export async function run(args) {
   if (!process.env.ELEVENTY_SKIP_NODE_COMPILE_CACHE) {
     enableCompileCache();
   }
-  const { default: Core } = await import("./src/Core.js");
+  const { default: Core } = await import("#engine/core.js");
 
   const runMode = getRunMode(values);
   const core = new Core({
@@ -84,7 +84,7 @@ export async function run(args) {
     await executeRun(core, runMode, values.serve, values.port);
     return true;
   } catch (error) {
-    const { reportFatal } = await import("./src/Util/ConsoleLogger.js");
+    const { reportFatal } = await import("#engine/util/console-logger.js");
     reportFatal(error, "Build failed");
     await core.close();
     return false;

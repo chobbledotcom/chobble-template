@@ -1,5 +1,5 @@
 import path from "node:path";
-import Util, { addLeadingDotSlash } from "./util.js";
+import Util, { addLeadingDotSlash } from "#image/util.js";
 
 export default class BuildLogger {
   /** @type {import("../types/index.d.ts").LoggerHost | undefined} */

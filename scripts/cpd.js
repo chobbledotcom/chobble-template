@@ -13,7 +13,7 @@
 
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { dirContains } from "#engine/Util/PathNormalizer.js";
+import { dirContains } from "#engine/util/path-normalizer.js";
 import { ROOT_DIR } from "#lib/paths.js";
 import { installedJscpd, jscpdPaths } from "#scripts/jscpd/install.js";
 import { runIfMain } from "#scripts/lib/is-main-module.js";

@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 
 /**
- * @typedef {import("./image.js").default} ImageJob
+ * @typedef {import("#image/image.js").default} ImageJob
  * @typedef {import("@11ty/eleventy-fetch").AssetCache} AssetCache
  */
 

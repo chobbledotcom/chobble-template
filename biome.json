@@ -73,7 +73,7 @@
         "scripts/**/*.js",
         "bin/**/*.js",
         "engine/cli.js",
-        "engine/src/Util/ConsoleLogger.js",
+        "engine/src/util/console-logger.js",
         "engine/dev-server/client/reload-client.js"
       ],
       "linter": {

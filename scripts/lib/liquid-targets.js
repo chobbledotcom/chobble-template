@@ -7,7 +7,7 @@ import {
   describeCollections,
   literalCollectionFields,
 } from "#eleventy/validate-collections.js";
-import { templateFileInfo } from "#engine/TemplateFileSlug.js";
+import { templateFileInfo } from "#engine/template-file-slug.js";
 import { join } from "#lib/paths.js";
 import {
   downloadReferenceForms,

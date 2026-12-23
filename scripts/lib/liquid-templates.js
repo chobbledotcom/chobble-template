@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import * as L from "liquidjs";
-import { readPositionalArgs } from "#engine/Util/LiquidValue.js";
+import { readPositionalArgs } from "#engine/util/liquid-value.js";
 import {
   expression,
   member,

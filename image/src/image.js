@@ -2,14 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { debuglog } from "node:util";
 
-import Util, { createHashSync, isPlainObject } from "./util.js";
+import Util, { createHashSync, isPlainObject } from "#image/util.js";
 import { Fetch } from "@11ty/eleventy-fetch";
 
 import sharp from "sharp";
-import ImagePath from "./image-path.js";
+import ImagePath from "#image/image-path.js";
 
-import { getDefaults } from "./global-options.js";
-import { cacheImage, cachedOutputSize, canReuseRemoteOutputs, recordInput } from "./caches.js";
+import { getDefaults } from "#image/global-options.js";
+import { cacheImage, cachedOutputSize, canReuseRemoteOutputs, recordInput } from "#image/caches.js";
 
 const debug = debuglog("chobble:image");
 const debugAssets = debuglog("chobble:assets");
@@ -52,7 +52,7 @@ export default class Image {
   #queuePromise;
   /** @type {string | undefined} */
   #computedHash;
-  /** @type {import("./directory-manager.js").default | undefined} */
+  /** @type {import("#image/directory-manager.js").default | undefined} */
   #directoryManager;
 
   static LOG_PREFIX = "[chobble/image]";
@@ -465,8 +465,8 @@ export default class Image {
   // returns raw Promise
   /**
    * @param {import("p-queue").default} processingQueue
-   * @param {import("./build-logger.js").default} buildLogger
-   * @param {import("./directory-manager.js").default} directoryManager
+   * @param {import("#image/build-logger.js").default} buildLogger
+   * @param {import("#image/directory-manager.js").default} directoryManager
    * @returns {Promise<ImageMetadata>}
    */
   queue(processingQueue, buildLogger, directoryManager) {

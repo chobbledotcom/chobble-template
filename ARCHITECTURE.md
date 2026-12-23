@@ -85,7 +85,7 @@ disagree with reality, regenerate rather than trusting either.
 | `.github/workflows/` | CI and the deployment workflows |
 | `.pages.yml` | Generated PagesCMS editing config |
 | `engine/` | Chobble's Node-only fork of Eleventy; [upstream revision](engine/package.json) and [MIT notice](engine/LICENSE) |
-| `engine/dev-server/` | Local fork of Eleventy Dev Server; [upstream revision](engine/dev-server/package.json) and [MIT notice](engine/dev-server/LICENSE) |
+| `engine/dev-server/` | Local fork of Eleventy Dev Server (folded into `@chobble/engine`); [MIT notice](engine/dev-server/LICENSE) |
 | `.eleventy.js` | Site configuration and subsystem registration |
 | `CLAUDE.md` | Handwritten engineering policy for agents and maintainers |
 
