@@ -1,9 +1,13 @@
-import scss from "postcss-scss";
-import parseValue from "postcss-value-parser";
+import {
+  extractCssVariableUsages,
+  isLiteralCssProperty,
+  parseCssAst,
+} from "#build/css-variables.js";
 import { diagnostic } from "#scripts/lib/liquid.js";
 import { flatten } from "#scripts/lib/liquid-expressions.js";
 
 /** @typedef {import("#scripts/lib/liquid-parts.js").Part} Part */
+/** @typedef {{ raw: string, scss?: string }} RawValue */
 
 /** @param {string} name @param {number} start @param {number} length @returns {Part} */
 const propertySpan = (name, start, length) => ({
@@ -12,37 +16,6 @@ const propertySpan = (name, start, length) => ({
   length,
   kind: 1,
 });
-
-// Sass interpolation is validated on the compiled bundle instead.
-const literal = /^--[\w-]+$/;
-
-/** @param {import("postcss-value-parser").Node} part */
-const significant = (part) => part.type !== "comment" && part.type !== "space";
-
-// A string followed by a Sass operation is not a literal property name.
-/** @param {import("postcss-value-parser").FunctionNode} node */
-const firstArgument = (node) => {
-  const token = node.nodes.find(significant);
-  const end = node.nodes.find((part) => part !== token && significant(part));
-  if (!end || (end.type === "div" && end.value === ",")) return token;
-};
-
-/** @param {import("postcss-value-parser").FunctionNode} node */
-const variable = (node) => {
-  const helper = node.value === "css-var";
-  if (!helper && node.value !== "var") return;
-  const token = firstArgument(node);
-  if (token?.type !== (helper ? "string" : "word")) return;
-  const name = helper ? `--${token.value}` : token.value;
-  if (literal.test(name))
-    return {
-      name,
-      index: token.sourceIndex + Number(helper),
-      length: token.value.length,
-    };
-};
-
-/** @typedef {{ raw: string, scss?: string }} RawValue */
 
 // postcss-scss turns // comments into longer /* ... */ comments. References
 // keep their column, but the starts of subsequent lines move.
@@ -64,25 +37,17 @@ const scssIndex = (source, index) => {
  * @param {number} offset @param {Part[]} uses */
 const checkValue = (value, source, offset, uses) => {
   const raw = source ? source.raw : value;
-  if (!raw.includes("var(")) return;
-  parseValue(raw).walk((node) => {
-    if (node.type !== "function") return;
-    const ref = variable(node);
-    if (ref)
-      uses.push(
-        "$css(",
-        propertySpan(
-          ref.name,
-          offset + scssIndex(source, ref.index),
-          ref.length,
-        ),
-        ");\n",
-      );
-  });
+  for (const ref of extractCssVariableUsages(raw, true)) {
+    uses.push(
+      "$css(",
+      propertySpan(ref.name, offset + scssIndex(source, ref.index), ref.length),
+      ");\n",
+    );
+  }
 };
 
 /** @param {string} content */
-const parseStyles = async (content) => scss.parse(content);
+const parseStyles = async (content) => parseCssAst(content);
 
 /** @param {Awaited<ReturnType<typeof parseStyles>>} root
  * @param {Part[]} uses @returns {Part[]} */
@@ -102,7 +67,7 @@ const styleParts = (root, uses) => {
     if (node.type !== "decl") return;
     const { prop, value, raws } = node;
     const start = node.positionBy().offset;
-    if (literal.test(prop))
+    if (isLiteralCssProperty(prop))
       declarations.set(prop, [
         propertySpan(prop, start, prop.length),
         ": true;\n",

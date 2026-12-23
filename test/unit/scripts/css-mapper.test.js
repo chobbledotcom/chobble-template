@@ -3,17 +3,19 @@ import { checkMappedFiles } from "#test/test-utils/check-mapped-files.js";
 
 test("CSS and SCSS share custom properties across themes and partials", () => {
   const result = checkMappedFiles({
-    "src/css/theme.css": ":root { --accent: red; --space: 1rem; }",
+    "src/css/theme.css":
+      ":root { --accent: red; --space: 1rem; --thème: green; --色: blue; }",
     "src/css/_card.scss": `// var(--not-a-reference)
 .card {
   --accent: blue;
-  color: var(/* theme */ --accent, var(--fallback));
-  padding: css-var("space", 4px);
+  color: VAR(/* theme */ --accent, Var(--fallback));
+  border-color: VAR(--thème, var(--色));
+  padding: CSS-VAR("space", 4px);
   $size: "sm";
   --space-sm: 1rem;
   gap: css-var("space-" + $size, 4px);
-  @include color(var(--accent));
-  content: "var(--literal)";
+  @include color(VAR(--accent));
+  content: "VAR(--literal)";
   margin: var(--size-#{$token});
   &:hover { --accent: green; }
 }`,
@@ -24,15 +26,18 @@ test("CSS and SCSS share custom properties across themes and partials", () => {
 
 test("reports each undefined property at the original name, including nested fallbacks", () => {
   const result = checkMappedFiles({
-    "src/css/theme.scss": ":root { --accent: red; /* --ghost: white; */ }",
+    "src/css/theme.scss":
+      ":root { --accent: red; --thème: green; /* --ghost: white; */ }",
     "src/css/card.css": `.card {
-  color: var(--accent, var(/* note */ --ghost));
-  background: var(--Accent);
+  color: VAR(--accent, Var(/* note */ --ghost));
+  background: VAR(--Accent);
+  border-color: var(--Thème);
+  outline-color: var(--色);
 }`,
-    "src/css/_tokens.scss": `$gap: css-var("spcae", 4px);
-@include /* note */ color(var(--typo));
+    "src/css/_tokens.scss": `$gap: CSS-VAR("spcae", 4px);
+@include /* note */ color(VAR(--typo));
 @function gap() { @return css-var("spce"); }
-@include color(css-var("color-" + $kind, var(--missing)));`,
+@include color(css-var("color-" + $kind, VAR(--missing)));`,
     "src/css/_comments.scss": `.card { color: var(// note
 --missing); }
 @include color(// var(--ignored)
@@ -42,6 +47,8 @@ test("reports each undefined property at the original name, including nested fal
   expect(result.status).not.toBe(0);
   expect(result.output).toMatch(/card\.css\(2,39\).*--ghost/);
   expect(result.output).toMatch(/card\.css\(3,19\).*--Accent/);
+  expect(result.output).toMatch(/card\.css\(4,21\).*--Thème/);
+  expect(result.output).toMatch(/card\.css\(5,22\).*--色/);
   expect(result.output).toMatch(/_tokens\.scss\(1,16\).*--spcae/);
   expect(result.output).toMatch(/_tokens\.scss\(2,31\).*--typo/);
   expect(result.output).toMatch(/_tokens\.scss\(3,36\).*--spce/);
