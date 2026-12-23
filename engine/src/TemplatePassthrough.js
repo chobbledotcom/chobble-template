@@ -2,7 +2,8 @@ import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { posix as path } from "node:path";
 import { BuildError } from "./Errors.js";
-import { dirContains, normalizeSeparators } from "./Util/PathNormalizer.js";
+import { dirContains, fileKey, normalizeSeparators } from "./Util/PathNormalizer.js";
+import picomatch from "picomatch";
 import { isDynamicPattern } from "tinyglobby";
 import { compileGlobs, findFiles } from "./Util/GlobMatcher.js";
 
@@ -14,7 +15,8 @@ function copyRule(source, target) {
 	const dynamic = isDynamicPattern(input);
 	const directory = !dynamic && statSync(input, { throwIfNoEntry: false })?.isDirectory();
 	const glob = directory ? path.join(input, "**") : input;
-	return { input, target, dynamic, directory, glob };
+	const root = fileKey((dynamic ? picomatch.scan(input).base : input) || ".");
+	return { input, target, dynamic, directory, glob, root };
 }
 
 function destination(file, rule, dirs) {
@@ -60,6 +62,7 @@ export default class TemplatePassthrough {
 		this.directories = config.directories;
 		this.rules = Object.entries(config.passthroughCopies).map(([source, target]) => copyRule(source, target));
 		this.globs = this.rules.map((rule) => rule.glob);
+		this.watchRoots = this.rules.map((rule) => rule.root);
 	}
 
 	#sources(rule, changes) {

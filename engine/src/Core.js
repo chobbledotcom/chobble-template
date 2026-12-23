@@ -132,8 +132,8 @@ export default class Core {
 	async #rebuild(batch) {
 		const changes = Array.from(batch.keys());
 		const affected = this.#modules.invalidate(changes);
-		const reset = affected.has(CONFIG_FILE);
-		const ignoresChanged = changes.some((file) => this.files.ignoreFiles.has(file));
+		const reset = affected.has(CONFIG_FILE) || changes.includes(CONFIG_FILE);
+		const ignoresChanged = changes.some((file) => this.files?.ignoreFiles.has(file));
 		for (const [file, event] of batch) {
 			if (!reset && event !== "change") this.files = undefined;
 			this.config.templateCache.delete(file);
@@ -141,10 +141,18 @@ export default class Core {
 		this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
 		// The image logger releases its old before/after hooks on reset.
 		if (reset) await this.config.emit("eleventy.reset");
-		const copies = await this.#build(ignoresChanged ? [] : changes, reset);
+		let copies;
+		try {
+			copies = await this.#build(ignoresChanged ? [] : changes, reset);
+		} finally {
+			// Watch newly resolved dependencies even when a rebuild fails so fixing
+			// a throwing helper recovers without touching another file.
+			if (!this.#closing && this.#watcher) {
+				this.#watcher.addModules(this.#modules.takeNewFiles());
+			}
+		}
 		if (this.#closing) return;
 		if (reset || ignoresChanged) await this.#startWatch();
-		else this.#watcher.addModules(this.#modules.takeNewFiles());
 		const server = this.#server;
 		if (!server) return;
 		const { directories, pathPrefix } = this.config;

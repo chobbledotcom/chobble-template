@@ -2,9 +2,11 @@ import { existsSync } from "node:fs";
 import { once } from "node:events";
 import chokidar from "chokidar";
 import { compileGlobs } from "./Util/GlobMatcher.js";
+import { fileKey } from "./Util/PathNormalizer.js";
 
 export class Watch {
 	#chokidar;
+	#closed = false;
 	#files = new Set();
 
 	async start(files, modules, onChange) {
@@ -15,7 +17,7 @@ export class Watch {
 		const options = {
 			ignoreInitial: true,
 			awaitWriteFinish: { stabilityThreshold: 150, pollInterval: 25 },
-			ignored: (file) => file !== "." && excluded(file),
+			ignored: (file) => file !== "." && file !== "./" && excluded(file),
 		};
 
 		// Missing paths count twice toward Chokidar's ready event. Add them
@@ -27,7 +29,16 @@ export class Watch {
 		if (existing.length) await once(this.#chokidar, "ready");
 		if (missing.length) this.#chokidar.add(missing);
 		for (const event of ["add", "change", "unlink"]) {
-			this.#chokidar.on(event, (path) => onChange(event, path));
+			this.#chokidar.on(event, (path) => {
+				// Chokidar closes a single-file watch right after emitting unlink when
+				// other roots exist. Re-register after _closePath so recreation fires add.
+				if (event === "unlink" && this.#files.has(fileKey(path))) {
+					queueMicrotask(() => {
+						if (!this.#closed) this.#chokidar?.add(path);
+					});
+				}
+				onChange(event, path);
+			});
 		}
 	}
 
@@ -40,6 +51,7 @@ export class Watch {
 	}
 
 	close() {
+		this.#closed = true;
 		return this.#chokidar?.close();
 	}
 }

@@ -51,7 +51,12 @@ export class WatchedModules {
 	// the next build observes its new exports, without re-running unrelated code.
 	invalidate(files) {
 		const affected = new Set();
-		for (const file of files) if (this.#graph.has(file)) affected.add(file);
+		for (const file of files) {
+			if (this.#graph.has(file)) affected.add(file);
+			else if (this.#versions.has(file)) {
+				this.#versions.set(file, this.#versions.get(file) + 1);
+			}
+		}
 		for (const file of affected) this.#graph.addConsumers(file, affected);
 		// All importers are being removed too. Only their links to surviving
 		// dependencies need detaching before the next resolve records new ones.

@@ -329,11 +329,11 @@ test("repeated writes and new engines read changed templates", () => {
 
 // Use Node's real module cache, loader hooks and WebSocket outside Vitest's DOM.
 // Two-edit tests allow the same 5s for both events and the child process.
-const runWatchingEngine = (dir, runMode, action) => {
+const runWatchingEngine = (dir, runMode, action, timeout = 5000) => {
   const script = `
     import Core from "@chobble/engine";
     import { once } from "node:events";
-    import { readFileSync, writeFileSync } from "node:fs";
+    import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
     const core = new Core({ runMode: "${runMode}", incremental: true, quietMode: true });
     try {
       await core.watch();
@@ -345,7 +345,7 @@ const runWatchingEngine = (dir, runMode, action) => {
   return execFileSync(
     process.execPath,
     ["--input-type=module", "--eval", script],
-    { cwd: dir, encoding: "utf8", timeout: 5000 },
+    { cwd: dir, encoding: "utf8", timeout },
   );
 };
 
@@ -667,7 +667,7 @@ test("changes to a parent layout reach pages using a shorthand child layout", ()
   });
 });
 
-const withReloadSocket = (dir, action) =>
+const withReloadSocket = (dir, action, timeout = 5000) =>
   runWatchingEngine(
     dir,
     "serve",
@@ -679,6 +679,7 @@ const withReloadSocket = (dir, action) =>
      } finally {
        socket.close();
      }`,
+    timeout,
   );
 
 test.each([
@@ -776,6 +777,95 @@ test.each([
     ).toBe(expected);
   });
 });
+
+const withIsolatedSite = (name, fn) =>
+  withTempDir(name, (dir) => {
+    const siteDir = path.join(dir, "site");
+    fs.mkdirSync(path.join(siteDir, "src"), { recursive: true });
+    return fn(siteDir, dir);
+  });
+
+test("watch recovers from config delete/restore, a throwing new helper, and external asset and include edits in one session", () => {
+  withIsolatedSite("watch-full-recovery", (siteDir, dir) => {
+    fs.mkdirSync(path.join(siteDir, "shared-includes"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "external-assets"), { recursive: true });
+
+    createTempFile(siteDir, "shared-includes/badge.html", "Badge-v1");
+    createTempFile(
+      siteDir,
+      "src/index.liquid",
+      "{{ version }}|{% include 'badge.html' %}",
+    );
+    createTempFile(dir, "external-assets/note.txt", "asset-v1");
+    createTempFile(
+      siteDir,
+      "package.json",
+      JSON.stringify({ type: "module", imports: { "#helper": "./helper.js" } }),
+    );
+    const makeConfig = (versionExpr, prefix = "") =>
+      `${prefix}export default config => {
+         config.globalData.version = ${versionExpr};
+         config.passthroughCopies = { "../external-assets": "assets" };
+         return { dir: { input: "src", includes: "../shared-includes" } };
+       };`;
+    createTempFile(siteDir, ".eleventy.js", makeConfig('"v1"'));
+
+    const result = withReloadSocket(
+      siteDir,
+      `const afterEdit = async (edit) => {
+         const pending = once(socket, "message");
+         edit();
+         return JSON.parse((await pending)[0].data);
+       };
+       const { default: assert } = await import("node:assert/strict");
+       assert.equal(core.files.watchTargets.some((t) => t.includes("_site")), false);
+       assert.equal(core.files.watchTargets.includes("../external-assets"), true);
+       assert.equal(core.files.watchTargets.includes("./shared-includes/"), true);
+       assert.equal(readFileSync("_site/index.html", "utf8"), "v1|Badge-v1");
+       assert.equal(readFileSync("_site/assets/note.txt", "utf8"), "asset-v1");
+
+       // 1. Delete config -> fail -> restore with new configuration (not stale v1).
+       const deleted = await afterEdit(() => unlinkSync(".eleventy.js"));
+       assert.equal(deleted.type, "eleventy.error");
+
+       const restored = await afterEdit(() =>
+         writeFileSync(".eleventy.js", ${JSON.stringify(makeConfig('"v2"'))}),
+       );
+       assert.equal(restored.type, "eleventy.reload");
+       assert.equal(readFileSync("_site/index.html", "utf8"), "v2|Badge-v1");
+
+       // 2. Import a brand-new throwing helper -> fix ONLY the helper.
+       writeFileSync("helper.js", 'export const version = (() => { throw new Error("helper boom"); })();');
+       const helperError = await afterEdit(() =>
+         writeFileSync(".eleventy.js", ${JSON.stringify(makeConfig("version", 'import { version } from "#helper";\n'))}),
+       );
+       assert.equal(helperError.type, "eleventy.error");
+       assert.match(helperError.message, /helper boom/);
+
+       const helperFixed = await afterEdit(() =>
+         writeFileSync("helper.js", 'export const version = "v3";'),
+       );
+       assert.equal(helperFixed.type, "eleventy.reload");
+       assert.equal(readFileSync("_site/index.html", "utf8"), "v3|Badge-v1");
+
+       // 3. Edit external passthrough asset and external includes directory.
+       const assetReload = await afterEdit(() =>
+         writeFileSync("../external-assets/note.txt", "asset-v2"),
+       );
+       assert.equal(assetReload.type, "eleventy.reload");
+       assert.equal(readFileSync("_site/assets/note.txt", "utf8"), "asset-v2");
+
+       const includeReload = await afterEdit(() =>
+         writeFileSync("shared-includes/badge.html", "Badge-v2"),
+       );
+       assert.equal(includeReload.type, "eleventy.reload");
+       assert.equal(readFileSync("_site/index.html", "utf8"), "v3|Badge-v2");
+       console.log("ALL_RECOVERED");`,
+      12000,
+    );
+    expect(result).toContain("ALL_RECOVERED");
+  });
+}, 15000);
 
 test("a permalink cannot overwrite another input, even an unpublished one", () => {
   withTempDir("input-conflict", (dir) => {
@@ -1502,9 +1592,7 @@ describe("Chobble engine", () => {
     configSource,
     pattern,
   ) =>
-    withTempDir(name, (dir) => {
-      const siteDir = path.join(dir, "site");
-      fs.mkdirSync(path.join(siteDir, "src"), { recursive: true });
+    withIsolatedSite(name, (siteDir, dir) => {
       for (const [file, content] of Object.entries(files)) {
         createTempFile(siteDir, file, content);
       }

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import { TEMPLATE_EXTENSIONS } from "./TemplateFileSlug.js";
+import { CONFIG_FILE } from "./TemplateConfig.js";
 import TemplatePassthrough from "./TemplatePassthrough.js";
 import { dirContains } from "./Util/PathNormalizer.js";
 import { findFiles } from "./Util/GlobMatcher.js";
@@ -45,7 +46,15 @@ export class Files {
 		// Layouts, data and static files trigger rebuilds but are not templates.
 		this.templateIgnores = [...ignored, ...dependencies, ...this.passthrough.globs];
 		this.watchIgnores = [...ignored];
-		this.watchTargets = [input, ...this.ignoreFiles];
+		const watchTargets = new Set([input, CONFIG_FILE, ...this.ignoreFiles]);
+		const addWatchTarget = (target) => {
+			if (!target || dirContains(input, target)) return;
+			if (!dirContains(output, input) && dirContains(output, target)) return;
+			watchTargets.add(target);
+		};
+		for (const dir of [includes, layouts, data]) addWatchTarget(dir);
+		for (const root of this.passthrough.watchRoots) addWatchTarget(root);
+		this.watchTargets = [...watchTargets];
 	}
 
 	getFiles() {
