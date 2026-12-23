@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { SRC_DIR } from "#lib/paths.js";
 import { memoize } from "#utils/fp/memoize.js";
+import { thumbnailSrcRelative } from "#utils/reference-paths.js";
 import { isExternalUrl } from "#utils/url-utils.js";
 
 // Memoize the file existence check since the same images are checked repeatedly
@@ -30,9 +31,7 @@ export const getFirstValidImage = (candidates, baseDir = SRC_DIR) =>
       if (!imagePath || imagePath.trim() === "") return false;
       if (isExternalUrl(imagePath)) return true;
 
-      // Remove leading slash and strip "src/" prefix if present
-      const relativePath = imagePath.replace(/^\//, "").replace(/^src\//, "");
-      const fullPath = join(baseDir, relativePath);
+      const fullPath = join(baseDir, thumbnailSrcRelative(imagePath));
 
       if (checkImageExists(fullPath)) return true;
 

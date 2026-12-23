@@ -239,6 +239,75 @@ blocks:
   },
 );
 
+contract(
+  "dotted and competing snippet names resolve identically across mapper, CMS paths, languages, and dynamic refs",
+  {
+    "src/snippets/promo.md":
+      "---\nblocks: [{ type: markdown, content: Base }]\n---\nBody Base",
+    "src/snippets/promo.v2.md":
+      "---\nblocks: [{ type: markdown, content: Version 2 }]\n---\nBody V2",
+    "src/snippets/es/promo.v2.md":
+      "---\nblocks: [{ type: markdown, content: Version 2 ES }]\n---\nBody V2 ES",
+    "src/pages/snippets.liquid": `---
+chosen: promo.v2
+blocks:
+  - { type: snippet, reference: promo }
+  - { type: snippet, reference: promo.v2 }
+  - { type: snippet, reference: src/snippets/promo.v2.md }
+  - { type: snippet, reference: "{{ chosen }}" }
+---
+{{ 'promo' | snippet_blocks | json }}
+{{ 'promo.v2' | snippet_blocks | json }}
+{{ 'src/snippets/promo.v2.md' | snippet_blocks | json }}
+{{ 'promo.v2' | snippet_blocks: 'es' | json }}
+{{ 'promo.v2' | snippet_blocks: 'de' | json }}
+{{ chosen | snippet_blocks | json }}
+{% render_snippet 'promo.v2', '', 'es' %}{% render_snippet 'promo.v2', '', 'de' %}`,
+  },
+  {
+    "pages/snippets/index.html":
+      '[{"type":"markdown","content":"Base","dark":false}]\n' +
+      '[{"type":"markdown","content":"Version 2","dark":false}]\n' +
+      '[{"type":"markdown","content":"Version 2","dark":false}]\n' +
+      '[{"type":"markdown","content":"Version 2 ES","dark":false}]\n' +
+      '[{"type":"markdown","content":"Version 2","dark":false}]\n' +
+      '[{"type":"markdown","content":"Version 2","dark":false}]\n' +
+      "<p>Body V2 ES</p>\n<p>Body V2</p>\n",
+  },
+  {
+    eleventyConfig: `import { configureFileUtils } from "#eleventy/file-utils.js";
+    export default (config) => {
+      configureFileUtils(config);
+      config.directoryData = { snippets: { permalink: false, layout: null } };
+      return { dir: { input: "src", layouts: "_layouts" } };
+    };`,
+  },
+);
+
+contract(
+  "invalid static snippet references fail both mapper and runtime while dynamic missing paths still fail at build time",
+  {
+    "src/snippets/promo.md":
+      "---\nblocks: [{ type: markdown, content: Base }]\n---",
+    "src/pages/bad-snippet.md": `---
+missing_name: promo.v3
+blocks:
+  - { type: snippet, reference: ⟦promo.v3⟧promo.v3 }
+  - { type: snippet, reference: "{{ missing_name }}" }
+---
+{{ missing_name | snippet_blocks | size }}`,
+  },
+  /Snippet block references "promo\.v3", but src\/snippets\/ has no such snippet/,
+  {
+    eleventyConfig: `import { configureFileUtils } from "#eleventy/file-utils.js";
+    export default (config) => {
+      configureFileUtils(config);
+      config.directoryData = { snippets: { permalink: false, layout: null } };
+      return { dir: { input: "src", layouts: "_layouts" } };
+    };`,
+  },
+);
+
 test("siteTargets watches project and input ignore files for watch invalidation", async () => {
   await withTempDirAsync("targets-watch-ignores", async (dir) => {
     const src = path.join(dir, "src");

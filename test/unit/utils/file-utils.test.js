@@ -292,6 +292,40 @@ Unicode: café résumé naïve`;
         );
       }));
 
+    test("Preserves dots in snippet names instead of reading a competing shorter stem", async () => {
+      const { tempDir, snippetsDir } = createTempSnippetsDir("blocks-dotted");
+      try {
+        fs.writeFileSync(
+          `${snippetsDir}/promo.md`,
+          "---\nblocks:\n  - { type: markdown, content: Base }\n---",
+        );
+        fs.writeFileSync(
+          `${snippetsDir}/promo.v2.md`,
+          "---\nblocks:\n  - { type: markdown, content: Version 2 }\n---",
+        );
+        fs.mkdirSync(`${snippetsDir}/es`);
+        fs.writeFileSync(
+          `${snippetsDir}/es/promo.v2.md`,
+          "---\nblocks:\n  - { type: markdown, content: Version 2 ES }\n---",
+        );
+        withMockedCwd(tempDir, () => {
+          const { snippet_blocks } = createConfiguredMock().filters;
+          expect(snippet_blocks("promo")[0].content).toBe("Base");
+          expect(snippet_blocks("promo.v2")[0].content).toBe("Version 2");
+          expect(snippet_blocks("promo.v2.md")[0].content).toBe("Version 2");
+          expect(snippet_blocks("src/snippets/promo.v2.md")[0].content).toBe(
+            "Version 2",
+          );
+          expect(snippet_blocks("promo.v2", "es")[0].content).toBe(
+            "Version 2 ES",
+          );
+          expect(snippet_blocks("promo.v2", "de")[0].content).toBe("Version 2");
+        });
+      } finally {
+        cleanupTempDir(tempDir);
+      }
+    });
+
     test("Resolves a snippet path saved by Pages CMS", async () => {
       const content = `---
 name: CMS Snippet

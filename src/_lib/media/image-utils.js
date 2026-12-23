@@ -6,7 +6,7 @@
  */
 import { compact } from "#utils/fp/array.js";
 import { frozenObject } from "#utils/fp/object.js";
-import { isExternalUrl } from "#utils/url-utils.js";
+import { imageSrcRelative, isRemoteImageUrl } from "#utils/reference-paths.js";
 
 const DEFAULT_WIDTHS = [240, 480, 900, 1300];
 
@@ -22,31 +22,13 @@ export const getImageCacheDir = () =>
   process.env.IMAGE_CACHE_DIR || ".image-cache";
 
 /**
- * Reduce an accepted image reference to a src/-relative path. The single
- * source of truth for the input shapes image references may take:
- * - "/images/photo.jpg", "src/images/photo.jpg", "images/photo.jpg", and
- *   "photo.jpg" all become "images/photo.jpg"
- * - explicitly rooted non-image paths keep their own directory
- *   ("/files/photo.png" -> "files/photo.png")
- *
- * @param {string} imageName - Image path as written in frontmatter/templates
- * @returns {string} Path relative to src/, without a leading slash
- */
-const toSrcRelative = (imageName) => {
-  if (imageName.startsWith("/")) return imageName.slice(1);
-  if (imageName.startsWith("src/")) return imageName.slice(4);
-  if (imageName.startsWith("images/")) return imageName;
-  return `images/${imageName}`;
-};
-
-/**
  * Normalize image path to resolve from project root
  * (e.g. "photo.jpg" -> "./src/images/photo.jpg").
  * @param {string} imageName - Image path (always string from shortcode or transform)
  * @returns {string} Normalized path
  */
 export const normalizeImagePath = (imageName) =>
-  `./src/${toSrcRelative(imageName)}`;
+  `./src/${imageSrcRelative(imageName)}`;
 
 /**
  * Normalize an image path to a browser URL rooted at the site
@@ -56,10 +38,8 @@ export const normalizeImagePath = (imageName) =>
  * @returns {string} Browser-safe URL
  */
 export const normalizeImageUrl = (imageName) => {
-  if (isExternalUrl(imageName)) return imageName;
-  if (imageName.startsWith("//") || imageName.startsWith("data:"))
-    return imageName;
-  return `/${toSrcRelative(imageName)}`;
+  if (isRemoteImageUrl(imageName)) return imageName;
+  return `/${imageSrcRelative(imageName)}`;
 };
 
 /**

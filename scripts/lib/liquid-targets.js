@@ -9,6 +9,14 @@ import {
 } from "#eleventy/validate-collections.js";
 import { templateFileInfo } from "#engine/TemplateFileSlug.js";
 import { join } from "#lib/paths.js";
+import {
+  downloadReferenceForms,
+  EXTERNAL_URL_PREFIXES,
+  imageReferenceForms,
+  REMOTE_IMAGE_PREFIXES,
+  snippetReferenceForms,
+  thumbnailReferenceForms,
+} from "#utils/reference-paths.js";
 
 /** @typedef {import("#scripts/lib/liquid-parts.js").Targets} Targets */
 
@@ -26,9 +34,6 @@ const beneath = (files, directory) =>
 /** @param {string} file */
 const withStem = (file) => [file, file.slice(0, -posix.extname(file).length)];
 
-/** @param {string} name */
-const filePaths = (name) => [name, `./${name}`, `/${name}`];
-
 /** @param {string[]} pages @param {string[]} sources */
 const itemPaths = (pages, sources) => {
   const names = new Set(pages);
@@ -41,42 +46,31 @@ const itemPaths = (pages, sources) => {
     }
   }
   return Array.from(names).flatMap((name) => [
-    ...filePaths(name),
+    ...downloadReferenceForms(name),
     ...rooted(`src/${name}`),
   ]);
 };
 
 /** @param {string[]} pages */
 const snippetNames = (pages) =>
-  beneath(pages, "snippets/").flatMap((file) => [
-    ...withStem(posix.basename(file)),
-    `src/snippets/${file}`,
-    `snippets/${file}`,
-  ]);
+  beneath(pages, "snippets/").flatMap(snippetReferenceForms);
+
+/** @param {readonly string[]} prefixes */
+const remoteTemplates = (prefixes) =>
+  prefixes.map((prefix) => ` | \`${prefix}\${string}\``).join("");
 
 /** @param {string[]} files */
 const imageTargets = (files) => {
   const images = files.filter((name) =>
     /\.(?:avif|gif|ico|jpe?g|png|svg|tiff?|webp)$/i.test(name),
   );
-  const paths = images.flatMap((name) => [`/${name}`, `src/${name}`]);
-  const remote = ["https://", "http://", "//", "data:"]
-    .map((prefix) => ` | \`${prefix}\${string}\``)
-    .join("");
-  const relative = beneath(images, "images/");
   return {
     Image:
-      alternatives([
-        ...paths,
-        ...relative,
-        ...relative.map((name) => `images/${name}`),
-      ]) + remote,
+      alternatives(images.flatMap(imageReferenceForms)) +
+      remoteTemplates(REMOTE_IMAGE_PREFIXES),
     Thumbnail:
-      alternatives([
-        ...paths,
-        ...images,
-        ...images.map((name) => `/src/${name}`),
-      ]) + remote,
+      alternatives(images.flatMap(thumbnailReferenceForms)) +
+      remoteTemplates(EXTERNAL_URL_PREFIXES),
   };
 };
 
@@ -130,7 +124,7 @@ const pathTargets = ({
     ...includeTargets(files, includesPrefix),
     inputPrefix,
     excluded,
-    Download: alternatives(files.flatMap(filePaths)),
+    Download: alternatives(files.flatMap(downloadReferenceForms)),
     Snippet: alternatives(snippetNames(pages)),
     Category: alternatives(
       sources

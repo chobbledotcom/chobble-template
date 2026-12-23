@@ -7,6 +7,7 @@ import { toBlockArray } from "#utils/block-columns.js";
 import { normaliseBlocks } from "#utils/block-schema.js";
 import { memoize } from "#utils/fp/memoize.js";
 import { processLiquidStrings } from "#utils/liquid-render.js";
+import { snippetFilename } from "#utils/reference-paths.js";
 
 /**
  * @typedef {{ context: { environments: Record<string, unknown> } }} LiquidFilterContext
@@ -35,7 +36,7 @@ const ensureDir = (dirPath) => {
  * @param {string} [language] - The page language's code
  */
 const snippetPath = (name, baseDir, language = "") => {
-  const file = `${path.basename(name, path.extname(name))}.md`;
+  const file = snippetFilename(name);
   const localised = path.join(baseDir, "src/snippets", language, file);
   return language && fs.existsSync(localised)
     ? localised
