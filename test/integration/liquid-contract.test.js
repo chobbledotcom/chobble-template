@@ -3,6 +3,25 @@ import { siteTargets } from "#scripts/lib/liquid-targets.js";
 import { checkLiquidContract } from "#test/test-utils/liquid-contract.js";
 import { path, withTempDirAsync } from "#test/test-utils.js";
 
+const snippetConfig = `import { configureFileUtils } from "#eleventy/file-utils.js";
+export default (config) => {
+  configureFileUtils(config);
+  config.directoryData = { snippets: { permalink: false, layout: null } };
+  return { dir: { input: "src", layouts: "_layouts" } };
+};`;
+
+const blockValidationAssets = {
+  "src/_data/eleventyComputed.js": `import { applyBlockDefaults, collectBlockErrors } from "#utils/block-schema.js";
+export default {
+  blocks: (data) => {
+    if (!data.blocks) return data.blocks;
+    const errors = collectBlockErrors(data.blocks, " in " + data.page.inputPath);
+    if (errors.length) throw new Error(errors.join("\\n"));
+    return data.blocks.map(applyBlockDefaults);
+  },
+};`,
+};
+
 // Each project starts tsc, the mapper and the engine in child processes.
 const contract = (name, files, expected, extra) =>
   test(name, () => checkLiquidContract({ files, expected, ...extra }), 15000);
@@ -274,14 +293,7 @@ blocks:
       '[{"type":"markdown","content":"Version 2","dark":false}]\n' +
       "<p>Body V2 ES</p>\n<p>Body V2</p>\n",
   },
-  {
-    eleventyConfig: `import { configureFileUtils } from "#eleventy/file-utils.js";
-    export default (config) => {
-      configureFileUtils(config);
-      config.directoryData = { snippets: { permalink: false, layout: null } };
-      return { dir: { input: "src", layouts: "_layouts" } };
-    };`,
-  },
+  { eleventyConfig: snippetConfig },
 );
 
 contract(
@@ -298,14 +310,46 @@ blocks:
 {{ missing_name | snippet_blocks | size }}`,
   },
   /Snippet block references "promo\.v3", but src\/snippets\/ has no such snippet/,
+  { eleventyConfig: snippetConfig },
+);
+
+contract(
+  "runtime block validation fills null defaults, preserves false/0/empty/pipe items, and rejects whitespace-only required text",
   {
-    eleventyConfig: `import { configureFileUtils } from "#eleventy/file-utils.js";
-    export default (config) => {
-      configureFileUtils(config);
-      config.directoryData = { snippets: { permalink: false, layout: null } };
-      return { dir: { input: "src", layouts: "_layouts" } };
-    };`,
+    "src/pages/valid-blocks.liquid": `---
+blocks:
+  - type: contact-form
+    dark: false
+    submit_text: ""
+    fields:
+      - { label: Email, name: null, type: null, required: null, rows: 0 }
+  - type: stats
+    style: null
+    items: ["2|Pages", { value: "0", label: Zero }]
+---
+{{ blocks | json }}`,
   },
+  {
+    "pages/valid-blocks/index.html":
+      '[{"type":"contact-form","dark":false,"submit_text":"",' +
+      '"fields":[{"label":"Email","name":"Email","type":"text","required":false,"rows":0}],' +
+      '"redirect":"/thank-you/"},' +
+      '{"type":"stats","style":"ledger","items":["2|Pages",{"value":"0","label":"Zero"}],"dark":false}]',
+  },
+  { assets: blockValidationAssets },
+);
+
+contract(
+  "runtime block validation still fails the build on blank whitespace required text",
+  {
+    "src/pages/blank-content.md": `---
+blocks:
+  - type: markdown
+    content: "   "
+---`,
+  },
+  /Block "markdown" is missing required "content" field/,
+  { assets: blockValidationAssets },
 );
 
 test("siteTargets watches project and input ignore files for watch invalidation", async () => {

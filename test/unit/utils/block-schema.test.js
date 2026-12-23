@@ -423,6 +423,61 @@ test("blank YAML fields receive both block and nested defaults", () => {
   });
 });
 
+test("null fills defaults in nested lists while preserving false, 0, empty strings, and pipe items", () => {
+  const countField = {
+    label: "Count",
+    name: "count",
+    type: "number",
+    required: false,
+    rows: 0,
+  };
+  const [form, stats] = normaliseBlocks([
+    {
+      type: "contact-form",
+      dark: false,
+      submit_text: "",
+      fields: [
+        {
+          label: "Email",
+          name: null,
+          type: null,
+          required: null,
+          rows: null,
+          placeholder: "",
+        },
+        countField,
+      ],
+    },
+    {
+      type: "stats",
+      dark: null,
+      style: null,
+      items: ["2|Pages", { value: "0", label: "Zero" }],
+    },
+  ]);
+  expect(form).toMatchObject({
+    dark: false,
+    submit_text: "",
+    fields: [
+      {
+        label: "Email",
+        name: "Email",
+        type: "text",
+        required: false,
+        rows: 6,
+        placeholder: "",
+      },
+      countField,
+    ],
+  });
+  expect(stats).toEqual({
+    type: "stats",
+    dark: false,
+    style: "ledger",
+    items: ["2|Pages", { value: "0", label: "Zero" }],
+  });
+});
+
 describe("contact-form defaults", () => {
   const formOf = (block) =>
     normaliseBlocks([{ type: "contact-form", ...block }], "test")[0];
