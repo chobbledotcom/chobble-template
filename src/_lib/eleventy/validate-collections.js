@@ -141,7 +141,7 @@ export const collectionSources = async (srcDir, options = {}) => {
   const projectRoot = options.projectRoot
     ? path.resolve(options.projectRoot)
     : path.basename(inputDir) === "src" ||
-        fs.existsSync(path.join(parent, ".eleventy.js"))
+        fs.existsSync(collectionConfigPath(inputDir))
       ? parent
       : inputDir;
   const discovered = await discoverProjectFiles({

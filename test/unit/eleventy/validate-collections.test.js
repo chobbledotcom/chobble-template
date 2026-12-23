@@ -203,6 +203,36 @@ describe("configureCollectionValidation", () => {
     );
   });
 
+  test("discovers templates and parent .eleventy.js registrations when data, includes, and layouts share the input root", async () => {
+    await withTempDirAsync("shared-root-discovery", async (root) => {
+      createTempFile(
+        root,
+        ".eleventy.js",
+        'export default (cfg) => cfg.addCollection("customFromConfig", () => []);',
+      );
+      const input = path.join(root, "content");
+      fs.mkdirSync(input, { recursive: true });
+      createTempFile(
+        input,
+        "index.html",
+        "{{ collections.customFromConfig }} {{ collections.missingFromRoot }}",
+      );
+      await expect(
+        validateTemplateCollections(input, (config) => {
+          config.directories = {
+            input,
+            output: path.join(root, "_site"),
+            data: input,
+            includes: input,
+            layouts: input,
+          };
+        }),
+      ).rejects.toThrow(
+        "found:\n  - index.html:1 → collections.missingFromRoot\n\nRegister",
+      );
+    });
+  });
+
   test("stays valid after a child site deletes the demo collection directories", async () => {
     await withTempDirAsync("child-site-removal", async (dir) => {
       const removable = ["news", "guide-pages", "guide-categories"];
