@@ -17,7 +17,7 @@ export const compileMappedProject = (dir, files, compilerOptions, assets) => {
     dir,
     "tsconfig.json",
     JSON.stringify({
-      extends: "../../tsconfig.strict.json",
+      extends: "../../tsconfig.json",
       compilerOptions,
       include: Object.keys(files),
     }),

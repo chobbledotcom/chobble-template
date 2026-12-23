@@ -30,7 +30,7 @@ jobs:
           cache: npm
 
       # .image-cache: processed images for the site build (keyed on sources)
-      # *.tsbuildinfo: incremental tsc state for typecheck, typecheck:runtime, and typecheck:strict
+      # *.tsbuildinfo: incremental tsc state for typecheck and typecheck:runtime
       # pages-cms cache: schema clone used by pages-yml-validation.test.js,
       # so CI runs don't depend on a live git clone of an external repo
       - name: Cache build and typecheck state
@@ -40,7 +40,6 @@ jobs:
             .image-cache
             tsconfig.tsbuildinfo
             tsconfig.runtime.tsbuildinfo
-            tsconfig.strict.tsbuildinfo
             /tmp/pages-cms-validation-cache
           key: test-state-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'tsconfig.runtime.json', 'src/images/**') }}
           restore-keys: |

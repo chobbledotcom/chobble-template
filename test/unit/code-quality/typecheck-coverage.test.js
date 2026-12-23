@@ -10,7 +10,7 @@ import { frozenSet } from "#utils/fp/set.js";
 test.each([
   {
     name: "strict project includes templates, Markdown, YAML and stylesheets",
-    project: "tsconfig.strict.json",
+    project: "tsconfig.json",
     sources: () =>
       getFiles(/^src\/(?:.*\.(html|liquid|md|ya?ml)|css\/.*\.s?css)$/),
   },

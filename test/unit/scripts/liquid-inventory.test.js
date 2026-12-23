@@ -11,7 +11,7 @@ test("renaming an empty partial updates both include checks in an unchanged call
       dir,
       "tsconfig.json",
       JSON.stringify({
-        extends: "../../tsconfig.strict.json",
+        extends: "../../tsconfig.json",
         compilerOptions: { checkJs: false, incremental: true },
         include: ["src/**/*.html", "src/**/*.liquid"],
       }),

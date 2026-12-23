@@ -188,11 +188,6 @@ export const COMMON_STEPS = {
     cmd: "npm",
     args: ["run", "typecheck:runtime"],
   },
-  typecheckStrict: {
-    name: "typecheck:strict",
-    cmd: "npm",
-    args: ["run", "typecheck:strict"],
-  },
   cpd: { name: "cpd", cmd: "npm", args: ["run", "cpd"] },
   cpdRatchet: { name: "cpd:ratchet", cmd: "npm", args: ["run", "cpd:ratchet"] },
   knip: { name: "knip", cmd: "npm", args: ["run", "knip"] },

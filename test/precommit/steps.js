@@ -93,7 +93,6 @@ export const getSteps = () => {
       COMMON_STEPS.knip,
       COMMON_STEPS.typecheck,
       COMMON_STEPS.typecheckRuntime,
-      COMMON_STEPS.typecheckStrict,
       COMMON_STEPS.cpd,
       COMMON_STEPS.cpdRatchet,
     ].map(({ name, cmd, args }) => ({ name, cmd: [cmd, ...args] })),

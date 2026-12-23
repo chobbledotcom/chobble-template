@@ -51,7 +51,6 @@ test("precommit preserves quality gates without regenerating artifacts before fr
       ["npm", "run", "knip"],
       ["npm", "run", "typecheck"],
       ["npm", "run", "typecheck:runtime"],
-      ["npm", "run", "typecheck:strict"],
       ["npm", "run", "cpd"],
       ["npm", "run", "cpd:ratchet"],
     ]);
