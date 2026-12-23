@@ -29,6 +29,7 @@ import {
   getCssVarValue,
   inputToScopedEntry,
   isControlEnabled,
+  isFormControl,
   parseBorderValue,
   parseThemeContent,
   SCOPE_SELECTORS,
@@ -38,6 +39,12 @@ import {
 import { onReady } from "#public/utils/on-ready.js";
 import { compact, filter, flatMap, map, pipe } from "#utils/fp/array.js";
 import { frozenObject } from "#utils/fp/object.js";
+
+/** @typedef {import("#public/theme/theme-editor-lib.js").FormControl} FormControl */
+/** @typedef {import("#public/theme/theme-editor-lib.js").ParsedBorder} ParsedBorder */
+/** @typedef {import("#public/theme/theme-editor-lib.js").ScopeName} ScopeName */
+/** @typedef {import("#public/theme/theme-editor-lib.js").ScopeVars} ScopeVars */
+/** @typedef {import("#public/theme/theme-editor-lib.js").VarMap} VarMap */
 
 const ELEMENT_IDS = frozenObject({
   form: "theme-editor-form",
@@ -55,36 +62,57 @@ const SCOPED_VARS_TO_CLEAR = [
 
 const formEl = createFormEl(ELEMENT_IDS.form);
 
-const formatBorderValue = (widthInput, styleSelect, colorInput) =>
-  `${widthInput.value}px ${styleSelect.value} ${colorInput.value}`;
+/** @param {(outputEl: FormControl) => void} fn */
+const withOutput = (fn) => {
+  const el = document.getElementById(ELEMENT_IDS.output);
+  if (isFormControl(el)) fn(el);
+};
+
+/**
+ * @param {Element | null} widthInput
+ * @param {Element | null} styleSelect
+ * @param {Element | null} colorInput
+ */
+const asBorderInputs = (widthInput, styleSelect, colorInput) =>
+  widthInput instanceof HTMLInputElement &&
+  styleSelect instanceof HTMLSelectElement &&
+  colorInput instanceof HTMLInputElement
+    ? { widthInput, styleSelect, colorInput }
+    : null;
+
+/**
+ * @param {{ widthInput: HTMLInputElement, styleSelect: HTMLSelectElement, colorInput: HTMLInputElement }} inputs
+ */
+const formatBorderValue = (inputs) =>
+  `${inputs.widthInput.value}px ${inputs.styleSelect.value} ${inputs.colorInput.value}`;
 
 const ThemeEditor = {
   initialized: false,
 
   /**
    * Apply parsed border values to border control inputs
-   * @param {Object} parsed - Parsed border object with width, style, color
-   * @param {HTMLInputElement} widthInput - Width number input
-   * @param {HTMLSelectElement} styleSelect - Style select element
-   * @param {HTMLInputElement} colorInput - Color picker input
+   * @param {ParsedBorder | null} parsed - Parsed border object with width, style, color
+   * @param {Element | null} widthInput - Width number input
+   * @param {Element | null} styleSelect - Style select element
+   * @param {Element | null} colorInput - Color picker input
    */
   applyBorderToInputs(parsed, widthInput, styleSelect, colorInput) {
-    if (!parsed || !widthInput || !styleSelect || !colorInput) return;
-    widthInput.value = parsed.width;
-    styleSelect.value = parsed.style;
-    if (parsed.color.startsWith("#")) colorInput.value = parsed.color;
+    const inputs = asBorderInputs(widthInput, styleSelect, colorInput);
+    if (!parsed || !inputs) return;
+    inputs.widthInput.value = String(parsed.width);
+    inputs.styleSelect.value = parsed.style;
+    if (parsed.color.startsWith("#")) inputs.colorInput.value = parsed.color;
   },
 
   /**
    * Get the value for a CSS variable from rootVars or computed style
    * @param {string} varName - CSS variable name (e.g., "--color-bg")
-   * @param {Object} rootVars - Object of parsed root variables
-   * @param {Object} options - Options object
-   * @param {string} options.type - "number" to parse as float, otherwise string
-   * @param {string} options.fallback - Fallback value if no value found
+   * @param {VarMap} rootVars - Object of parsed root variables
+   * @param {{ type?: string, fallback?: string }} [options] - Options object
    * @returns {string|number} The value for the control
    */
   getControlValue(varName, rootVars, options = {}) {
+    /** @param {string} val */
     const parseValue = (val) =>
       options.type === "number" ? Number.parseFloat(val) || 0 : val;
     if (rootVars[varName]) return parseValue(rootVars[varName]);
@@ -107,54 +135,70 @@ const ThemeEditor = {
     this.setupEventListeners();
   },
 
+  /** @param {string} selector */
   formQuery(selector) {
     return document.querySelectorAll(`#${ELEMENT_IDS.form} ${selector}`);
   },
 
   initTabNavigation() {
+    /** @param {Element} tabLink */
+    const activateTab = (tabLink) => {
+      for (const link of document.querySelectorAll(".tab-link")) {
+        link.classList.remove("active");
+      }
+      for (const content of document.querySelectorAll(".tab-content")) {
+        content.classList.remove("active");
+      }
+      tabLink.classList.add("active");
+      if (tabLink instanceof HTMLElement && tabLink.dataset.tab) {
+        document
+          .getElementById(`${tabLink.dataset.tab}-tab`)
+          ?.classList.add("active");
+      }
+    };
     for (const tabLink of document.querySelectorAll(".tab-link")) {
       tabLink.addEventListener("click", (e) => {
         e.preventDefault();
-        for (const link of document.querySelectorAll(".tab-link")) {
-          link.classList.remove("active");
-        }
-        for (const content of document.querySelectorAll(".tab-content")) {
-          content.classList.remove("active");
-        }
-        tabLink.classList.add("active");
-        document
-          .getElementById(`${tabLink.dataset.tab}-tab`)
-          .classList.add("active");
+        activateTab(tabLink);
       });
     }
   },
 
   initControlsFromTheme() {
-    const parsed = parseThemeContent(
-      document.getElementById(ELEMENT_IDS.output).value,
-    );
+    withOutput((outputEl) => {
+      const parsed = parseThemeContent(outputEl.value);
 
-    this.initGlobalControls(parsed.root);
-    this.initAllScopedControls(parsed.scopes);
-    this.applyScopes(parsed.scopes);
+      this.initGlobalControls(parsed.root);
+      this.initAllScopedControls(parsed.scopes);
+      this.applyScopes(parsed.scopes);
 
-    for (const cssClass of parsed.bodyClasses) {
-      document.body.classList.add(cssClass);
-    }
+      for (const cssClass of parsed.bodyClasses) {
+        document.body.classList.add(cssClass);
+      }
 
-    this.initSelectClassControls();
-    this.initCheckboxControls(parsed.root);
+      this.initSelectClassControls();
+      this.initCheckboxControls(parsed.root);
+    });
   },
 
+  /**
+   * @param {string} selector
+   * @param {VarMap} rootVars
+   * @param {{ type?: string, fallback?: string, skipBorder?: boolean }} [options]
+   */
   initControlInputs(selector, rootVars, options = {}) {
     const updateHandler = () => this.updateThemeFromControls();
     for (const input of this.formQuery(selector)) {
+      if (!isFormControl(input)) continue;
       if (options.skipBorder && input.id.includes("border")) continue;
-      input.value = this.getControlValue(input.dataset.var, rootVars, options);
+      input.value = String(
+        this.getControlValue(input.dataset.var || "", rootVars, options),
+      );
       input.addEventListener("input", updateHandler);
     }
   },
 
+  /** @param {VarMap} rootVars */
   initGlobalControls(rootVars) {
     for (const [varName, value] of Object.entries(rootVars)) {
       document.documentElement.style.setProperty(varName, value);
@@ -178,13 +222,20 @@ const ThemeEditor = {
     this.initBorderControl("", rootVars["--border"]);
   },
 
+  /** @param {Element} input */
   bindThemeUpdate(input) {
     input.addEventListener("input", () => this.updateThemeFromControls());
   },
 
+  /**
+   * @param {HTMLInputElement} input
+   * @param {VarMap} scopeVars
+   * @param {CSSStyleDeclaration} docStyle
+   */
   initScopedColorInput(input, scopeVars, docStyle) {
-    if (scopeVars[input.dataset.var]) {
-      input.value = scopeVars[input.dataset.var];
+    const varName = input.dataset.var || "";
+    if (scopeVars[varName]) {
+      input.value = scopeVars[varName];
     } else {
       const globalValue = getCssVarValue(docStyle, input);
       if (globalValue?.startsWith("#")) input.value = globalValue;
@@ -192,15 +243,22 @@ const ThemeEditor = {
     this.bindThemeUpdate(input);
   },
 
+  /**
+   * @param {ScopeName} scope
+   * @param {VarMap} scopeVars
+   */
   initScopedControls(scope, scopeVars) {
     const docStyle = getComputedStyle(document.documentElement);
     const selector = `input[type="color"][data-var][data-scope="${scope}"]`;
     for (const input of this.formQuery(selector)) {
-      this.initScopedColorInput(input, scopeVars, docStyle);
+      if (input instanceof HTMLInputElement) {
+        this.initScopedColorInput(input, scopeVars, docStyle);
+      }
     }
     this.initBorderControl(scope, scopeVars["--border"]);
   },
 
+  /** @param {ScopeVars} parsedScopes */
   initAllScopedControls(parsedScopes) {
     for (const scope of SCOPES) {
       this.initScopedControls(scope, parsedScopes[scope] || {});
@@ -210,18 +268,20 @@ const ThemeEditor = {
   /**
    * Initialize border controls for global or scoped borders
    * @param {string} scope - Empty string for global, or scope name (e.g., "header")
-   * @param {string} borderValue - The border value from the theme
+   * @param {string | undefined} borderValue - The border value from the theme
    */
   initBorderControl(scope, borderValue) {
     const idPrefix = scope ? `${scope}-` : "";
     const isGlobal = !scope;
 
-    const widthInput = formEl(`${idPrefix}border-width`);
-    const styleSelect = formEl(`${idPrefix}border-style`);
-    const colorInput = formEl(`${idPrefix}border-color`);
+    const inputs = asBorderInputs(
+      formEl(`${idPrefix}border-width`),
+      formEl(`${idPrefix}border-style`),
+      formEl(`${idPrefix}border-color`),
+    );
     const outputInput = formEl(`${idPrefix}border`);
 
-    if (!widthInput || !styleSelect || !colorInput) return;
+    if (!inputs) return;
 
     const parsed =
       parseBorderValue(borderValue) ||
@@ -231,32 +291,36 @@ const ThemeEditor = {
           .trim(),
       );
 
-    this.applyBorderToInputs(parsed, widthInput, styleSelect, colorInput);
+    this.applyBorderToInputs(
+      parsed,
+      inputs.widthInput,
+      inputs.styleSelect,
+      inputs.colorInput,
+    );
 
-    if (outputInput) {
-      outputInput.value = formatBorderValue(
-        widthInput,
-        styleSelect,
-        colorInput,
-      );
+    if (isFormControl(outputInput)) {
+      outputInput.value = formatBorderValue(inputs);
     }
 
     const updateBorder = () => {
-      const borderVal = formatBorderValue(widthInput, styleSelect, colorInput);
-      if (outputInput) outputInput.value = borderVal;
+      const borderVal = formatBorderValue(inputs);
+      if (isFormControl(outputInput)) outputInput.value = borderVal;
       if (isGlobal) {
         document.documentElement.style.setProperty("--border", borderVal);
       }
       this.updateThemeFromControls();
     };
 
-    widthInput.addEventListener("input", updateBorder);
-    styleSelect.addEventListener("change", updateBorder);
-    colorInput.addEventListener("input", updateBorder);
+    inputs.widthInput.addEventListener("input", updateBorder);
+    inputs.styleSelect.addEventListener("change", updateBorder);
+    inputs.colorInput.addEventListener("input", updateBorder);
   },
 
   initSelectClassControls() {
-    for (const input of this.formQuery("select[data-class]")) {
+    const selects = [...this.formQuery("select[data-class]")].filter(
+      (el) => el instanceof HTMLSelectElement,
+    );
+    for (const input of selects) {
       for (const o of input.querySelectorAll("option")) {
         if (document.body.classList.contains(o.value)) input.value = o.value;
       }
@@ -264,10 +328,11 @@ const ThemeEditor = {
     }
   },
 
+  /** @param {VarMap} rootVars */
   initCheckboxControls(rootVars) {
-    for (const checkbox of document.querySelectorAll(
-      'input[type="checkbox"][data-target]',
-    )) {
+    /** @param {HTMLInputElement} checkbox */
+    const initCheckbox = (checkbox) => {
+      if (!checkbox.dataset.target) return;
       const targetIds = checkbox.dataset.target.split(",");
       const id = checkbox.id.replace(/-enabled$/, "");
       const hasRootVar = rootVars[`--${id}`] !== undefined;
@@ -280,22 +345,26 @@ const ThemeEditor = {
       const isEnabled = hasRootVar || hasActiveClass;
 
       checkbox.checked = isEnabled;
-      for (const tid of targetIds) {
-        this.toggleCheckbox(tid, isEnabled);
-      }
+      for (const tid of targetIds) this.toggleCheckbox(tid, isEnabled);
 
       checkbox.addEventListener("change", () => {
-        for (const tid of targetIds) {
-          this.toggleCheckbox(tid, checkbox.checked);
-        }
+        for (const tid of targetIds) this.toggleCheckbox(tid, checkbox.checked);
         this.updateThemeFromControls();
       });
-    }
+    };
+    const checkboxes = [
+      ...document.querySelectorAll('input[type="checkbox"][data-target]'),
+    ].filter((el) => el instanceof HTMLInputElement);
+    for (const checkbox of checkboxes) initCheckbox(checkbox);
   },
 
+  /**
+   * @param {string} id
+   * @param {boolean} checked
+   */
   toggleCheckbox(id, checked) {
     const target = formEl(id);
-    if (!target) return;
+    if (!isFormControl(target)) return;
     if (checked) {
       target.disabled = false;
       target.style.removeProperty("display");
@@ -309,17 +378,23 @@ const ThemeEditor = {
   setupEventListeners() {
     document
       .getElementById(ELEMENT_IDS.download)
-      .addEventListener("click", () => this.downloadTheme());
+      ?.addEventListener("click", () => this.downloadTheme());
     document
       .getElementById(ELEMENT_IDS.output)
-      .addEventListener("input", () => this.initControlsFromTheme());
+      ?.addEventListener("input", () => this.initControlsFromTheme());
   },
 
   /**
    * Apply scoped CSS variables to DOM elements for live preview
+   * @param {ScopeVars} scopeVars
    */
   applyScopes(scopeVars) {
+    /**
+     * @param {Element} el
+     * @param {VarMap} vars
+     */
     const applyScopeToElement = (el, vars) => {
+      if (!(el instanceof HTMLElement)) return;
       for (const varName of SCOPED_VARS_TO_CLEAR) {
         el.style.removeProperty(varName);
       }
@@ -340,51 +415,68 @@ const ThemeEditor = {
   },
 
   updateThemeFromControls() {
-    const oldGlobalVars = parseThemeContent(
-      document.getElementById(ELEMENT_IDS.output).value,
-    ).root;
+    withOutput((outputEl) => {
+      const oldGlobalVars = parseThemeContent(outputEl.value).root;
 
-    const globalVars = pipe(
-      Array.from,
-      filter(isControlEnabled(formEl)),
-      map(controlToVarEntry),
-      Object.fromEntries,
-    )(this.formQuery("[data-var]:not([data-scope])"));
+      const globalVars = pipe(
+        filter(isControlEnabled(formEl)),
+        map(controlToVarEntry),
+        Object.fromEntries,
+      )(
+        [...this.formQuery("[data-var]:not([data-scope])")].filter(
+          isFormControl,
+        ),
+      );
 
-    this.cascadeChanges(oldGlobalVars, globalVars);
+      this.cascadeChanges(oldGlobalVars, globalVars);
 
-    const scopeVars = pipe(
-      map((scope) => [scope, this.collectScopeVars(scope)]),
-      filter(([, vars]) => Object.keys(vars).length > 0),
-      Object.fromEntries,
-    )(SCOPES);
+      /** @returns {[ScopeName, VarMap][]} */
+      const collectScopeEntries = () =>
+        SCOPES.flatMap((scope) => {
+          const vars = this.collectScopeVars(scope);
+          return Object.keys(vars).length > 0 ? [[scope, vars]] : [];
+        });
+      const scopeVars = Object.fromEntries(collectScopeEntries());
 
-    this.applyScopes(scopeVars);
+      this.applyScopes(scopeVars);
 
-    const bodyClasses = pipe(
-      Array.from,
-      flatMap(collectActiveClasses(formEl)),
-    )(this.formQuery("[data-class]"));
+      const bodyClasses = pipe(flatMap(collectActiveClasses(formEl)))(
+        [...this.formQuery("[data-class]")].filter(
+          (el) => el instanceof HTMLSelectElement,
+        ),
+      );
 
-    const themeText = generateThemeCss(globalVars, scopeVars, bodyClasses);
-    document.getElementById(ELEMENT_IDS.output).value = themeText;
+      outputEl.value = generateThemeCss(globalVars, scopeVars, bodyClasses);
+    });
   },
 
+  /**
+   * @param {ScopeName} scope
+   * @param {VarMap} oldGlobalVars
+   * @param {VarMap} newGlobalVars
+   */
   cascadeColorInputs(scope, oldGlobalVars, newGlobalVars) {
     for (const input of this.formQuery(
       `input[type="color"][data-var][data-scope="${scope}"]`,
     )) {
-      const oldGlobal = oldGlobalVars[input.dataset.var];
-      const newGlobal = newGlobalVars[input.dataset.var];
+      if (!(input instanceof HTMLInputElement)) continue;
+      const varName = input.dataset.var || "";
+      const oldGlobal = oldGlobalVars[varName];
+      const newGlobal = newGlobalVars[varName];
       if (oldGlobal && newGlobal && input.value === oldGlobal) {
         input.value = newGlobal;
       }
     }
   },
 
+  /**
+   * @param {ScopeName} scope
+   * @param {VarMap} oldGlobalVars
+   * @param {VarMap} newGlobalVars
+   */
   cascadeBorderInputs(scope, oldGlobalVars, newGlobalVars) {
     const borderOutput = formEl(`${scope}-border`);
-    if (!borderOutput) return;
+    if (!isFormControl(borderOutput)) return;
 
     const oldGlobalBorder = oldGlobalVars["--border"];
     const newGlobalBorder = newGlobalVars["--border"];
@@ -402,6 +494,8 @@ const ThemeEditor = {
   /**
    * Cascade global value changes to scoped inputs that were "following" the old global value.
    * This prevents unchanged scoped inputs from appearing as overrides when global changes.
+   * @param {VarMap} oldGlobalVars
+   * @param {VarMap} newGlobalVars
    */
   cascadeChanges(oldGlobalVars, newGlobalVars) {
     for (const scope of SCOPES) {
@@ -410,20 +504,30 @@ const ThemeEditor = {
     }
   },
 
+  /**
+   * @param {ScopeName} scope
+   * @returns {VarMap}
+   */
   collectScopeVars(scope) {
     const docStyle = getComputedStyle(document.documentElement);
 
     const colorVars = pipe(
-      Array.from,
       map(inputToScopedEntry(docStyle)),
       compact,
       Object.fromEntries,
-    )(this.formQuery(`input[type="color"][data-var][data-scope="${scope}"]`));
+    )(
+      [
+        ...this.formQuery(
+          `input[type="color"][data-var][data-scope="${scope}"]`,
+        ),
+      ].filter((el) => el instanceof HTMLInputElement),
+    );
 
     const borderOutput = formEl(`${scope}-border`);
     const globalBorder = docStyle.getPropertyValue("--border").trim();
     const borderVar =
-      borderOutput?.value &&
+      isFormControl(borderOutput) &&
+      borderOutput.value &&
       shouldIncludeScopedVar(borderOutput.value, globalBorder)
         ? { "--border": borderOutput.value }
         : {};
@@ -432,20 +536,21 @@ const ThemeEditor = {
   },
 
   downloadTheme() {
-    const content = document.getElementById(ELEMENT_IDS.output).value;
-    const blob = new Blob([content], { type: "text/css" });
-    const url = URL.createObjectURL(blob);
+    withOutput((outputEl) => {
+      const blob = new Blob([outputEl.value], { type: "text/css" });
+      const url = URL.createObjectURL(blob);
 
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "theme.scss";
-    document.body.appendChild(a);
-    a.click();
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "theme.scss";
+      document.body.appendChild(a);
+      a.click();
 
-    setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 100);
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 100);
+    });
   },
 };
 

@@ -22,6 +22,11 @@ test.each([
         (file) => !file.includes("/node_modules/"),
       ),
   },
+  {
+    name: "public project includes every browser script under src/_lib/public",
+    project: "tsconfig.public.json",
+    sources: () => getFiles(/^src\/_lib\/public\/.*\.js$/),
+  },
 ])("the $name", ({ project, sources }) => {
   const result = runTypeScript("-p", project, "--listFilesOnly");
   expect(result.status, result.output).toBe(0);

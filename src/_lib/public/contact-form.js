@@ -15,6 +15,7 @@ export const initContactForms = async () => {
   for (const form of document.querySelectorAll("form.contact-form")) {
     form.addEventListener("submit", () => {
       const button = form.querySelector("button[type=submit]");
+      if (!(button instanceof HTMLButtonElement)) return;
       button.disabled = true;
       button.textContent = "Sending…";
     });

@@ -28,6 +28,15 @@ import {
 import { fromPairs, frozenObject } from "#utils/fp/object.js";
 import { parseBodyClasses } from "#utils/theme.js";
 
+/** @typedef {"header" | "nav" | "article" | "form" | "button"} ScopeName */
+/** @typedef {Record<string, string>} VarMap */
+/** @typedef {Partial<Record<ScopeName, VarMap>>} ScopeVars */
+/** @typedef {(id: string) => Element | null} FormElementGetter */
+/** @typedef {HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement} FormControl */
+/** @typedef {{ width: number, style: string, color: string }} ParsedBorder */
+/** @typedef {{ root: VarMap, scopes: ScopeVars, bodyClasses: string[] }} ParsedTheme */
+
+/** @type {readonly ScopeName[]} */
 export const SCOPES = ["header", "nav", "article", "form", "button"];
 
 export const SCOPE_SELECTORS = frozenObject({
@@ -41,7 +50,7 @@ export const SCOPE_SELECTORS = frozenObject({
 /**
  * Parse a CSS block content (the part inside { })
  * @param {string} cssText - CSS content inside a block
- * @returns {Object} - Map of CSS variable names to values
+ * @returns {VarMap} - Map of CSS variable names to values
  */
 const parseCssBlock = (cssText) => {
   if (!cssText) return {};
@@ -57,33 +66,39 @@ const parseCssBlock = (cssText) => {
 /**
  * Parse theme content from a theme.scss string
  * @param {string} themeContent - Full theme SCSS content
- * @returns {Object} - { root: {}, scopes: {}, bodyClasses: [] }
+ * @returns {ParsedTheme} - { root: {}, scopes: {}, bodyClasses: [] }
  */
 export function parseThemeContent(themeContent) {
   if (!themeContent) return { root: {}, scopes: {}, bodyClasses: [] };
 
   const rootMatch = themeContent.match(/:root\s*\{([^}]*)\}/s);
 
-  const parsedScopePairs = SCOPES.flatMap((scope) => {
-    const pattern =
-      scope === "button"
-        ? /button\s*,[\s\S]*?input\[type="submit"\]\s*\{([^}]*)\}/
-        : new RegExp(`(?:^|[\\s;{}])${scope}\\s*\\{([^}]*)\\}`, "s");
-    const match = themeContent.match(pattern);
-    return match ? [[scope, parseCssBlock(match[1])]] : [];
-  });
-
   return {
     root: rootMatch ? parseCssBlock(rootMatch[1]) : {},
-    scopes: fromPairs(parsedScopePairs),
+    scopes: fromPairs(
+      SCOPES.flatMap(
+        /**
+         * @param {ScopeName} scope
+         * @returns {[ScopeName, VarMap][]}
+         */
+        (scope) => {
+          const pattern =
+            scope === "button"
+              ? /button\s*,[\s\S]*?input\[type="submit"\]\s*\{([^}]*)\}/
+              : new RegExp(`(?:^|[\\s;{}])${scope}\\s*\\{([^}]*)\\}`, "s");
+          const match = themeContent.match(pattern);
+          return match ? [[scope, parseCssBlock(match[1])]] : [];
+        },
+      ),
+    ),
     bodyClasses: parseBodyClasses(themeContent),
   };
 }
 
 /**
  * Parse border value string into components
- * @param {string} borderValue - e.g. "2px solid #000000"
- * @returns {Object|null} - { width, style, color } or null if invalid
+ * @param {string | undefined} borderValue - e.g. "2px solid #000000"
+ * @returns {ParsedBorder | null} - { width, style, color } or null if invalid
  */
 export function parseBorderValue(borderValue) {
   if (!borderValue) return null;
@@ -100,9 +115,9 @@ export function parseBorderValue(borderValue) {
 
 /**
  * Generate theme CSS from controls data
- * @param {Object} globalVars - Global :root CSS variables { varName: value }
- * @param {Object} scopeVars - Scoped variables { scope: { varName: value } }
- * @param {Array} bodyClasses - Array of body class names
+ * @param {VarMap} globalVars - Global :root CSS variables { varName: value }
+ * @param {ScopeVars} scopeVars - Scoped variables { scope: { varName: value } }
+ * @param {string[]} bodyClasses - Array of body class names
  * @returns {string} - Generated theme CSS
  */
 export function generateThemeCss(globalVars, scopeVars, bodyClasses) {
@@ -113,14 +128,19 @@ export function generateThemeCss(globalVars, scopeVars, bodyClasses) {
     })
     .join("\n");
   const scopeBlocks = filterMap(
-    (scope) => scopeVars[scope] && Object.keys(scopeVars[scope]).length > 0,
+    /** @param {ScopeName} scope */
     (scope) => {
-      const lines = Object.entries(scopeVars[scope])
+      const vars = scopeVars[scope];
+      return Boolean(vars && Object.keys(vars).length > 0);
+    },
+    /** @param {ScopeName} scope */
+    (scope) => {
+      const lines = Object.entries(scopeVars[scope] || {})
         .map(([varName, value]) => `  ${varName}: ${value};`)
         .join("\n");
       return `${SCOPE_SELECTORS[scope]} {\n${lines}\n}`;
     },
-  )(SCOPES);
+  )([...SCOPES]);
   const cssOutput = `${[`:root {\n${rootLines}\n}`, ...scopeBlocks].join("\n\n")}\n`;
   return bodyClasses?.length > 0
     ? `${cssOutput}\n/* body_classes: ${bodyClasses.join(", ")} */`
@@ -149,25 +169,35 @@ export function shouldIncludeScopedVar(value, globalValue) {
 /**
  * Create a form element selector for a given form ID
  * @param {string} formId - The form element ID
- * @returns {Function} (id) => element or null
+ * @returns {FormElementGetter} (id) => element or null
  */
 export const createFormEl = (formId) => (id) =>
   document.querySelector(`#${formId} #${id}`);
 
 /**
  * Check if a control is enabled (no checkbox or checkbox is checked)
- * @param {Function} formEl - Form element selector function
- * @returns {Function} (input) => boolean
+ * @param {FormElementGetter} formEl - Form element selector function
+ * @returns {(input: Element) => boolean}
  */
 export const isControlEnabled = (formEl) => (input) => {
   const checkbox = formEl(`${input.id}-enabled`);
-  return !checkbox || checkbox.checked;
+  return !(checkbox instanceof HTMLInputElement) || checkbox.checked;
 };
 
 /**
+ * Narrow an element to a form control with a string value.
+ * @param {Element | null} el
+ * @returns {el is FormControl}
+ */
+export const isFormControl = (el) =>
+  el instanceof HTMLInputElement ||
+  el instanceof HTMLSelectElement ||
+  el instanceof HTMLTextAreaElement;
+
+/**
  * Convert a form control to a CSS variable entry and apply to document
- * @param {HTMLElement} el - The form control element
- * @returns {Array} [varName, value] tuple
+ * @param {FormControl} el - The form control element
+ * @returns {[string, string]} [varName, value] tuple
  */
 export const controlToVarEntry = (el) => {
   const value = el.id === "border-radius" ? `${el.value}px` : el.value;
@@ -183,24 +213,25 @@ export const controlToVarEntry = (el) => {
  * @returns {string} Trimmed CSS property value
  */
 export const getCssVarValue = (docStyle, input) =>
-  docStyle.getPropertyValue(input.dataset.var).trim();
+  docStyle.getPropertyValue(input.dataset.var || "").trim();
 
 /**
  * Create a function to convert color input to scoped var entry
  * @param {CSSStyleDeclaration} docStyle - Computed style of document element
- * @returns {Function} (input) => [varName, value] or null
+ * @returns {(input: HTMLInputElement) => [string, string] | null}
  */
 export const inputToScopedEntry = (docStyle) => (input) => {
   const globalValue = getCssVarValue(docStyle, input);
+  const varName = input.dataset.var || "";
   return shouldIncludeScopedVar(input.value, globalValue)
-    ? [input.dataset.var, input.value]
+    ? [varName, input.value]
     : null;
 };
 
 /**
  * Collect active class values from a select element
- * @param {Function} formEl - Form element selector function
- * @returns {Function} (el) => array of active class names
+ * @param {FormElementGetter} formEl - Form element selector function
+ * @returns {(el: HTMLSelectElement) => string[]} array of active class names
  */
 export const collectActiveClasses = (formEl) => (el) => {
   const enabled = isControlEnabled(formEl)(el);

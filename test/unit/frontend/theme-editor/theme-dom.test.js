@@ -11,6 +11,7 @@ import {
   createFormEl,
   inputToScopedEntry,
   isControlEnabled,
+  isFormControl,
 } from "#public/theme/theme-editor-lib.js";
 
 // Reset document state between tests so mutations (inline styles on
@@ -102,6 +103,17 @@ describe("isControlEnabled", () => {
        <input id="color-text-enabled" type="checkbox">`,
     );
     expect(isControlEnabled(formEl)(formEl("color-text"))).toBe(false);
+  });
+});
+
+describe("isFormControl", () => {
+  test.each(["input", "select", "textarea"])("accepts %s elements", (tag) => {
+    expect(isFormControl(document.createElement(tag))).toBe(true);
+  });
+
+  test("rejects non-control elements and null", () => {
+    expect(isFormControl(document.createElement("div"))).toBe(false);
+    expect(isFormControl(null)).toBe(false);
   });
 });
 

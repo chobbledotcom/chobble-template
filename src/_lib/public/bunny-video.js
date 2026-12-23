@@ -13,13 +13,15 @@ export const initBunnyVideos = () => {
     ".design-system [data-bunny-video]",
   )) {
     const thumbnail = container.querySelector(".video-background__thumbnail");
-    const player = new playerjs.Player(container.querySelector("iframe"));
+    const iframe = container.querySelector("iframe");
+    if (!iframe) continue;
+    const player = new playerjs.Player(iframe);
     // This script runs after the page is parsed, so the iframe may already
     // have announced it is ready. Marking the player loaded sends the
     // request for "ready" straight away, and the iframe announces it again.
     player.loaded = true;
     player.on("ready", () => {
-      player.on("play", () => thumbnail.classList.add("is-hidden"));
+      player.on("play", () => thumbnail?.classList.add("is-hidden"));
       player.mute();
       player.play();
     });

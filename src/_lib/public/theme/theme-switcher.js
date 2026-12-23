@@ -1,8 +1,10 @@
 import { onReady } from "#public/utils/on-ready.js";
 
+/** @param {string} themeName */
 const setCurrentTheme = (themeName) =>
   localStorage.setItem("theme_name", themeName);
 
+/** @param {string} themeName */
 const applyTheme = (themeName) => {
   if (themeName === "default") {
     document.documentElement.removeAttribute("data-theme");
@@ -11,6 +13,7 @@ const applyTheme = (themeName) => {
   }
 };
 
+/** @param {string} themeName */
 const updateButtonText = (themeName) => {
   const computed = getComputedStyle(document.documentElement);
   const displayName = computed
