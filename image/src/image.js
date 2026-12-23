@@ -48,6 +48,10 @@ export default class Image {
     }
   }
 
+  get isLocalFile() {
+    return !this.isRemoteUrl && !Buffer.isBuffer(this.src);
+  }
+
   // In memory cache is up front, handles promise de-duping from input (this does not use getHash)
   // Note: output cache is also in play below (uses getHash)
   getInMemoryCacheKey() {
@@ -55,7 +59,7 @@ export default class Image {
 
     opts.__originalSrc = this.src;
 
-    if(!this.isRemoteUrl && !Buffer.isBuffer(this.src)) {
+    if(this.isLocalFile) {
       opts.__originalSize = fs.statSync(this.src).size;
     }
 
@@ -143,7 +147,7 @@ export default class Image {
 
     let hashContents = [];
 
-    if(!this.isRemoteUrl && !Buffer.isBuffer(this.src)) {
+    if(this.isLocalFile) {
       // This *is* a duplicate read but we intentionally don’t cache or reuse to reduce memory usage
       /** @type {Buffer | string} */
       let fileContents = fs.readFileSync(this.src);
@@ -255,13 +259,11 @@ export default class Image {
 
   static getDimensionsFromSharp(sharpInstance, stat) {
     let dims = {};
-    if(sharpInstance.options.width > -1) {
-      dims.width = sharpInstance.options.width;
-      dims.resized = true;
-    }
-    if(sharpInstance.options.height > -1) {
-      dims.height = sharpInstance.options.height;
-      dims.resized = true;
+    for (const axis of ["width", "height"]) {
+      if (sharpInstance.options[axis] > -1) {
+        dims[axis] = sharpInstance.options[axis];
+        dims.resized = true;
+      }
     }
 
     if(dims.width || dims.height) {

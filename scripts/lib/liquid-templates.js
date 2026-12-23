@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import * as L from "liquidjs";
+import { readPositionalArgs } from "#engine/Util/LiquidValue.js";
 import {
   expression,
   member,
@@ -79,15 +80,16 @@ const shortcode = (token, { locals }) => {
     start,
     length: name.length,
   };
-  const args = [];
-  let first = true;
-  while (!tokenizer.end()) {
-    const target = first && name === "image" ? "Image" : undefined;
-    args.push(operand(tokenizer.readValueOrThrow(), locals, target), ",");
-    first = false;
-    tokenizer.skipBlank();
-    if (tokenizer.peek() === ",") tokenizer.advance();
-  }
+  const args = readPositionalArgs(tokenizer, () =>
+    tokenizer.readValueOrThrow(),
+  ).flatMap((token, index) => [
+    operand(
+      token,
+      locals,
+      index === 0 && name === "image" ? "Image" : undefined,
+    ),
+    ",",
+  ]);
   return [call, "(", args, ");\n"];
 };
 

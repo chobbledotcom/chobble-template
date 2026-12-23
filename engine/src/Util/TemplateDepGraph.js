@@ -1,4 +1,5 @@
 import { DependencyMap } from "./DependencyMap.js";
+import { createReadProxy } from "./ReadProxy.js";
 import { getIncludedCollectionNames } from "../Data/CollectionNames.js";
 import { pathParts } from "../Data/DataPath.js";
 import { BuildError } from "../Errors.js";
@@ -94,22 +95,14 @@ export class TemplateDepGraph {
 		const record = (key) => {
 			if (typeof key === "string" && key !== source) this.#readers.add(inputPath);
 		};
-		return new Proxy(collections, {
+		return createReadProxy(collections, {
 			get(target, key) {
 				record(key);
 				return target[key];
 			},
-			has(target, key) {
-				record(key);
-				return Reflect.has(target, key);
-			},
-			getOwnPropertyDescriptor(target, key) {
-				record(key);
-				return Reflect.getOwnPropertyDescriptor(target, key);
-			},
-			ownKeys: (target) => {
+			onRead: record,
+			onOwnKeys: () => {
 				this.#readers.add(inputPath);
-				return Reflect.ownKeys(target);
 			},
 		});
 	}

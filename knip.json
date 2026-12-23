@@ -20,10 +20,20 @@
 				"test/test-site-data-hooks.js"
 			],
 			"project": [
-				"**/*.{js,mjs}",
-				"!engine/**"
+				"**/*.{js,mjs}"
 			],
 			"eleventy": false
+		},
+		"engine": {
+			"project": [
+				"**/*.js",
+				"!dev-server/**"
+			]
+		},
+		"engine/dev-server": {
+			"project": [
+				"**/*.js"
+			]
 		},
 		"image": {
 			"project": [

@@ -4,13 +4,7 @@ import picomatch from "picomatch";
 import { isDynamicPattern } from "tinyglobby";
 import { isTemplate } from "../TemplateFileSlug.js";
 import { compileGlobs, findFiles } from "./GlobMatcher.js";
-import { dirContains, fileKey, normalizeSeparators, stripDotSlash } from "./PathNormalizer.js";
-
-/** @param {string} dir */
-const toDir = (dir) => {
-	const normalized = fileKey(path.normalize(normalizeSeparators(dir)));
-	return normalized.endsWith("/") ? normalized : `${normalized}/`;
-};
+import { dirContains, fileKey, normalizeSeparators, stripDotSlash, toDir } from "./PathNormalizer.js";
 
 /** @param {string} source @param {string} [projectRoot] */
 export function passthroughRule(source, projectRoot = ".") {
@@ -64,6 +58,14 @@ export function dependencyPatterns({ input, includes, layouts, data }) {
 	return dependencies;
 }
 
+/** @param {{ projectRoot?: string, input: string, output?: string, includes?: string, layouts?: string, data?: string }} options */
+export function collectDiscoveryRules({ projectRoot = ".", input, output, includes, layouts, data }) {
+	return {
+		...collectIgnoreRules({ projectRoot, input, output }),
+		dependencies: dependencyPatterns({ input, includes, layouts, data }),
+	};
+}
+
 /** @param {string} projectRoot @param {string} input @param {string | undefined} value @param {boolean} resolved @param {string} fallback */
 const resolveDir = (projectRoot, input, value, resolved, fallback) => {
 	const target = value ?? fallback;
@@ -99,8 +101,14 @@ export async function discoverProjectFiles({
 			? toDir(path.join(input, "_layouts"))
 			: undefined;
 
-	const { ignoreFiles, ignored } = collectIgnoreRules({ projectRoot, input, output });
-	const dependencies = dependencyPatterns({ input, includes, layouts, data });
+	const { ignoreFiles, ignored, dependencies } = collectDiscoveryRules({
+		projectRoot,
+		input,
+		output,
+		includes,
+		layouts,
+		data,
+	});
 	const passthroughGlobs = Object.keys(passthroughCopies).map(
 		(source) => passthroughRule(source, projectRoot).glob,
 	);
@@ -120,23 +128,18 @@ export async function discoverProjectFiles({
 	const isLayout = compileGlobs([`${layoutDir}**`]);
 	const isInclude = includes !== input ? compileGlobs([`${includes}**`]) : () => false;
 
+	/** @param {(file: string) => boolean} predicate */
+	const select = (predicate) => projectFiles.filter(predicate).map(toInputRel);
+
 	return {
 		inputPrefix,
 		includesPrefix,
 		layoutPrefix,
 		files: projectFiles.map(toInputRel),
-		sources: projectFiles
-			.filter((file) => isTemplate(file) && !isDependency(file) && !isPassthrough(file))
-			.map(toInputRel),
-		layoutFiles: projectFiles
-			.filter((file) => isTemplate(file) && isLayout(file) && !isPassthrough(file))
-			.map(toInputRel),
-		includeFiles: projectFiles
-			.filter((file) => isInclude(file) && !isPassthrough(file))
-			.map(toInputRel),
-		modules: projectFiles
-			.filter((file) => /\.js(?:on)?$/.test(file) && !isPassthrough(file))
-			.map(toInputRel),
+		sources: select((file) => isTemplate(file) && !isDependency(file) && !isPassthrough(file)),
+		layoutFiles: select((file) => isTemplate(file) && isLayout(file) && !isPassthrough(file)),
+		includeFiles: select((file) => isInclude(file) && !isPassthrough(file)),
+		modules: select((file) => /\.js(?:on)?$/.test(file) && !isPassthrough(file)),
 		excluded,
 		ignoreFiles: [...ignoreFiles].map((rel) => nodePath.resolve(projectRoot, rel)),
 	};

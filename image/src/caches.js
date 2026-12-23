@@ -1,48 +1,51 @@
 import { statSync } from "node:fs";
 
-const jobs = new Map();
-const inputs = new Set();
-const checked = new Set();
-const refreshedRemotes = new WeakSet();
-const fetchedThisBuild = new Set();
-let memoryHits = 0;
-let diskHits = 0;
+const state = {
+  jobs: new Map(),
+  inputs: new Set(),
+  checked: new Set(),
+  refreshedRemotes: new WeakSet(),
+  fetchedThisBuild: new Set(),
+  memoryHits: 0,
+  diskHits: 0,
+};
 
 export const resetCaches = () => {
-  jobs.clear();
-  inputs.clear();
-  checked.clear();
-  for (const remote of fetchedThisBuild) refreshedRemotes.add(remote);
-  fetchedThisBuild.clear();
-  memoryHits = diskHits = 0;
+  state.jobs.clear();
+  state.inputs.clear();
+  state.checked.clear();
+  for (const remote of state.fetchedThisBuild) state.refreshedRemotes.add(remote);
+  state.fetchedThisBuild.clear();
+  state.memoryHits = 0;
+  state.diskHits = 0;
 };
 
 export const cacheCounts = () => ({
-  total: inputs.size + memoryHits,
-  cached: diskHits + memoryHits,
+  total: state.inputs.size + state.memoryHits,
+  cached: state.diskHits + state.memoryHits,
 });
 
 export const recordInput = (input) => {
-  inputs.add(input);
+  state.inputs.add(input);
 };
 
 export const canReuseRemoteOutputs = (assetCache) => {
   if (!assetCache) return true;
-  if (assetCache.wasLastFetchCacheHit() || refreshedRemotes.has(assetCache)) {
+  if (assetCache.wasLastFetchCacheHit() || state.refreshedRemotes.has(assetCache)) {
     return true;
   }
-  fetchedThisBuild.add(assetCache);
+  state.fetchedThisBuild.add(assetCache);
   return false;
 };
 
 export const cacheImage = (image) => {
   const key = image.getInMemoryCacheKey();
-  const existing = jobs.get(key);
+  const existing = state.jobs.get(key);
   if (existing) {
-    memoryHits++;
+    state.memoryHits++;
     return existing;
   }
-  jobs.set(key, image);
+  state.jobs.set(key, image);
   return image;
 };
 
@@ -50,10 +53,10 @@ export const cacheImage = (image) => {
 // a file written later in the same build by another set of widths.
 export const cachedOutputSize = (path, input) => {
   const size = statSync(path, { throwIfNoEntry: false })?.size;
-  inputs.add(input);
-  if (!checked.has(input)) {
-    checked.add(input);
-    if (size !== undefined) diskHits++;
+  state.inputs.add(input);
+  if (!state.checked.has(input)) {
+    state.checked.add(input);
+    if (size !== undefined) state.diskHits++;
   }
   return size;
 };

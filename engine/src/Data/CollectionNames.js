@@ -19,6 +19,12 @@ export function normalizePageTags(tags, file) {
 	return [...new Set(pageTags(tags, file).map(String))];
 }
 
+/** @param {Record<string, unknown>} data @param {string} file */
+export function normalizeDataTags(data, file) {
+	if ("tags" in data) data.tags = normalizePageTags(data.tags, file);
+	return data;
+}
+
 /** @param {Record<string, unknown>} data */
 export function getIncludedCollectionNames(data) {
 	const exclude = data.eleventyExcludeFromCollections;

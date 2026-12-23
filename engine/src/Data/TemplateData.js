@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix as path } from "node:path";
-import { normalizePageTags } from "./CollectionNames.js";
+import { normalizeDataTags } from "./CollectionNames.js";
 import { isPlainObject, mergeData } from "./Merge.js";
 import { getData, setData } from "./DataPath.js";
 import { BuildError } from "../Errors.js";
@@ -113,8 +113,7 @@ class TemplateData {
 
 	static cleanupData(data, file) {
 		checkReservedData(data, file);
-		if ("tags" in data) data.tags = normalizePageTags(data.tags, file);
-		return data;
+		return normalizeDataTags(data, file);
 	}
 }
 

@@ -1,12 +1,8 @@
 import { statSync } from "node:fs";
 import path from "node:path";
-import { fileKey } from "./PathNormalizer.js";
+import { fileKey, toDir } from "./PathNormalizer.js";
 
 const relative = (file) => path.isAbsolute(file) ? path.relative(".", file) : file;
-const directory = (dir) => {
-	const normalized = fileKey(path.normalize(dir));
-	return normalized.endsWith("/") ? normalized : `${normalized}/`;
-};
 
 export default class ProjectDirectories {
 	input = "./";
@@ -21,12 +17,12 @@ export default class ProjectDirectories {
 			if (!statSync(input, { throwIfNoEntry: false })?.isDirectory()) {
 				throw new Error(`Expected an existing input directory, got "${input}".`);
 			}
-			this.input = directory(relative(input));
+			this.input = toDir(relative(input));
 		}
-		if (output !== undefined) this.output = directory(relative(output));
+		if (output !== undefined) this.output = toDir(relative(output));
 		// These paths are input-relative. An empty string means the input itself;
 		// omitting layouts makes layout lookup use the includes directory.
-		const child = (dir) => directory(path.join(this.input, dir || ""));
+		const child = (dir) => toDir(path.join(this.input, dir || ""));
 		this.data = child(data);
 		this.includes = child(includes);
 		this.layouts = layouts === undefined ? undefined : child(layouts);

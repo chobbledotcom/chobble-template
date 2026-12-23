@@ -20,5 +20,5 @@
 	"minLines": 1,
 	"minTokens": 32,
 	"maxGapLines": 3,
-	"path": ["src", "test", "scripts", ".eleventy.js"]
+	"path": ["src", "test", "scripts", "engine", "image", ".eleventy.js"]
 }

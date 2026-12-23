@@ -3,6 +3,7 @@ import path from "node:path";
 import { parseFrontMatter } from "@chobble/engine/front-matter";
 import {
   getIncludedCollectionNames,
+  normalizeDataTags,
   normalizePageTags,
   validPageTags,
 } from "#engine/Data/CollectionNames.js";
@@ -59,8 +60,7 @@ const readHeaders = (dir, paths) =>
         !validPageTags(data["override:tags"])
       )
         return;
-      if ("tags" in data) data.tags = normalizePageTags(data.tags, file);
-      return data;
+      return normalizeDataTags(data, file);
     }),
   );
 

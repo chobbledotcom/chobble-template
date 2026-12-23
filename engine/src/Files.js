@@ -1,7 +1,7 @@
 import { TEMPLATE_EXTENSIONS } from "./TemplateFileSlug.js";
 import { CONFIG_FILE } from "./TemplateConfig.js";
 import TemplatePassthrough from "./TemplatePassthrough.js";
-import { collectIgnoreRules, dependencyPatterns } from "./Util/FileDiscovery.js";
+import { collectDiscoveryRules } from "./Util/FileDiscovery.js";
 import { dirContains } from "./Util/PathNormalizer.js";
 import { findFiles } from "./Util/GlobMatcher.js";
 
@@ -17,9 +17,14 @@ export class Files {
 		this.templateGlob = `${input}**/*.{${TEMPLATE_EXTENSIONS.join(",")}}`;
 		this.dataGlob = `${data}**/*.{json,js}`;
 
-		const { ignoreFiles, ignored } = collectIgnoreRules({ input, output });
+		const { ignoreFiles, ignored, dependencies } = collectDiscoveryRules({
+			input,
+			output,
+			includes,
+			layouts,
+			data,
+		});
 		this.ignoreFiles = ignoreFiles;
-		const dependencies = dependencyPatterns({ input, includes, layouts, data });
 
 		// Layouts, data and static files trigger rebuilds but are not templates.
 		this.templateIgnores = [...ignored, ...dependencies, ...this.passthrough.globs];

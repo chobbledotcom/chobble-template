@@ -1,4 +1,4 @@
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute, posix, relative, sep } from "node:path";
 
 /** @param {string} file */
 export const normalizeSeparators = (file) => sep === "/" ? file : file.replaceAll(sep, "/");
@@ -19,4 +19,10 @@ export const stripDotSlash = (file) => file.startsWith("./") ? file.slice(2) : f
 export function dirContains(parent, child) {
 	const rel = relative(parent, child);
 	return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+/** @param {string} dir */
+export function toDir(dir) {
+	const normalized = fileKey(posix.normalize(normalizeSeparators(dir)));
+	return normalized.endsWith("/") ? normalized : `${normalized}/`;
 }

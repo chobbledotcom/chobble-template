@@ -1,18 +1,15 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import TemplateData from "./Data/TemplateData.js";
 import Template from "./Template.js";
 import { preparePages } from "./TemplateMap.js";
-import { assertOutputPath } from "./TemplatePermalink.js";
+import { writeOutputFile } from "./TemplatePermalink.js";
 import { BuildError } from "./Errors.js";
 import { TemplateDepGraph } from "./Util/TemplateDepGraph.js";
 
 async function writeStylesheet({ inputPath, outputPath, compile }, outputDir) {
-	assertOutputPath(outputPath, outputDir, inputPath);
 	try {
 		const css = await compile(readFileSync(inputPath, "utf8"), inputPath);
-		mkdirSync(dirname(outputPath), { recursive: true });
-		writeFileSync(outputPath, css);
+		writeOutputFile(outputPath, outputDir, inputPath, css);
 		return 1;
 	} catch (error) {
 		throw new BuildError(`Having trouble building stylesheet ${inputPath}`, error);

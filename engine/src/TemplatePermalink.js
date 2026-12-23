@@ -1,4 +1,5 @@
-import { isAbsolute, posix as path, resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, posix as path, resolve } from "node:path";
 import { BuildError } from "./Errors.js";
 import { dirContains, fileKey, normalizeSeparators } from "./Util/PathNormalizer.js";
 
@@ -23,6 +24,13 @@ export function assertOutputPath(outputPath, outputDir, inputPath) {
 		);
 	}
 	return target;
+}
+
+export function writeOutputFile(outputPath, outputDir, inputPath, content) {
+	assertOutputPath(outputPath, outputDir, inputPath);
+	// Synchronous writes keep concurrent renders from exhausting file descriptors.
+	mkdirSync(dirname(outputPath), { recursive: true });
+	writeFileSync(outputPath, content);
 }
 
 export function outputLocations(permalink, outputDir) {

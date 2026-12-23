@@ -1,21 +1,12 @@
 import { Liquid, Tag, evalToken } from "liquidjs";
+import { readPositionalArgs } from "../Util/LiquidValue.js";
 import { renderMarkdown } from "./Markdown.js";
-
-// Liquid has already read the tag name. Read positional arguments once,
-// without the named-argument pass Liquid applies to object-style tags.
-function positionalArgs(tokenizer) {
-	const args = [];
-	for (let token = tokenizer.readValue(); token; token = tokenizer.readValue()) {
-		args.push(token);
-		tokenizer.skipBlank();
-		if (tokenizer.peek() === ",") tokenizer.advance();
-	}
-	return args;
-}
 
 function shortcode(fn) {
 	return class extends Tag {
-		tokens = positionalArgs(this.tokenizer);
+		// Liquid has already read the tag name. Read positional arguments once,
+		// without the named-argument pass Liquid applies to object-style tags.
+		tokens = readPositionalArgs(this.tokenizer, () => this.tokenizer.readValue());
 
 		*render(ctx) {
 			const args = [];

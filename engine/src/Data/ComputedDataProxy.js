@@ -1,3 +1,4 @@
+import { createReadProxy } from "../Util/ReadProxy.js";
 import { isPlainObject } from "./Merge.js";
 
 // Liquid wraps errors thrown during property lookup, preserving the original.
@@ -49,7 +50,7 @@ export async function evaluateField(field, data, pending, root, current, collect
 			const child = lookup(key);
 			if (child && !Object.hasOwn(target, key)) throw new PendingRead(child.descendants);
 		};
-		return new Proxy(target, {
+		return createReadProxy(target, {
 			get(target, key) {
 				// Array methods snapshot length before visiting indices. Wait only
 				// for missing indices that can extend it, not edits within bounds.
@@ -69,17 +70,9 @@ export async function evaluateField(field, data, pending, root, current, collect
 				(views ??= new WeakMap()).set(view, child.descendants);
 				return view;
 			},
-			has(target, key) {
-				checkPresence(key);
-				return Reflect.has(target, key);
-			},
-			getOwnPropertyDescriptor(target, key) {
-				checkPresence(key);
-				return Reflect.getOwnPropertyDescriptor(target, key);
-			},
-			ownKeys(target) {
+			onRead: checkPresence,
+			onOwnKeys() {
 				if (hasPendingDescendant(node.descendants)) throw new PendingRead(node.descendants);
-				return Reflect.ownKeys(target);
 			},
 		});
 	}

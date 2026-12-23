@@ -12,23 +12,19 @@ const help = `Usage: node engine/cli.js [options]
   --help          Show this help
   --version       Print the engine version`;
 
+const BOOLEAN_FLAGS = ["serve", "watch", "incremental", "quiet", "help", "version"];
+/** @type {import("node:util").ParseArgsConfig["options"]} */
+const CLI_OPTIONS = {
+	...Object.fromEntries(BOOLEAN_FLAGS.map((flag) => [flag, { type: "boolean" }])),
+	port: { type: "string" },
+};
+
 /**
  * @param {string[]} args
  * @returns {Promise<boolean>} Whether the initial build completed.
  */
 export async function run(args) {
-	const { values } = parseArgs({
-		args,
-		options: {
-			serve: { type: "boolean" },
-			port: { type: "string" },
-			watch: { type: "boolean" },
-			incremental: { type: "boolean" },
-			quiet: { type: "boolean" },
-			help: { type: "boolean" },
-			version: { type: "boolean" },
-		},
-	});
+	const { values } = parseArgs({ args, options: CLI_OPTIONS });
 
 	if (values.help) {
 		console.log(help);

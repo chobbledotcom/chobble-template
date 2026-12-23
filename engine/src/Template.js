@@ -1,16 +1,16 @@
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { statSync } from "node:fs";
 import { debuglog, styleText } from "node:util";
 import { dataPath, getData } from "./Data/DataPath.js";
 import { isPlainObject, mergeData } from "./Data/Merge.js";
 import TemplateContent from "./TemplateContent.js";
-import { assertOutputPath, defaultPermalink, outputLocations } from "./TemplatePermalink.js";
+import { defaultPermalink, outputLocations, writeOutputFile } from "./TemplatePermalink.js";
 import { layoutChain, renderLayout } from "./TemplateLayout.js";
 import { layoutKey, templateFileInfo } from "./TemplateFileSlug.js";
 import { resolveComputed } from "./Data/ComputedData.js";
 import { paginate } from "./Pagination.js";
 import { BuildError, TemplateContentPrematureUseError } from "./Errors.js";
 import { fromISOtoDateUTC } from "./Util/DateParse.js";
+import { mapLiquidValue } from "./Util/LiquidValue.js";
 import { checkReservedData, checkReservedPath } from "./Util/ReservedData.js";
 
 const debug = debuglog("chobble:template");
@@ -44,6 +44,15 @@ class Template extends TemplateContent {
 		return outputLocations(permalink, this.config.directories.output);
 	}
 
+	#pageIdentity(date) {
+		return {
+			inputPath: this.inputPath,
+			fileSlug: this.file.fileSlug,
+			filePathStem: this.file.filePathStem,
+			date,
+		};
+	}
+
 	async getData(templateData) {
 		const localData = await templateData.getTemplateDirectoryData(this.inputPath);
 		const globalData = await templateData.getGlobalData();
@@ -52,27 +61,15 @@ class Template extends TemplateContent {
 		const layoutData = layout && this.getLayout(layout).data;
 		const mergedData = mergeData({}, globalData, layoutData, localData, frontMatterData);
 		checkReservedData(mergedData, this.inputPath);
-		return mergeData(mergedData, { page: {
-			inputPath: this.inputPath,
-			fileSlug: this.file.fileSlug,
-			filePathStem: this.file.filePathStem,
-			date: this.getMappedDate(mergedData.date),
-		} });
+		return mergeData(mergedData, {
+			page: this.#pageIdentity(this.getMappedDate(mergedData.date)),
+		});
 	}
 
 	// Resolve nested strings into fresh values: pagination variants share the
 	// original computed definitions, including arrays and their object elements.
-	async #renderValue(value, data) {
-		if (typeof value === "string") return this.renderExpression(value, data);
-		if (Array.isArray(value)) {
-			return Promise.all(value.map((item) => this.#renderValue(item, data)));
-		}
-		if (isPlainObject(value)) {
-			const result = {};
-			for (const [key, item] of Object.entries(value)) result[key] = await this.#renderValue(item, data);
-			return result;
-		}
-		return value;
+	#renderValue(value, data) {
+		return mapLiquidValue(value, (text) => this.renderExpression(text, data));
 	}
 
 	#addFields(data, computed, seen, fields, prefix = []) {
@@ -128,10 +125,7 @@ class Template extends TemplateContent {
 				pageNumber: variant.pagination?.pageNumber,
 				data: variant,
 				page,
-				inputPath: this.inputPath,
-				fileSlug: this.file.fileSlug,
-				filePathStem: this.file.filePathStem,
-				date: page.date,
+				...this.#pageIdentity(page.date),
 				get outputPath() { return page.outputPath; },
 				get url() { return page.url; },
 				get templateContent() {
@@ -149,10 +143,7 @@ class Template extends TemplateContent {
 	}
 
 	#write(outputPath, finalContent) {
-		assertOutputPath(outputPath, this.config.directories.output, this.inputPath);
-		// Synchronous writes keep concurrent renders from exhausting file descriptors.
-		mkdirSync(dirname(outputPath), { recursive: true });
-		writeFileSync(outputPath, finalContent);
+		writeOutputFile(outputPath, this.config.directories.output, this.inputPath, finalContent);
 		const { logger } = this.config;
 		if (logger.logsFiles) {
 			const suffix = this.extension === "liquid" ? "" : " (liquid)";

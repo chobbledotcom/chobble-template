@@ -8,9 +8,8 @@ import { debuglog } from "node:util";
 import mime from "mime";
 import parseRange from "range-parser";
 import WebSocket, { WebSocketServer } from "ws";
+import { dirContains } from "../src/Util/PathNormalizer.js";
 import { injectReload, reloadAsset } from "./server/reload.js";
-
-const debug = debuglog("chobble:server");
 
 function contentType(file) {
 	const type = mime.getType(file) ?? "application/octet-stream";
@@ -18,17 +17,12 @@ function contentType(file) {
 		? `${type}; charset=utf-8` : type;
 }
 
-function inside(root, file) {
-	const relative = path.relative(root, file);
-	return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-}
-
 async function lookup(root, file) {
-	if (!inside(root, file)) return;
+	if (!dirContains(root, file)) return;
 	try {
 		// Resolve links too: only files inside the published site may be served.
 		const target = await realpath(file);
-		if (!inside(root, target)) return;
+		if (!dirContains(root, target)) return;
 		const info = await stat(target);
 		if (info.isFile()) return { file: target, size: info.size };
 	} catch (error) {
@@ -40,7 +34,7 @@ async function lookup(root, file) {
 async function resolvePage(root, pathname) {
 	const base = path.resolve(root, pathname);
 	if (base === root) return lookup(root, path.join(root, "index.html"));
-	if (!inside(root, base)) return;
+	if (!dirContains(root, base)) return;
 	const slash = pathname.endsWith("/");
 	if (!slash) {
 		const exact = await lookup(root, base);
@@ -84,6 +78,8 @@ async function sendFile(req, res, { file, size }, inject) {
 	if (req.method === "HEAD") return res.end();
 	await pipeline(createReadStream(file, range), res);
 }
+
+const debug = debuglog("chobble:server");
 
 export default class DevServer {
 	#report = (error, url) => {

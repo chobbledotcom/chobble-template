@@ -1,8 +1,10 @@
 import { parseFrontMatter } from "@chobble/engine/front-matter";
+import { Tokenizer } from "liquidjs";
 import { describe, expect, test } from "vitest";
 import { normalizePageTags } from "#engine/Data/CollectionNames.js";
 import { mergeData } from "#engine/Data/Merge.js";
 import { templateFileInfo } from "#engine/TemplateFileSlug.js";
+import { readPositionalArgs } from "#engine/Util/LiquidValue.js";
 import { dirContains, fileKey } from "#engine/Util/PathNormalizer.js";
 
 test("dated and nested index slugs retain their parent route", () => {
@@ -106,4 +108,17 @@ describe("data cascade", () => {
     expect(() => mergeData({ ...fields }, {})).toThrow(/Reserved data key/);
     expect(() => mergeData({}, { page: fields })).toThrow(/Reserved data key/);
   });
+});
+
+test("readPositionalArgs reads comma- and space-separated shortcode args", () => {
+  const readShortcodeArgs = (source) => {
+    const tokenizer = new Tokenizer(source);
+    return readPositionalArgs(tokenizer, () => tokenizer.readValue()).map(
+      (token) => token.content ?? token.getText(),
+    );
+  };
+  expect(readShortcodeArgs('"a", "b"')).toEqual(["a", "b"]);
+  expect(readShortcodeArgs('"a" "b"')).toEqual(["a", "b"]);
+  expect(readShortcodeArgs("")).toEqual([]);
+  expect(readShortcodeArgs("   ")).toEqual([]);
 });
