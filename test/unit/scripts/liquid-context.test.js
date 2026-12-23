@@ -8,6 +8,9 @@ const checkContext = (files) =>
     files,
     { checkJs: false },
     {
+      ".eleventy.js": `export default (config) => {
+        config.addCollection("news", () => []);
+      };`,
       "src/_includes/hashtag-text.html": "<span>{{ text }}</span>",
       "src/_includes/form/scoped-field.html": "<label>{{ label }}</label>",
       "src/_includes/list-item-link.html": "<a href='{{ item.url }}'>Link</a>",

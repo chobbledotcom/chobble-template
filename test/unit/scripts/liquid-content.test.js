@@ -8,6 +8,11 @@ const checkContent = (files) =>
     files,
     { checkJs: false },
     {
+      ".eleventy.js": `export default (config) => {
+        config.passthroughCopies = { "src/files": true };
+        config.addCollection("docsReferences", () => []);
+        config.addCollection("news", () => []);
+      };`,
       "src/_includes/form/field.html": "<label>{{ label }}</label>",
       "src/_includes/hashtag-text.html": "<span>{{ text }}</span>",
     },

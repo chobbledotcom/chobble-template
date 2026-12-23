@@ -112,7 +112,43 @@ type DataFiles = LoadedData<{
   themeSource: typeof themeSource;
 }>;
 
-export type Globals = Omit<BaseItemData, keyof ComputedFields> & PageFields & ComputedFields & DataFiles & {
+type BuiltInCustomCollections = {
+  images: string[];
+  docsReferences: DocReference[];
+  navigationLinks: {
+    hasSearch: boolean;
+    menus: Record<string, NavigationEntry[] | undefined>;
+  };
+};
+
+type BuiltInCollections = ItemCollections & BuiltInCustomCollections;
+
+// Arbitrary addCollection() callbacks can return arrays, records, or custom
+// objects without running site config; keep them distinct from tag arrays.
+type CustomCollection = readonly unknown[] | { readonly [key: string]: unknown };
+
+export type ProjectCollections<
+  TagNames extends string = keyof ItemCollections,
+  CustomNames extends string = keyof BuiltInCustomCollections,
+> = {
+  [K in TagNames | CustomNames]: K extends keyof BuiltInCollections
+    ? BuiltInCollections[K]
+    : K extends CustomNames
+      ? CustomCollection
+      : Rendered<Item>[];
+};
+
+export type ItemCollectionNames<
+  TagNames extends string = keyof ItemCollections,
+  CustomNames extends string = keyof BuiltInCustomCollections,
+> =
+  | Extract<TagNames | CustomNames, keyof ItemCollections>
+  | Exclude<TagNames, keyof BuiltInCollections | CustomNames>;
+
+export type Globals<
+  TagNames extends string = keyof ItemCollections,
+  CustomNames extends string = keyof BuiltInCustomCollections,
+> = Omit<BaseItemData, keyof ComputedFields> & PageFields & ComputedFields & DataFiles & {
   config: SiteConfig;
   pathPrefix: string;
   production: boolean;
@@ -120,14 +156,7 @@ export type Globals = Omit<BaseItemData, keyof ComputedFields> & PageFields & Co
   footerColumns: SiteConfig["footer_columns"];
   listItemFields: SiteConfig["list_item_fields"];
   blockLayouts: Record<string, ColumnLayout | string>;
-  collections: ItemCollections & {
-    images: string[];
-    docsReferences: DocReference[];
-    navigationLinks: {
-      hasSearch: boolean;
-      menus: Record<string, NavigationEntry[] | undefined>;
-    };
-  };
+  collections: ProjectCollections<TagNames, CustomNames>;
   navigationParent?: string | null;
   no_navigation?: boolean;
   no_breadcrumbs?: boolean;

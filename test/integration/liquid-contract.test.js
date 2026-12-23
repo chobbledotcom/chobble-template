@@ -191,6 +191,54 @@ contract(
   },
 );
 
+contract(
+  "custom and tag collections share discovery across YAML and Liquid while distinguishing shapes",
+  {
+    "src/posts/first.md": "---\nname: First Post\ntags: posts\n---\nBody",
+    "src/pages/overview.md": `---
+blocks:
+  - { type: items, collection: featured }
+  - { type: items, collection: posts }
+---
+F:{{ collections.featured.size }}|{{ collections.featured | size }}|P:{{ collections.posts.size }}|{{ collections.posts.first.data.name }}`,
+  },
+  {
+    "posts/first/index.html": "<p>Body</p>\n",
+    "pages/overview/index.html": "<p>F:1|1|P:1|First Post</p>\n",
+  },
+  {
+    eleventyConfig: `export default (config) => {
+      config.addCollection("featured", (api) => api.getFilteredByTag("posts"));
+      return { dir: { input: "src", layouts: "_layouts" } };
+    };`,
+  },
+);
+
+contract(
+  "collection typos fail in both YAML and Liquid and custom collections are not typed as tag arrays",
+  {
+    "src/posts/first.md": "---\nname: First Post\ntags: posts\n---\nBody",
+    "src/pages/typos.md": `---
+blocks:
+  - { type: items, collection: ⟦featuerd⟧featuerd }
+---
+{{ collections.⟦'featuerd'⟧featuerd.size }}
+{{ ⟦not assignable⟧collections.featured | sortItems }}`,
+  },
+  {
+    "posts/first/index.html": "<p>Body</p>\n",
+    "pages/typos/index.html": "<p>[object Object]</p>\n",
+  },
+  {
+    eleventyConfig: `import { configureFilters } from "#eleventy/filters.js";
+    export default (config) => {
+      configureFilters(config);
+      config.addCollection("featured", (api) => api.getFilteredByTag("posts"));
+      return { dir: { input: "src", layouts: "_layouts" } };
+    };`,
+  },
+);
+
 test("siteTargets watches project and input ignore files for watch invalidation", async () => {
   await withTempDirAsync("targets-watch-ignores", async (dir) => {
     const src = path.join(dir, "src");

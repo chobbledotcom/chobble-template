@@ -45,7 +45,7 @@ const checkPagination = (pagination) => {
   if (!pagination) return "";
   const { start, length } = pagination;
   return [
-    "declare const $source: PaginationSource<typeof $front, SourcePath>;\nconst ",
+    "declare const $source: PaginationSource<typeof $front, SourcePath, TagCollections, CustomCollections>;\nconst ",
     { text: "$items", start, length, kind: 1 },
     ": readonly unknown[] = $source;\n",
   ];
@@ -65,7 +65,9 @@ const pageScope = (file, scopes, { data, pagination, computed }, block) => {
     type SourcePath = ${JSON.stringify(pagination ? pagination.source : [])};
     type AliasPath = ${JSON.stringify(pagination ? pagination.alias : [])};
     type Definitions = ${JSON.stringify(computed)};
-    type PageScope<Self extends string = never> = Scope<${JSON.stringify(file)}, Inputs, ${block || "never"}, typeof $front, SourcePath, AliasPath, Definitions, Self>;
+    type TagCollections = ${scopes.targets.tagCollections};
+    type CustomCollections = ${scopes.targets.customCollections};
+    type PageScope<Self extends string = never> = Scope<${JSON.stringify(file)}, Inputs, ${block || "never"}, typeof $front, SourcePath, AliasPath, Definitions, Self, TagCollections, CustomCollections>;
     declare const $scope: PageScope;
     declare function $input<Self extends string>(key: Self): PageScope<Self>;
   `;

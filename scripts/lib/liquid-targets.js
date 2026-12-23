@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { parseSync, Visitor } from "oxc-parser";
 import {
-  buildRegisteredNames,
   collectionConfigPath,
   collectionSources,
+  describeCollections,
   literalCollectionFields,
 } from "#eleventy/validate-collections.js";
 import { templateFileInfo } from "#engine/TemplateFileSlug.js";
@@ -113,7 +113,8 @@ const includeTargets = (files, includesPrefix) => {
   };
 };
 
-/** @param {Awaited<ReturnType<typeof collectionSources>>} index @returns {Omit<Targets, "Collection">} */
+/** @param {Awaited<ReturnType<typeof collectionSources>>} index
+ * @returns {Omit<Targets, "Collection" | "tagCollections" | "customCollections">} */
 const pathTargets = ({
   files,
   sources,
@@ -315,11 +316,13 @@ const discoveryConfig = (src) => {
 export const siteTargets = async (src) => {
   const index = await collectionSources(src, discoveryConfig(src));
   const collections = existsSync(src)
-    ? buildRegisteredNames(index, configuredFields(index))
-    : [];
+    ? describeCollections(index, configuredFields(index))
+    : { all: [], tagNames: ["all"], customNames: [] };
   const targets = {
     ...pathTargets(index),
-    Collection: alternatives(collections),
+    Collection: alternatives(collections.all),
+    tagCollections: alternatives(collections.tagNames),
+    customCollections: alternatives(collections.customNames),
   };
   return {
     targets,

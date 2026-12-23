@@ -4,6 +4,8 @@ export type Targets = Record<Target, string> & {
   paths: ReadonlySet<string>;
   inputPrefix: string;
   excluded: string[];
+  tagCollections: string;
+  customCollections: string;
 };
 
 export type Span = {

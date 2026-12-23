@@ -193,15 +193,19 @@ export const collectionConfigPath = (srcDir) =>
 
 /** @param {Awaited<ReturnType<typeof collectionSources>>} index
  * @param {{ directoryData: Record<string, Header>, globalData: Header }} defaults */
-export const buildRegisteredNames = (index, defaults) => {
+export const describeCollections = (index, defaults) => {
   const global = mergeData(
     globalFields(index.modules, "json"),
     globalFields(index.modules, "js"),
     defaults.globalData,
   );
-  const registrations = captures(index.config, ADD_COLLECTION_PATTERN);
-  const names = Object.entries(index.modules).flatMap(([file, source]) => [
-    ...(file.endsWith(".js") ? captures(source, ADD_COLLECTION_PATTERN) : []),
+  const customNames = frozenSet([
+    ...captures(index.config, ADD_COLLECTION_PATTERN),
+    ...Object.entries(index.modules).flatMap(([file, source]) =>
+      file.endsWith(".js") ? captures(source, ADD_COLLECTION_PATTERN) : [],
+    ),
+  ]);
+  const moduleTags = Object.values(index.modules).flatMap((source) => [
     ...captures(source, TAG_STRING_PATTERN).flatMap((tags) => tags.split(",")),
     ...captures(source, TAG_ARRAY_PATTERN).flatMap((list) =>
       captures(list, TAG_ELEMENT_PATTERN),
@@ -216,7 +220,7 @@ export const buildRegisteredNames = (index, defaults) => {
         literalCollectionFields(source, file),
       ]),
   );
-  const tags = index.pages.flatMap((page = {}, i) => {
+  const pageTags = index.pages.flatMap((page = {}, i) => {
     const { dir, name } = path.posix.parse(index.sources[i]);
     const local = directoryFields(
       layers,
@@ -236,8 +240,18 @@ export const buildRegisteredNames = (index, defaults) => {
     );
     return Array.from(getIncludedCollectionNames(data));
   });
-  return frozenSet(["all", ...registrations, ...names, ...tags]);
+  const tagNames = frozenSet(["all", ...moduleTags, ...pageTags]);
+  return {
+    all: frozenSet([...tagNames, ...customNames]),
+    tagNames,
+    customNames,
+  };
 };
+
+/** @param {Awaited<ReturnType<typeof collectionSources>>} index
+ * @param {{ directoryData: Record<string, Header>, globalData: Header }} defaults */
+export const buildRegisteredNames = (index, defaults) =>
+  describeCollections(index, defaults).all;
 
 /**
  * Configure build-time collection validation.

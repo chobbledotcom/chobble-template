@@ -62,7 +62,7 @@ export type Filters = {
     items: T, key: K,
   ): ArrayEntry<T>[K][];
   replace(value: Scalar, pattern: string, replacement: Scalar): string;
-  size(value: string | readonly unknown[] | Nil): number;
+  size(value: string | readonly unknown[] | object | Nil): number;
   slice<T>(items: readonly T[], start: number, length?: number): T[];
   slice(text: string, start: number, length?: number): string;
   // Liquid stringifies the input, then drops trailing empty fields. Even a

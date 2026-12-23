@@ -3,7 +3,7 @@ import type {
   Blocks,
   Globals,
   Item,
-  ItemCollections,
+  ItemCollectionNames,
   NavigationEntry,
   Review,
 } from "#lib/types/liquid-globals.js";
@@ -110,8 +110,10 @@ export type Includes<S extends Shared, Paths extends string> = {
 };
 
 // Embedded figures pass individual fields instead of the outer split block.
-type BlockScope<B> = {
-  block: B extends { collection: string } ? B & { collection: keyof ItemCollections } : B;
+type BlockScope<B, TagNames extends string, CustomNames extends string> = {
+  block: B extends { collection: string }
+    ? B & { collection: ItemCollectionNames<TagNames, CustomNames> }
+    : B;
 } & (B extends { type: "code-block" } ? Partial<CodeArgs> :
   B extends { type: "icon-links"; items: infer Links } ? { items?: Links } :
   B extends { type: "contact-form" } ? FormArgs : unknown);
@@ -154,7 +156,11 @@ type Authored<T, Computed extends boolean = false> =
       : Authored<T[K], Computed>
   } : T;
 
-type PageData<F> = Overlay<Globals, {
+type PageData<
+  F,
+  TagNames extends string,
+  CustomNames extends string,
+> = Overlay<Globals<TagNames, CustomNames>, {
   [K in keyof F]: K extends "pagination" ? F[K] : Authored<F[K]>;
 }>;
 
@@ -190,8 +196,12 @@ type Source<Data, Parts extends Path> = (
   Data extends { pagination: { data: infer Key extends keyof Data } } ? Data[Key] : ReadPath<Data, Parts>
 ) extends infer Items extends readonly unknown[] ? Items : unknown;
 
-export type PaginationSource<FrontMatter, SourcePath extends Path> =
-  Source<PageData<FrontMatter>, SourcePath>;
+export type PaginationSource<
+  FrontMatter,
+  SourcePath extends Path,
+  TagNames extends string = never,
+  CustomNames extends string = never,
+> = Source<PageData<FrontMatter, TagNames, CustomNames>, SourcePath>;
 
 // A loop binding or alias can refer to any authored row. Keep the tuple
 // intact for indexed reads, which know exactly which fields are present.
@@ -239,6 +249,7 @@ type TemplateInputs<P extends string, I> =
 export type Scope<
   P extends string, I, B, FrontMatter,
   SourcePath extends Path, AliasPath extends Path, Fields extends Definition[], Self extends string,
-> = WithComputed<Paginated<PageData<FrontMatter>, SourcePath, AliasPath>,
+  TagNames extends string = never, CustomNames extends string = never,
+> = WithComputed<Paginated<PageData<FrontMatter, TagNames, CustomNames>, SourcePath, AliasPath>,
       Fields, Self, Authored<Lookup<FrontMatter, "eleventyComputed">, true>> &
-  ([B] extends [never] ? TemplateInputs<P, I> : BlockScope<B>);
+  ([B] extends [never] ? TemplateInputs<P, I> : BlockScope<B, TagNames, CustomNames>);
