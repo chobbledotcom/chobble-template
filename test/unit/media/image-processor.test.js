@@ -188,7 +188,7 @@ describe("Chobble Image", () => {
       });
     }));
 
-  test("fetches a remote image once and renders it at the requested width", () =>
+  test("fetches a remote image once, counts cold and warm builds accurately, and renders at requested width", () =>
     withRaster(async (src, outputDir, sharp) => {
       const serve = vi.fn((_req, response) => {
         response.writeHead(200, { "Content-Type": "image/jpeg" });
@@ -196,21 +196,47 @@ describe("Chobble Image", () => {
       });
       const server = createServer(serve);
       server.listen(0, "127.0.0.1");
+      const config = new EventEmitter();
+      const logWithOptions = vi.fn();
+      config.logger = { logWithOptions };
+      setupLogger(config);
       try {
         await once(server, "listening");
         const url = `http://127.0.0.1:${server.address().port}/photo.jpg`;
-        const { webp } = await image(url, {
+        const opts = {
           outputDir,
           widths: [32],
           cacheOptions: { directory: join(outputDir, "remote") },
-        });
+        };
+        const runRemoteBuild = async (calls) => {
+          logWithOptions.mockClear();
+          config.emit("eleventy.before");
+          const result = await calls();
+          config.emit("eleventy.after");
+          return {
+            result,
+            summary: logWithOptions.mock.calls.at(-1)[0].message,
+          };
+        };
+        const cold = await runRemoteBuild(() => image(url, opts));
         expect(serve).toHaveBeenCalledTimes(1);
-        expect(await sharp(webp[0].outputPath).metadata()).toMatchObject({
+        expect(cold.summary).toBe("1 image optimized");
+        expect(
+          await sharp(cold.result.webp[0].outputPath).metadata(),
+        ).toMatchObject({
           format: "webp",
           width: 32,
           height: 16,
         });
+
+        const warm = await runRemoteBuild(async () => {
+          await image(url, opts);
+          return image(url, opts);
+        });
+        expect(serve).toHaveBeenCalledTimes(1);
+        expect(warm.summary).toBe("2 images optimized (2 cached)");
       } finally {
+        config.emit("eleventy.reset");
         server.close();
       }
     }));

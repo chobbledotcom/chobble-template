@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { lighthouse, lighthouseMultiple } from "#media/lighthouse.js";
@@ -96,3 +96,43 @@ test("a missing Chromium executable gives installation guidance", async () => {
   );
   expect(launch).not.toHaveBeenCalled();
 });
+
+test("cleans up the temporary Chromium profile on close, launch error, and SIGINT", () =>
+  withTempDirAsync("audit-profile-cleanup", async (outputDir) => {
+    const beforeListeners = process.listenerCount("SIGINT");
+    await lighthouse("/", { outputDir });
+    const [{ userDataDir, handleSIGINT, handleSIGTERM }] = launch.mock.calls[0];
+    expect(handleSIGINT).toBe(false);
+    expect(handleSIGTERM).toBe(false);
+    expect(existsSync(userDataDir)).toBe(false);
+    expect(process.listenerCount("SIGINT")).toBe(beforeListeners);
+
+    launch.mockRejectedValueOnce(new Error("spawn failed"));
+    await expect(lighthouse("/", { outputDir })).rejects.toThrow(
+      "spawn failed",
+    );
+    expect(existsSync(launch.mock.calls[1][0].userDataDir)).toBe(false);
+
+    const kill = vi.fn();
+    launch.mockReturnValueOnce({
+      createBrowserContext,
+      close,
+      process: () => ({ kill }),
+    });
+    const exitSpy = vi
+      .spyOn(process, "exit")
+      .mockImplementation(() => undefined);
+    run.mockImplementationOnce(async () => {
+      process.emit("SIGINT");
+      return { report: "ok", lhr: { categories: { seo: { score: 1 } } } };
+    });
+    try {
+      await lighthouse("/", { outputDir });
+      const interruptedDir = launch.mock.calls[2][0].userDataDir;
+      expect(kill).toHaveBeenCalledWith("SIGKILL");
+      expect(existsSync(interruptedDir)).toBe(false);
+      expect(exitSpy).toHaveBeenCalledWith(130);
+    } finally {
+      exitSpy.mockRestore();
+    }
+  }));

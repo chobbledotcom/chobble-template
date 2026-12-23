@@ -1,6 +1,20 @@
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createBrowserTool } from "#media/browser-utils.js";
 import { log } from "#utils/console.js";
+
+/** @type {ReadonlyArray<readonly ["SIGINT" | "SIGTERM", number]>} */
+const PROFILE_SIGNALS = [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+];
+
+const LAUNCH_DEFAULTS = {
+  defaultViewport: null,
+  handleSIGINT: false,
+  handleSIGTERM: false,
+};
 
 export const CATEGORIES = [
   "performance",
@@ -26,11 +40,37 @@ export const { single: lighthouse, multiple: lighthouseMultiple } =
         thresholds: null,
       },
       fileEnding: (opts) => `.${reportFormat(opts.format)}`,
-      launch: async (options) =>
-        (await import("puppeteer-core")).launch({
-          ...options,
-          defaultViewport: null,
-        }),
+      launch: async (options) => {
+        const userDataDir = mkdtempSync(join(tmpdir(), "chobble-lighthouse-"));
+        const removeProfile = () =>
+          rmSync(userDataDir, { recursive: true, force: true });
+        const { launch } = await import("puppeteer-core");
+        const opts = { ...options, ...LAUNCH_DEFAULTS, userDataDir };
+        const [started] = await Promise.allSettled([launch(opts)]);
+        if (started.status === "rejected") {
+          removeProfile();
+          throw started.reason;
+        }
+        const closeBrowser = started.value.close.bind(started.value);
+        const detach = PROFILE_SIGNALS.map(([signal, code]) => {
+          const abortLighthouseProfile = () => {
+            started.value.process?.()?.kill("SIGKILL");
+            removeProfile();
+            process.exit(code);
+          };
+          process.once(signal, abortLighthouseProfile);
+          return () => process.off(signal, abortLighthouseProfile);
+        });
+        started.value.close = async () => {
+          for (const off of detach) off();
+          try {
+            await closeBrowser();
+          } finally {
+            removeProfile();
+          }
+        };
+        return started.value;
+      },
     },
     /**
      * @param {import("puppeteer-core").Browser} browser

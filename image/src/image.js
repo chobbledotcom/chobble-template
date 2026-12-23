@@ -10,7 +10,7 @@ import Util from "./util.js";
 import ImagePath from "./image-path.js";
 
 import { getDefaults } from "./global-options.js";
-import { cacheImage, cachedOutputSize } from "./caches.js";
+import { cacheImage, cachedOutputSize, canReuseRemoteOutputs, recordInput } from "./caches.js";
 
 const debug = createDebug("Eleventy:Image");
 const debugAssets = createDebug("Eleventy:Assets");
@@ -287,6 +287,8 @@ export default class Image {
   async resize() {
     // Hand Sharp the local path directly. Only remote inputs need buffering.
     let input = await this.rawInput;
+    // Count every processed input independently of disk output reuse (e.g. cold remote fetches).
+    recordInput(input);
     // v7.0.0: `failOnError: false` default removed here (was removed in upstream sharp v0.35)
     // Use `failOn` sharp option instead, which defaults to "warning"
     // Ref: https://github.com/lovell/sharp/blob/1533bf995acda779313fc178d2b9d46791349961/lib/index.d.ts#L915
@@ -299,8 +301,7 @@ export default class Image {
     let outputFilePromises = [];
 
     let fullStats = this.getFullStats(sharpMetadata);
-    const reuseOutputs = this.options.useCache &&
-      (!this.assetCache || this.assetCache.wasLastFetchCacheHit());
+    const reuseOutputs = this.options.useCache && canReuseRemoteOutputs(this.assetCache);
 
     for(let outputFormat in fullStats) {
       for(let stat of fullStats[outputFormat]) {
