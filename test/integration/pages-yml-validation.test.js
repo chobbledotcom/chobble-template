@@ -86,6 +86,45 @@ describe("pages.yml validation against Pages CMS schema", () => {
               contents:
                 "export default { fields: {}, plugins: [], schemaContributions: [] };",
             }));
+            // Pages CMS 3.7+ imports date-fns and culori/fn inside schema-adjacent
+            // helpers (custom timezone+format checks, color field parsing). Stub
+            // them fail-closed so schema validation breaks loudly if a field ever
+            // exercises those paths without installing Pages CMS's full app deps.
+            const failClosedExports = {
+              "date-fns": ["format", "isValid", "parse"],
+              "@date-fns/tz": ["TZDateMini", "tzOffset"],
+              "culori/fn": [
+                "convertHslToRgb",
+                "convertHsvToRgb",
+                "convertLabToLch",
+                "convertLchToLab",
+                "convertOklabToRgb",
+                "convertRgbToHsl",
+                "convertRgbToHsv",
+                "convertRgbToOklab",
+                "parseHex",
+                "serializeHex",
+                "serializeHex8",
+              ],
+            };
+            build.onResolve(
+              { filter: /^(?:date-fns|@date-fns\/tz|culori\/fn)$/ },
+              (args) => ({
+                path: args.path,
+                namespace: "fail-closed-stub",
+              }),
+            );
+            build.onLoad(
+              { filter: /.*/, namespace: "fail-closed-stub" },
+              (args) => ({
+                contents: [
+                  `const unsupported = () => { throw new Error(${JSON.stringify(`${args.path} unavailable in Pages CMS schema harness`)}); };`,
+                  ...failClosedExports[args.path].map(
+                    (name) => `export const ${name} = unsupported;`,
+                  ),
+                ].join("\n"),
+              }),
+            );
             build.onResolve({ filter: /^zod$/ }, () => ({
               path: "zod/v4",
               external: true,
