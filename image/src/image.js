@@ -2,11 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { createDebug } from "obug";
 
-import { createHashSync, isPlainObject } from "@11ty/eleventy-utils";
+import Util, { createHashSync, isPlainObject } from "./util.js";
 import { Fetch } from "@11ty/eleventy-fetch";
 
 import sharp from "sharp";
-import Util from "./util.js";
 import ImagePath from "./image-path.js";
 
 import { getDefaults } from "./global-options.js";

@@ -1,7 +1,5 @@
 import path from "node:path";
-import { TemplatePath } from "@11ty/eleventy-utils";
-
-import Util from "./util.js";
+import Util, { addLeadingDotSlash } from "./util.js";
 
 export default class BuildLogger {
   #eleventyConfig;
@@ -38,10 +36,10 @@ export default class BuildLogger {
     }
     if(path.isAbsolute(imageSource)) {
       // convert back to relative url
-      return TemplatePath.addLeadingDotSlash(path.relative(path.resolve("."), imageSource));
+      return addLeadingDotSlash(path.relative(path.resolve("."), imageSource));
     }
 
-    return TemplatePath.addLeadingDotSlash(imageSource);
+    return addLeadingDotSlash(imageSource);
   }
 
   log(message) {

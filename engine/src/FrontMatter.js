@@ -1,5 +1,5 @@
 // Adapted from @11ty/gray-matter 2.1.0 and gray-matter 4.0.3 (MIT, engine/LICENSE).
-import { dump, load } from "js-yaml";
+import { parse, stringify } from "yaml";
 import { isPlainObject } from "./Data/Merge.js";
 
 export function splitFrontMatter(source) {
@@ -18,12 +18,14 @@ export function splitFrontMatter(source) {
 	};
 }
 
-export function parseFrontMatterData(language, header, readYaml = load) {
+const readDefaultYaml = (header) => parse(header.replace(/\r\n|\r/g, "\n"));
+
+export function parseFrontMatterData(language, header, readYaml = readDefaultYaml) {
 	if (header === undefined) return {};
 	let data;
 	if (!language || language === "yaml" || language === "yml") {
 		data = readYaml(header);
-		// js-yaml returns undefined for blank input but null for comments.
+		// YAML parsers return undefined/null for blank or comment-only input.
 		if (data === undefined || (data === null && !/^[ \t]*[^#\s]/m.test(header))) return {};
 	} else if (language === "json") {
 		data = JSON.parse(header);
@@ -42,5 +44,5 @@ export function parseFrontMatter(source) {
 export function stringifyFrontMatter(content, data) {
 	// The body is literal text, even when it starts with a Markdown rule.
 	const body = content.endsWith("\n") ? content : `${content}\n`;
-	return Object.keys(data).length ? `---\n${dump(data)}---\n${body}` : body;
+	return Object.keys(data).length ? `---\n${stringify(data)}---\n${body}` : body;
 }
