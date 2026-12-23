@@ -85,20 +85,18 @@ export const prepareLqipMetadata = async (
  * Shared by both local and external image processing paths.
  * @param {ImageMetadata} htmlMetadata - Metadata without LQIP
  * @param {Record<string, string | null>} imgAttributes - Image element attributes
- * @param {Record<string, string>} pictureAttributes - Picture element attributes
  * @param {Object} wrapperOptions
- * @param {string | null} [wrapperOptions.classes] - CSS classes
+ * @param {string | null} [wrapperOptions.classes] - CSS classes (wrapper only)
  * @param {string | null} [wrapperOptions.style] - CSS style string
  * @returns {Promise<string>} Wrapped picture HTML
  */
 export const wrapProcessedImage = async (
   htmlMetadata,
   imgAttributes,
-  pictureAttributes,
   { classes, style },
 ) => {
   const { generateHTML } = await import("@chobble/image");
-  const html = generateHTML(htmlMetadata, imgAttributes, { pictureAttributes });
+  const html = generateHTML(htmlMetadata, imgAttributes);
 
   return wrapImageHtml(html, { classes, style });
 };

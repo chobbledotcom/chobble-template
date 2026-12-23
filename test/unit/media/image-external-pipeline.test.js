@@ -49,7 +49,6 @@ describe("computeExternalImageHtml", () => {
     expect(wrapProcessedImage).toHaveBeenCalledWith(
       { webp: [{ width: 320 }, { width: 800 }] },
       expect.anything(),
-      expect.anything(),
       expect.objectContaining({
         classes: "hero",
         style: expect.stringContaining("800"),

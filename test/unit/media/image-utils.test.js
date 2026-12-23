@@ -118,12 +118,11 @@ describe("image-utils", () => {
   });
 
   describe("prepareImageAttributes", () => {
-    test("builds img and picture attributes with provided values", () => {
-      const { imgAttributes, pictureAttributes } = prepareImageAttributes({
+    test("builds img attributes with provided values", () => {
+      const imgAttributes = prepareImageAttributes({
         alt: "A photo",
         sizes: "100vw",
         loading: "eager",
-        classes: "featured",
       });
       expect(imgAttributes).toEqual({
         alt: "A photo",
@@ -131,11 +130,10 @@ describe("image-utils", () => {
         loading: "eager",
         decoding: "async",
       });
-      expect(pictureAttributes).toEqual({ class: "featured" });
     });
 
     test("uses defaults for missing img values", () => {
-      const { imgAttributes } = prepareImageAttributes({});
+      const imgAttributes = prepareImageAttributes({});
       expect(imgAttributes).toEqual({
         alt: "",
         sizes: "auto, 100vw",
@@ -145,7 +143,7 @@ describe("image-utils", () => {
     });
 
     test("a high fetch priority defaults to eager loading with manual sizes", () => {
-      const { imgAttributes } = prepareImageAttributes({
+      const imgAttributes = prepareImageAttributes({
         fetchpriority: "high",
         sizes: "auto, 50vw",
       });
@@ -157,13 +155,11 @@ describe("image-utils", () => {
     });
 
     test("preserves an explicitly null alt attribute", () => {
-      expect(
-        prepareImageAttributes({ alt: null }).imgAttributes.alt,
-      ).toBeNull();
+      expect(prepareImageAttributes({ alt: null }).alt).toBeNull();
     });
 
     test.each([null, ""])("defaults empty sizes and loading (%j)", (value) => {
-      const { imgAttributes } = prepareImageAttributes({
+      const imgAttributes = prepareImageAttributes({
         sizes: value,
         loading: value,
       });
@@ -185,27 +181,8 @@ describe("image-utils", () => {
       ["eager", "auto", "100vw"],
       ["eager", "AUTO, 50vw", "50vw"],
     ])("resolves %s source sizes from %j", (loading, sizes, expected) => {
-      const { imgAttributes } = prepareImageAttributes({ loading, sizes });
+      const imgAttributes = prepareImageAttributes({ loading, sizes });
       expect(imgAttributes.sizes).toBe(expected);
-    });
-
-    test.each([
-      undefined,
-      null,
-      "",
-      "  ",
-      "\t\n",
-    ])("omits blank picture classes (%j)", (classes) => {
-      expect(prepareImageAttributes({ classes }).pictureAttributes).toEqual({});
-    });
-
-    test("preserves whitespace around nonblank picture classes", () => {
-      expect(
-        prepareImageAttributes({ classes: "  hero featured  " })
-          .pictureAttributes,
-      ).toEqual({
-        class: "  hero featured  ",
-      });
     });
   });
 

@@ -169,9 +169,9 @@ const computeLocalImageHtml = async (props) => {
     skipMaxWidth,
   });
 
-  const { imgAttributes, pictureAttributes } = prepareImageAttributes(props);
+  const imgAttributes = prepareImageAttributes(props);
 
-  return wrapProcessedImage(htmlMetadata, imgAttributes, pictureAttributes, {
+  return wrapProcessedImage(htmlMetadata, imgAttributes, {
     classes,
     style,
   });

@@ -57,7 +57,7 @@ const processExternal = dedupeAsync(
     const requestedWidths = parseWidths(widths);
     const webpWidths = [LQIP_WIDTH, ...requestedWidths];
     const { default: imageFn } = await import("@chobble/image");
-    const attrs = prepareImageAttributes(props);
+    const imgAttributes = prepareImageAttributes(props);
 
     const urlHash = crypto
       .createHash("md5")
@@ -81,20 +81,15 @@ const processExternal = dedupeAsync(
 
     const maxWidth = htmlMetadata.webp?.[htmlMetadata.webp.length - 1]?.width;
 
-    return await pipeline.wrapProcessedImage(
-      htmlMetadata,
-      attrs.imgAttributes,
-      attrs.pictureAttributes,
-      {
-        classes,
-        style: buildImageWrapperStyles({
-          bgImage,
-          aspectRatio,
-          maxWidth,
-          skipMaxWidth,
-        }),
-      },
-    );
+    return await pipeline.wrapProcessedImage(htmlMetadata, imgAttributes, {
+      classes,
+      style: buildImageWrapperStyles({
+        bgImage,
+        aspectRatio,
+        maxWidth,
+        skipMaxWidth,
+      }),
+    });
   },
   { cacheKey: jsonKey },
 );

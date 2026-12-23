@@ -135,30 +135,27 @@ export const imageLoadingAttributes = (loading, fetchpriority) => {
 };
 
 /**
- * Prepare attributes for image and picture elements.
+ * Prepare attributes for the inner `<img>` element.
+ * Presentation classes belong only on the outer `.image-wrapper` container,
+ * never duplicated onto `<picture>`.
  * @param {Object} options - Attribute options
  * @param {string | null} [options.alt] - Alt text
  * @param {string | null} [options.sizes] - Manual sizes list or fallback for auto
  * @param {string | null} [options.loading] - Loading attribute
  * @param {string | null} [options.fetchpriority] - Authored fetch priority
- * @param {string | null} [options.classes] - CSS classes
- * @returns {{ imgAttributes: Record<string, string | null>, pictureAttributes: Record<string, string> }}
+ * @returns {Record<string, string | null>}
  */
 export const prepareImageAttributes = ({
   alt = "",
   sizes,
   loading,
   fetchpriority,
-  classes,
 }) => {
   const attrs = imageLoadingAttributes(loading, fetchpriority);
   const fallback = sizes?.trim().replace(/^auto(?:\s*,\s*|$)/i, "") || "100vw";
   return {
-    imgAttributes: {
-      alt,
-      sizes: attrs.loading === "lazy" ? `auto, ${fallback}` : fallback,
-      ...attrs,
-    },
-    pictureAttributes: classes?.trim() ? { class: classes } : {},
+    alt,
+    sizes: attrs.loading === "lazy" ? `auto, ${fallback}` : fallback,
+    ...attrs,
   };
 };
