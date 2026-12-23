@@ -49,8 +49,8 @@ const filterItems = (items, filterConfig) => {
   const getNestedProperty = (item) =>
     parts.reduce(
       (current, part) =>
-        current && typeof current === "object" && part in current
-          ? Object.getOwnPropertyDescriptor(current, part)?.value
+        current && typeof current === "object"
+          ? Reflect.get(current, part)
           : undefined,
       item,
     );

@@ -113,7 +113,7 @@ const sortBy = (key) => {
  * @returns {(obj: object) => string | number}
  */
 const propGetter = (key) => (obj) => {
-  const value = Object.getOwnPropertyDescriptor(obj, key)?.value;
+  const value = Reflect.get(obj, key);
   return typeof value === "number" ? value : String(value);
 };
 
