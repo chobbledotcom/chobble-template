@@ -12,60 +12,80 @@ const help = `Usage: node engine/cli.js [options]
   --help          Show this help
   --version       Print the engine version`;
 
-const BOOLEAN_FLAGS = ["serve", "watch", "incremental", "quiet", "help", "version"];
+const BOOLEAN_FLAGS = [
+  "serve",
+  "watch",
+  "incremental",
+  "quiet",
+  "help",
+  "version",
+];
 /** @type {import("node:util").ParseArgsConfig["options"]} */
 const CLI_OPTIONS = {
-	...Object.fromEntries(BOOLEAN_FLAGS.map((flag) => [flag, { type: "boolean" }])),
-	port: { type: "string" },
+  ...Object.fromEntries(
+    BOOLEAN_FLAGS.map((flag) => [flag, { type: "boolean" }]),
+  ),
+  port: { type: "string" },
 };
+
+function getRunMode(values) {
+  if (values.serve) return "serve";
+  return values.watch ? "watch" : "build";
+}
+
+async function executeRun(core, runMode, serve, port) {
+  if (runMode === "build") {
+    await core.write();
+    return;
+  }
+  await core.watch();
+  if (serve) await core.serve(port);
+  process.once("SIGINT", () => core.close());
+}
 
 /**
  * @param {string[]} args
  * @returns {Promise<boolean>} Whether the initial build completed.
  */
 export async function run(args) {
-	const { values } = parseArgs({ args, options: CLI_OPTIONS });
+  const { values } = parseArgs({ args, options: CLI_OPTIONS });
 
-	if (values.help) {
-		console.log(help);
-		return false;
-	}
+  if (values.help) {
+    console.log(help);
+    return false;
+  }
 
-	if (values.version) {
-		const { default: pkg } = await import("./package.json", { with: { type: "json" } });
-		console.log(pkg.version);
-		return false;
-	}
+  if (values.version) {
+    const { default: pkg } = await import("./package.json", {
+      with: { type: "json" },
+    });
+    console.log(pkg.version);
+    return false;
+  }
 
-	if (!process.env.ELEVENTY_SKIP_NODE_COMPILE_CACHE) {
-		enableCompileCache();
-	}
-	const { default: Core } = await import("./src/Core.js");
+  if (!process.env.ELEVENTY_SKIP_NODE_COMPILE_CACHE) {
+    enableCompileCache();
+  }
+  const { default: Core } = await import("./src/Core.js");
 
-	const runMode = values.serve ? "serve" : values.watch ? "watch" : "build";
-	const core = new Core({
-		quietMode: values.quiet,
-		incremental: values.incremental,
-		runMode,
-	});
+  const runMode = getRunMode(values);
+  const core = new Core({
+    quietMode: values.quiet,
+    incremental: values.incremental,
+    runMode,
+  });
 
-	try {
-		if (runMode === "build") {
-			await core.write();
-		} else {
-			await core.watch();
-			if (values.serve) await core.serve(values.port);
-			process.once("SIGINT", () => core.close());
-		}
-		return true;
-	} catch (error) {
-		const { reportFatal } = await import("./src/Util/ConsoleLogger.js");
-		reportFatal(error, "Build failed");
-		await core.close();
-		return false;
-	}
+  try {
+    await executeRun(core, runMode, values.serve, values.port);
+    return true;
+  } catch (error) {
+    const { reportFatal } = await import("./src/Util/ConsoleLogger.js");
+    reportFatal(error, "Build failed");
+    await core.close();
+    return false;
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	await run(process.argv.slice(2));
+  await run(process.argv.slice(2));
 }

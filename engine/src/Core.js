@@ -11,173 +11,236 @@ import { fileKey, stripDotSlash } from "./Util/PathNormalizer.js";
 import { WatchedModules } from "./Util/ProjectModules.js";
 
 export default class Core {
-	#logger = new ConsoleLogger();
-	#modules;
-	#watcher;
-	#server;
-	#port;
-	#pending;
-	#timer;
-	#building = false;
-	#closing;
+  #logger = new ConsoleLogger();
+  #modules;
+  #watcher;
+  #server;
+  #port;
+  #pending;
+  #timer;
+  #building = false;
+  #closing;
 
-	constructor(options = {}) {
-		this.options = options;
-	}
+  constructor(options = {}) {
+    this.options = options;
+  }
 
-	// The file index and compiled functions cannot survive a change of directories.
-	async #configure() {
-		// Site modules read the run mode at import time.
-		process.env.ELEVENTY_RUN_MODE = this.options.runMode ?? "build";
-		this.config = await loadConfig(this.options, this.#logger);
-		this.#logger.isVerbose = !this.options.quietMode;
-	}
+  // The file index and compiled functions cannot survive a change of directories.
+  async #configure() {
+    // Site modules read the run mode at import time.
+    process.env.ELEVENTY_RUN_MODE = this.options.runMode ?? "build";
+    this.config = await loadConfig(this.options, this.#logger);
+    this.#logger.isVerbose = !this.options.quietMode;
+  }
 
-	async write() {
-		await this.#build([]);
-	}
+  async write() {
+    await this.#build([]);
+  }
 
-	async #build(changes, reset = false) {
-		const start = performance.now();
-		if (!this.config || reset) await this.#configure();
-		else if (!changes.length) this.config.templateCache.clear();
-		const { config } = this;
-		if (reset || !this.files || !changes.length) this.files = new Files(config);
-		try {
-			await config.emit("eleventy.before");
-		} catch (cause) {
-			throw new BuildError("Error running eleventy.before", cause);
-		}
-		const result = await writeSite(config, this.files, reset ? [] : changes, this.options);
-		await config.emit("eleventy.after", { dir: config.directories });
-		this.#logBuild(result, performance.now() - start);
-		return result.copies;
-	}
+  async #build(changes, reset = false) {
+    const start = performance.now();
+    if (!this.config || reset) await this.#configure();
+    else if (!changes.length) this.config.templateCache.clear();
+    const { config } = this;
+    if (reset || !this.files || !changes.length) this.files = new Files(config);
+    try {
+      await config.emit("eleventy.before");
+    } catch (cause) {
+      throw new BuildError("Error running eleventy.before", cause);
+    }
+    const result = await writeSite(
+      config,
+      this.files,
+      reset ? [] : changes,
+      this.options,
+    );
+    await config.emit("eleventy.after", { dir: config.directories });
+    this.#logBuild(result, performance.now() - start);
+    return result.copies;
+  }
 
-	#logBuild({ copies, skipCount, writeCount }, elapsed) {
-		const copied = copies.size ? `Copied ${styleText("bold", String(copies.size))} ` : "";
-		const written = `Wrote ${styleText("bold", String(writeCount))} ${writeCount === 1 ? "file" : "files"}`;
-		const skipped = skipCount ? ` (skipped ${skipCount})` : "";
-		const duration = styleText("bold", (elapsed / 1000).toFixed(2));
-		const average = elapsed >= 1000 && writeCount > 1 ? `${(elapsed / writeCount).toFixed(1)}ms each, ` : "";
-		const version = styleText("gray", `(${average}v${pkg.version}, ${stripDotSlash(CONFIG_FILE)})`);
-		this.#logger.log(styleText("green", `${copied}${written}${skipped} in ${duration} seconds ${version}`));
-	}
+  #logBuild({ copies, skipCount, writeCount }, elapsed) {
+    const copied = copies.size
+      ? `Copied ${styleText("bold", String(copies.size))} `
+      : "";
+    const written = `Wrote ${styleText("bold", String(writeCount))} ${writeCount === 1 ? "file" : "files"}`;
+    const skipped = skipCount ? ` (skipped ${skipCount})` : "";
+    const duration = styleText("bold", (elapsed / 1000).toFixed(2));
+    const average =
+      elapsed >= 1000 && writeCount > 1
+        ? `${(elapsed / writeCount).toFixed(1)}ms each, `
+        : "";
+    const version = styleText(
+      "gray",
+      `(${average}v${pkg.version}, ${stripDotSlash(CONFIG_FILE)})`,
+    );
+    this.#logger.log(
+      styleText(
+        "green",
+        `${copied}${written}${skipped} in ${duration} seconds ${version}`,
+      ),
+    );
+  }
 
-	async watch() {
-		this.#modules = new WatchedModules();
-		this.#pending = new Map();
-		try {
-			await this.write();
-			await this.#startWatch();
-			this.#logger.log("Waiting…");
-		} catch (error) {
-			await this.close();
-			throw error;
-		}
-	}
+  async watch() {
+    this.#modules = new WatchedModules();
+    this.#pending = new Map();
+    try {
+      await this.write();
+      await this.#startWatch();
+      this.#logger.log("Waiting…");
+    } catch (error) {
+      await this.close();
+      throw error;
+    }
+  }
 
-	async #startWatch() {
-		const { Watch } = await import("./Watch.js");
-		await this.#watcher?.close();
-		if (this.#closing) return;
-		this.#watcher = new Watch();
-		await this.#watcher.start(this.files, this.#modules.files(),
-			(event, path) => this.#enqueue(event, path));
-	}
+  async #startWatch() {
+    const { Watch } = await import("./Watch.js");
+    await this.#watcher?.close();
+    if (this.#closing) return;
+    this.#watcher = new Watch();
+    await this.#watcher.start(
+      this.files,
+      this.#modules.files(),
+      (event, path) => this.#enqueue(event, path),
+    );
+  }
 
-	#enqueue(event, path) {
-		if (this.#closing) return;
-		const file = fileKey(path);
-		const action = { add: "added", change: "changed", unlink: "deleted" }[event];
-		this.#logger.log(`File ${action}: ${stripDotSlash(file)}`);
-		// An add followed by a change still needs inserting into the file index.
-		if (event !== "change" || !this.#pending.has(file)) this.#pending.set(file, event);
-		if (this.#building) return;
-		clearTimeout(this.#timer);
-		this.#timer = setTimeout(() => this.#drain(), 100);
-	}
+  #enqueue(event, path) {
+    if (this.#closing) return;
+    const file = fileKey(path);
+    const action = { add: "added", change: "changed", unlink: "deleted" }[
+      event
+    ];
+    this.#logger.log(`File ${action}: ${stripDotSlash(file)}`);
+    // An add followed by a change still needs inserting into the file index.
+    if (event !== "change" || !this.#pending.has(file))
+      this.#pending.set(file, event);
+    if (this.#building) return;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.#drain(), 100);
+  }
 
-	async #drain() {
-		this.#building = true;
-		try {
-			// A build owns a snapshot. Edits received while it runs form the next batch.
-			while (this.#pending.size && !this.#closing) {
-				const batch = this.#pending;
-				this.#pending = new Map();
-				try {
-					await this.#rebuild(batch);
-					await this.config.emit("eleventy.afterwatch");
-				} catch (error) {
-					if (!(error instanceof BuildError)) throw error;
-					const message = formatError(error);
-					this.#logger.error(`Watch build failed:\n${message}`);
-					this.#server?.broadcast({ type: "eleventy.error", message });
-					// Retry every unpublished input, but only when another edit arrives.
-					const queued = this.#pending;
-					this.#pending = batch;
-					if (!queued.size) break;
-					for (const [file, event] of queued) batch.set(file, event);
-				}
-			}
-			if (!this.#closing) this.#logger.log("Waiting…");
-		} catch (error) {
-			reportFatal(error, "Watch failed");
-			await this.close();
-		} finally {
-			this.#building = false;
-		}
-	}
+  #handleWatchBuildError(error, batch) {
+    if (!(error instanceof BuildError)) throw error;
+    const message = formatError(error);
+    this.#logger.error(`Watch build failed:\n${message}`);
+    this.#server?.broadcast({ type: "eleventy.error", message });
+    // Retry every unpublished input, but only when another edit arrives.
+    const queued = this.#pending;
+    this.#pending = batch;
+    if (!queued.size) return false;
+    for (const [file, event] of queued) batch.set(file, event);
+    return true;
+  }
 
-	async #rebuild(batch) {
-		const changes = Array.from(batch.keys());
-		const affected = this.#modules.invalidate(changes);
-		const reset = affected.has(CONFIG_FILE) || changes.includes(CONFIG_FILE);
-		const ignoresChanged = changes.some((file) => this.files?.ignoreFiles.has(file));
-		for (const [file, event] of batch) {
-			if (!reset && event !== "change") this.files = undefined;
-			this.config.templateCache.delete(file);
-		}
-		this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
-		// The image logger releases its old before/after hooks on reset.
-		if (reset) await this.config.emit("eleventy.reset");
-		let copies;
-		try {
-			copies = await this.#build(ignoresChanged ? [] : changes, reset);
-		} finally {
-			// Watch newly resolved dependencies even when a rebuild fails so fixing
-			// a throwing helper recovers without touching another file.
-			if (!this.#closing && this.#watcher) {
-				this.#watcher.addModules(this.#modules.takeNewFiles());
-			}
-		}
-		if (this.#closing) return;
-		if (reset || ignoresChanged) await this.#startWatch();
-		const server = this.#server;
-		if (!server) return;
-		const { directories, pathPrefix } = this.config;
-		if (server.dir !== directories.output || server.prefix !== path.join("/", pathPrefix, "/")) {
-			await server.close();
-			if (!this.#closing) await this.serve(this.#port);
-		} else {
-			server.broadcast(reloadEvent(server.prefix, this.config, changes, copies));
-		}
-	}
+  async #runPendingBatch() {
+    const batch = this.#pending;
+    this.#pending = new Map();
+    try {
+      await this.#rebuild(batch);
+      await this.config.emit("eleventy.afterwatch");
+      return true;
+    } catch (error) {
+      return this.#handleWatchBuildError(error, batch);
+    }
+  }
 
-	async serve(port) {
-		const { default: DevServer } = await import("@chobble/dev-server");
-		const { directories, pathPrefix } = this.config;
-		this.#port = port;
-		this.#server = new DevServer(directories.output, { logger: this.#logger, pathPrefix });
-		return (await this.#server.serve(port)).href;
-	}
+  async #drain() {
+    this.#building = true;
+    try {
+      // A build owns a snapshot. Edits received while it runs form the next batch.
+      while (this.#pending.size && !this.#closing) {
+        if (!(await this.#runPendingBatch())) break;
+      }
+      if (!this.#closing) this.#logger.log("Waiting…");
+    } catch (error) {
+      reportFatal(error, "Watch failed");
+      await this.close();
+    } finally {
+      this.#building = false;
+    }
+  }
 
-	close() {
-		if (!this.#closing) {
-			clearTimeout(this.#timer);
-			this.#modules?.close();
-			this.#closing = Promise.all([this.#server?.close(), this.#watcher?.close()]);
-		}
-		return this.#closing;
-	}
+  async #syncServer(changes, copies) {
+    const server = this.#server;
+    if (!server) return;
+    const { directories, pathPrefix } = this.config;
+    if (
+      server.dir !== directories.output ||
+      server.prefix !== path.join("/", pathPrefix, "/")
+    ) {
+      await server.close();
+      if (!this.#closing) await this.serve(this.#port);
+      return;
+    }
+    server.broadcast(reloadEvent(server.prefix, this.config, changes, copies));
+  }
+
+  #invalidateBatch(batch, reset) {
+    for (const [file, event] of batch) {
+      if (!reset && event !== "change") this.files = undefined;
+      this.config.templateCache.delete(file);
+    }
+  }
+
+  #watchNewModules() {
+    // Watch newly resolved dependencies even when a rebuild fails so fixing
+    // a throwing helper recovers without touching another file.
+    if (!this.#closing && this.#watcher) {
+      this.#watcher.addModules(this.#modules.takeNewFiles());
+    }
+  }
+
+  async #buildAndWatch(changes, reset) {
+    try {
+      return await this.#build(changes, reset);
+    } finally {
+      this.#watchNewModules();
+    }
+  }
+
+  async #rebuild(batch) {
+    const changes = Array.from(batch.keys());
+    const affected = this.#modules.invalidate(changes);
+    const reset = affected.has(CONFIG_FILE) || changes.includes(CONFIG_FILE);
+    const ignoresChanged = changes.some((file) =>
+      this.files?.ignoreFiles.has(file),
+    );
+    this.#invalidateBatch(batch, reset);
+    this.#logger.log(`Build starting…${reset ? " (configuration reset)" : ""}`);
+    // The image logger releases its old before/after hooks on reset.
+    if (reset) await this.config.emit("eleventy.reset");
+    const copies = await this.#buildAndWatch(
+      ignoresChanged ? [] : changes,
+      reset,
+    );
+    if (this.#closing) return;
+    if (reset || ignoresChanged) await this.#startWatch();
+    await this.#syncServer(changes, copies);
+  }
+
+  async serve(port) {
+    const { default: DevServer } = await import("@chobble/dev-server");
+    const { directories, pathPrefix } = this.config;
+    this.#port = port;
+    this.#server = new DevServer(directories.output, {
+      logger: this.#logger,
+      pathPrefix,
+    });
+    return (await this.#server.serve(port)).href;
+  }
+
+  close() {
+    if (!this.#closing) {
+      clearTimeout(this.#timer);
+      this.#modules?.close();
+      this.#closing = Promise.all([
+        this.#server?.close(),
+        this.#watcher?.close(),
+      ]);
+    }
+    return this.#closing;
+  }
 }

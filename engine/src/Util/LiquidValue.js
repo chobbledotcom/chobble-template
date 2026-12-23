@@ -7,20 +7,20 @@ import { isPlainObject } from "../Data/Merge.js";
  * @returns {Promise<unknown>}
  */
 export async function mapLiquidValue(value, renderString) {
-	if (typeof value === "string") return renderString(value);
-	if (Array.isArray(value)) {
-		return Promise.all(value.map((item) => mapLiquidValue(item, renderString)));
-	}
-	if (isPlainObject(value)) {
-		const entries = await Promise.all(
-			Object.entries(value).map(async ([key, item]) => [
-				key,
-				await mapLiquidValue(item, renderString),
-			]),
-		);
-		return Object.fromEntries(entries);
-	}
-	return value;
+  if (typeof value === "string") return renderString(value);
+  if (Array.isArray(value)) {
+    return Promise.all(value.map((item) => mapLiquidValue(item, renderString)));
+  }
+  if (isPlainObject(value)) {
+    const entries = await Promise.all(
+      Object.entries(value).map(async ([key, item]) => [
+        key,
+        await mapLiquidValue(item, renderString),
+      ]),
+    );
+    return Object.fromEntries(entries);
+  }
+  return value;
 }
 
 /**
@@ -31,14 +31,14 @@ export async function mapLiquidValue(value, renderString) {
  * @returns {T[]}
  */
 export function readPositionalArgs(tokenizer, readToken) {
-	/** @type {T[]} */
-	const args = [];
-	while (!tokenizer.end()) {
-		const token = readToken();
-		if (!token) break;
-		args.push(token);
-		tokenizer.skipBlank();
-		if (tokenizer.peek() === ",") tokenizer.advance();
-	}
-	return args;
+  /** @type {T[]} */
+  const args = [];
+  while (!tokenizer.end()) {
+    const token = readToken();
+    if (!token) break;
+    args.push(token);
+    tokenizer.skipBlank();
+    if (tokenizer.peek() === ",") tokenizer.advance();
+  }
+  return args;
 }

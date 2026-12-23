@@ -12,195 +12,265 @@ import { dirContains } from "../src/Util/PathNormalizer.js";
 import { injectReload, reloadAsset } from "./server/reload.js";
 
 function contentType(file) {
-	const type = mime.getType(file) ?? "application/octet-stream";
-	return type.startsWith("text/") || type === "application/json" || type === "application/javascript"
-		? `${type}; charset=utf-8` : type;
+  const type = mime.getType(file) ?? "application/octet-stream";
+  return type.startsWith("text/") ||
+    type === "application/json" ||
+    type === "application/javascript"
+    ? `${type}; charset=utf-8`
+    : type;
 }
 
 async function lookup(root, file) {
-	if (!dirContains(root, file)) return;
-	try {
-		// Resolve links too: only files inside the published site may be served.
-		const target = await realpath(file);
-		if (!dirContains(root, target)) return;
-		const info = await stat(target);
-		if (info.isFile()) return { file: target, size: info.size };
-	} catch (error) {
-		if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
-	}
+  if (!dirContains(root, file)) return;
+  try {
+    // Resolve links too: only files inside the published site may be served.
+    const target = await realpath(file);
+    if (!dirContains(root, target)) return;
+    const info = await stat(target);
+    if (info.isFile()) return { file: target, size: info.size };
+  } catch (error) {
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+  }
 }
 
 // When both exist, /post serves post.html and /post/ serves post/index.html.
+async function resolveFallbackPage(root, base, slash) {
+  const index = path.join(base, "index.html");
+  const html = `${base}.html`;
+  const page = await lookup(root, slash ? index : html);
+  if (page) return page;
+  if (await lookup(root, slash ? html : index)) return { redirect: true };
+}
+
 async function resolvePage(root, pathname) {
-	const base = path.resolve(root, pathname);
-	if (base === root) return lookup(root, path.join(root, "index.html"));
-	if (!dirContains(root, base)) return;
-	const slash = pathname.endsWith("/");
-	if (!slash) {
-		const exact = await lookup(root, base);
-		if (exact) return exact;
-	}
-	const index = path.join(base, "index.html");
-	const html = `${base}.html`;
-	const page = await lookup(root, slash ? index : html);
-	if (page) return page;
-	if (await lookup(root, slash ? html : index)) return { redirect: true };
+  const base = path.resolve(root, pathname);
+  if (base === root) return lookup(root, path.join(root, "index.html"));
+  if (!dirContains(root, base)) return;
+  const slash = pathname.endsWith("/");
+  if (!slash) {
+    const exact = await lookup(root, base);
+    if (exact) return exact;
+  }
+  return resolveFallbackPage(root, base, slash);
 }
 
 function sendHtml(res, body, inject) {
-	if (inject) body = injectReload(body);
-	res.setHeader("Content-Length", Buffer.byteLength(body));
-	res.end(body);
+  const html = inject ? injectReload(body) : body;
+  res.setHeader("Content-Length", Buffer.byteLength(html));
+  res.end(html);
+}
+
+function resolveRange(req, res, size) {
+  // No etags or last-modified validators, so If-Range always gets the full file.
+  if (
+    res.statusCode !== 200 ||
+    !/^ *bytes=/.test(req.headers.range) ||
+    req.headers["if-range"]
+  ) {
+    return null;
+  }
+  const ranges = parseRange(size, req.headers.range, { combine: true });
+  if (ranges === -1) {
+    res.writeHead(416, { "Content-Range": `bytes */${size}` });
+    res.end();
+    return false;
+  }
+  if (ranges.length !== 1) return null;
+  const [range] = ranges;
+  res.statusCode = 206;
+  res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
+  return range;
 }
 
 async function sendFile(req, res, { file, size }, inject) {
-	const type = contentType(file);
-	res.setHeader("Content-Type", type);
-	let range;
-	// No etags or last-modified validators, so If-Range always gets the full file.
-	if (res.statusCode === 200 && /^ *bytes=/.test(req.headers.range) && !req.headers["if-range"]) {
-		const ranges = parseRange(size, req.headers.range, { combine: true });
-		if (ranges === -1) {
-			res.writeHead(416, { "Content-Range": `bytes */${size}` });
-			return res.end();
-		}
-		if (ranges.length === 1) {
-			[range] = ranges;
-			res.statusCode = 206;
-			res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
-		}
-	}
-	if (!range && inject && type.startsWith("text/html")) {
-		return sendHtml(res, await readFile(file, "utf8"), true);
-	}
-	res.setHeader("Accept-Ranges", "bytes");
-	res.setHeader("Content-Length", range ? range.end - range.start + 1 : size);
-	if (req.method === "HEAD") return res.end();
-	await pipeline(createReadStream(file, range), res);
+  const type = contentType(file);
+  res.setHeader("Content-Type", type);
+  const range = resolveRange(req, res, size);
+  if (range === false) return;
+  if (!range && inject && type.startsWith("text/html")) {
+    return sendHtml(res, await readFile(file, "utf8"), true);
+  }
+  res.setHeader("Accept-Ranges", "bytes");
+  res.setHeader("Content-Length", range ? range.end - range.start + 1 : size);
+  if (req.method === "HEAD") return res.end();
+  await pipeline(createReadStream(file, range ?? undefined), res);
 }
 
 const debug = debuglog("chobble:server");
 
 export default class DevServer {
-	#report = (error, url) => {
-		const detail = error.stack ?? error.message;
-		this.logger.error(url ? `HTTP ${url}: ${detail}` : detail);
-	};
+  #report = (error, url) => {
+    const detail = error.stack ?? error.message;
+    this.logger.error(url ? `HTTP ${url}: ${detail}` : detail);
+  };
 
-	#http = createServer((req, res) => {
-		this.#handle(req, res).catch((error) => {
-			if (error.code === "ERR_STREAM_PREMATURE_CLOSE") return;
-			this.#report(error, req.url);
-			if (res.headersSent) return res.destroy();
-			res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-			res.end("Internal server error");
-		});
-	});
-	#sockets;
-	#root;
-	#url;
-	#closing;
+  #http = createServer((req, res) => {
+    this.#handle(req, res).catch((error) => {
+      if (error.code === "ERR_STREAM_PREMATURE_CLOSE") return;
+      this.#report(error, req.url);
+      if (res.headersSent) return res.destroy();
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Internal server error");
+    });
+  });
+  #sockets;
+  #root;
+  #url;
+  #closing;
 
-	constructor(dir, { pathPrefix = "/", liveReload = true, logger = console } = {}) {
-		this.dir = dir;
-		this.prefix = path.posix.join("/", pathPrefix, "/");
-		this.logger = logger;
-		this.liveReload = liveReload;
-	}
+  constructor(
+    dir,
+    { pathPrefix = "/", liveReload = true, logger = console } = {},
+  ) {
+    this.dir = dir;
+    this.prefix = path.posix.join("/", pathPrefix, "/");
+    this.logger = logger;
+    this.liveReload = liveReload;
+  }
 
-	async #handle(req, res) {
-		const url = new URL(this.#url.origin + req.url);
-		const { pathname, search } = url;
-		const mode = req.headers["sec-fetch-mode"];
-		const inject = this.liveReload && (!mode || mode === "navigate");
-		debug("%s %s", req.method, pathname);
-		if (this.liveReload) {
-			const script = reloadAsset(pathname);
-			if (script) {
-				res.setHeader("Content-Type", "text/javascript; charset=utf-8");
-				return res.end(script);
-			}
-		}
-		if (this.prefix !== "/" && (pathname === "/" || pathname === this.prefix.slice(0, -1))) {
-			res.writeHead(302, { Location: this.prefix + search });
-			return res.end();
-		}
-		if (pathname.startsWith(this.prefix)) {
-			let local;
-			try {
-				local = decodeURIComponent(pathname.slice(this.prefix.length));
-				if (local.includes("\0")) throw new URIError("Invalid path");
-			} catch (error) {
-				if (!(error instanceof URIError)) throw error;
-				res.writeHead(400);
-				return res.end("Invalid URL");
-			}
-			const page = await resolvePage(this.#root, local);
-			if (page) {
-				if ("redirect" in page) {
-					const canonical = pathname.endsWith("/") ? pathname.slice(0, -1) : `${pathname}/`;
-					res.writeHead(301, { Location: canonical + search });
-					return res.end();
-				}
-				return sendFile(req, res, page, inject);
-			}
-		}
-		res.statusCode = 404;
-		const missing = await lookup(this.#root, path.join(this.#root, "404.html"));
-		if (missing) return sendFile(req, res, missing, inject);
-		res.setHeader("Content-Type", "text/html; charset=utf-8");
-		sendHtml(res, "<!doctype html><title>Not found</title><h1>404 Not found</h1>", inject);
-	}
+  #serveReloadAsset(pathname, res) {
+    if (!this.liveReload) return false;
+    const script = reloadAsset(pathname);
+    if (!script) return false;
+    res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+    res.end(script);
+    return true;
+  }
 
-	async serve(port = 8080) {
-		// An empty watch build may not have written its first page yet.
-		if (this.liveReload) await mkdir(this.dir, { recursive: true });
-		this.#root = await realpath(this.dir);
-		// Interactive previews can move to the next port. Automation needs the
-		// exact port requested and must never connect to another process.
-		for (let attempt = 0; ; attempt++) {
-			try {
-				this.#http.listen({ port });
-				await once(this.#http, "listening");
-				break;
-			} catch (error) {
-				if (!this.liveReload || error.code !== "EADDRINUSE" || attempt === 10 || error.port === 65535) throw error;
-				port = error.port + 1;
-			}
-		}
-		const address = this.#http.address();
-		const boundPort = typeof address === "object" && address ? address.port : port;
-		this.#url = new URL(`http://localhost:${boundPort}${this.prefix}`);
-		if (this.liveReload) {
-			this.#sockets = new WebSocketServer({ server: this.#http });
-			this.#sockets.on("error", this.#report);
-			this.#sockets.on("connection", (socket) => {
-				socket.on("error", this.#report);
-				socket.send(JSON.stringify({ type: "eleventy.status", status: "connected" }));
-			});
-		}
-		this.logger.info(`Server at ${this.#url}`);
-		return this.#url;
-	}
+  #redirectPrefix(pathname, search, res) {
+    if (
+      this.prefix === "/" ||
+      (pathname !== "/" && pathname !== this.prefix.slice(0, -1))
+    ) {
+      return false;
+    }
+    res.writeHead(302, { Location: this.prefix + search });
+    res.end();
+    return true;
+  }
 
-	broadcast(event) {
-		if (!this.#sockets?.clients.size) return;
-		const message = JSON.stringify(event);
-		for (const socket of this.#sockets.clients) {
-			if (socket.readyState === WebSocket.OPEN) socket.send(message);
-		}
-	}
+  #decodeLocalPath(pathname) {
+    try {
+      const local = decodeURIComponent(pathname.slice(this.prefix.length));
+      if (local.includes("\0")) throw new URIError("Invalid path");
+      return local;
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+      return null;
+    }
+  }
 
-	close() {
-		if (this.#closing) return this.#closing;
-		if (!this.#http.listening) return Promise.resolve();
-		if (this.#sockets) {
-			for (const socket of this.#sockets.clients) socket.terminate();
-			this.#sockets.close();
-		}
-		this.#closing = once(this.#http, "close").then(() => this.logger.info("Server closed."));
-		this.#http.close();
-		this.#http.closeAllConnections();
-		return this.#closing;
-	}
+  async #servePrefixed(req, res, pathname, search, inject) {
+    const local = this.#decodeLocalPath(pathname);
+    if (local === null) {
+      res.writeHead(400);
+      res.end("Invalid URL");
+      return true;
+    }
+    const page = await resolvePage(this.#root, local);
+    if (!page) return false;
+    if ("redirect" in page) {
+      const canonical = pathname.endsWith("/")
+        ? pathname.slice(0, -1)
+        : `${pathname}/`;
+      res.writeHead(301, { Location: canonical + search });
+      res.end();
+      return true;
+    }
+    await sendFile(req, res, page, inject);
+    return true;
+  }
+
+  async #handle(req, res) {
+    const { pathname, search } = new URL(this.#url.origin + req.url);
+    const mode = req.headers["sec-fetch-mode"];
+    const inject = this.liveReload && (!mode || mode === "navigate");
+    debug("%s %s", req.method, pathname);
+    if (this.#serveReloadAsset(pathname, res)) return;
+    if (this.#redirectPrefix(pathname, search, res)) return;
+    if (
+      pathname.startsWith(this.prefix) &&
+      (await this.#servePrefixed(req, res, pathname, search, inject))
+    ) {
+      return;
+    }
+    res.statusCode = 404;
+    const missing = await lookup(this.#root, path.join(this.#root, "404.html"));
+    if (missing) return sendFile(req, res, missing, inject);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    sendHtml(
+      res,
+      "<!doctype html><title>Not found</title><h1>404 Not found</h1>",
+      inject,
+    );
+  }
+
+  async #listenWithRetry(initialPort) {
+    let port = initialPort;
+    // Interactive previews can move to the next port. Automation needs the
+    // exact port requested and must never connect to another process.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        this.#http.listen({ port });
+        await once(this.#http, "listening");
+        return port;
+      } catch (error) {
+        if (
+          !this.liveReload ||
+          error.code !== "EADDRINUSE" ||
+          attempt === 10 ||
+          error.port === 65535
+        ) {
+          throw error;
+        }
+        port = error.port + 1;
+      }
+    }
+  }
+
+  async serve(port = 8080) {
+    // An empty watch build may not have written its first page yet.
+    if (this.liveReload) await mkdir(this.dir, { recursive: true });
+    this.#root = await realpath(this.dir);
+    const requestedPort = await this.#listenWithRetry(port);
+    const address = this.#http.address();
+    const boundPort =
+      typeof address === "object" && address ? address.port : requestedPort;
+    this.#url = new URL(`http://localhost:${boundPort}${this.prefix}`);
+    if (this.liveReload) {
+      this.#sockets = new WebSocketServer({ server: this.#http });
+      this.#sockets.on("error", this.#report);
+      this.#sockets.on("connection", (socket) => {
+        socket.on("error", this.#report);
+        socket.send(
+          JSON.stringify({ type: "eleventy.status", status: "connected" }),
+        );
+      });
+    }
+    this.logger.info(`Server at ${this.#url}`);
+    return this.#url;
+  }
+
+  broadcast(event) {
+    if (!this.#sockets?.clients.size) return;
+    const message = JSON.stringify(event);
+    for (const socket of this.#sockets.clients) {
+      if (socket.readyState === WebSocket.OPEN) socket.send(message);
+    }
+  }
+
+  close() {
+    if (this.#closing) return this.#closing;
+    if (!this.#http.listening) return Promise.resolve();
+    if (this.#sockets) {
+      for (const socket of this.#sockets.clients) socket.terminate();
+      this.#sockets.close();
+    }
+    this.#closing = once(this.#http, "close").then(() =>
+      this.logger.info("Server closed."),
+    );
+    this.#http.close();
+    this.#http.closeAllConnections();
+    return this.#closing;
+  }
 }

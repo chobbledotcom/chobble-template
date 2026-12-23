@@ -3,7 +3,7 @@ import { Tokenizer } from "liquidjs";
 import { describe, expect, test } from "vitest";
 import { normalizePageTags } from "#engine/Data/CollectionNames.js";
 import { mergeData } from "#engine/Data/Merge.js";
-import { templateFileInfo } from "#engine/TemplateFileSlug.js";
+import { layoutKey, templateFileInfo } from "#engine/TemplateFileSlug.js";
 import { readPositionalArgs } from "#engine/Util/LiquidValue.js";
 import { dirContains, fileKey } from "#engine/Util/PathNormalizer.js";
 
@@ -121,4 +121,15 @@ test("readPositionalArgs reads comma- and space-separated shortcode args", () =>
   expect(readShortcodeArgs('"a" "b"')).toEqual(["a", "b"]);
   expect(readShortcodeArgs("")).toEqual([]);
   expect(readShortcodeArgs("   ")).toEqual([]);
+});
+
+test("layoutKey respects override:layout before front matter, local, and global", () => {
+  expect(
+    layoutKey({ "override:layout": false }, { layout: "a" }, { layout: "b" }),
+  ).toBe(false);
+  expect(layoutKey({ layout: "page" }, { layout: "a" }, { layout: "b" })).toBe(
+    "page",
+  );
+  expect(layoutKey({}, { layout: "a" }, { layout: "b" })).toBe("a");
+  expect(layoutKey({}, {}, { layout: "b" })).toBe("b");
 });
