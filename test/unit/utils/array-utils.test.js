@@ -407,6 +407,21 @@ describe("array-utils", () => {
     expect(sorted.map((u) => u.name)).toEqual(["Alice", "Bob", "Charlie"]);
   });
 
+  test("sortBy sorts by getter property name", () => {
+    const withGetterUrl = (path) => ({
+      get url() {
+        return path;
+      },
+    });
+    const items = [
+      withGetterUrl("/z/"),
+      withGetterUrl("/a/"),
+      withGetterUrl("/m/"),
+    ];
+    const sorted = sortBy("url")(items);
+    expect(sorted.map((item) => item.url)).toEqual(["/a/", "/m/", "/z/"]);
+  });
+
   test("sortBy sorts by getter function", () => {
     const items = [
       { data: { order: 3 } },

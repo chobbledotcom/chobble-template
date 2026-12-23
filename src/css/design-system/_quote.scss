@@ -35,9 +35,8 @@
     border-radius: 0.75rem;
 
     font-size: $font-size-sm;
-    color: var(--color-contrast-text);
 
-    background: var(--color-link);
+    @include primary-panel;
   }
 
   .add-to-quote {
@@ -47,10 +46,6 @@
       @include input-base;
 
       width: auto;
-    }
-
-    button {
-      @include button-primary;
     }
 
     a[hidden] {
@@ -100,10 +95,6 @@
       @include input-base;
 
       width: 4.5rem;
-    }
-
-    button {
-      @include button-ghost;
     }
   }
 }

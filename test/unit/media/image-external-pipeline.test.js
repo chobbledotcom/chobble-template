@@ -3,7 +3,6 @@ import { computeExternalImageHtml } from "#media/image-external.js";
 import { LQIP_WIDTH } from "#media/image-lqip.js";
 import { expectAsyncThrows } from "#test/test-utils.js";
 
-const imageFn = vi.fn();
 const processFormats = vi.fn(() => Promise.resolve({ raw: true }));
 const prepareLqipMetadata = vi.fn(() =>
   Promise.resolve({
@@ -13,10 +12,6 @@ const prepareLqipMetadata = vi.fn(() =>
 );
 const wrapProcessedImage = vi.fn(() => Promise.resolve("<div>wrapped</div>"));
 
-vi.mock("#media/image-lqip.js", async (importOriginal) => ({
-  ...(await importOriginal()),
-  getEleventyImg: () => Promise.resolve({ default: imageFn }),
-}));
 vi.mock("#media/image-pipeline.js", () => ({
   processFormats: (...args) => processFormats(...args),
   prepareLqipMetadata: (...args) => prepareLqipMetadata(...args),
@@ -39,14 +34,12 @@ describe("computeExternalImageHtml", () => {
 
     expect(result).toBe("<div>wrapped</div>");
 
-    const [passedImageFn, src, imageOptions, widths] =
-      processFormats.mock.calls[0];
-    expect(passedImageFn).toBe(imageFn);
+    const [, src, imageOptions, widths] = processFormats.mock.calls[0];
     expect(src).toBe("https://example.com/pic.jpg");
     expect(widths[0]).toBe(LQIP_WIDTH);
     expect(widths).toContain("400");
 
-    // The filename format eleventy-img will call: slugified alt + a
+    // The external filename format: slugified alt + a
     // short url hash, then per-width naming.
     expect(imageOptions.slug).toBe("sample-picture-58e7ee87");
     expect(
@@ -55,7 +48,6 @@ describe("computeExternalImageHtml", () => {
 
     expect(wrapProcessedImage).toHaveBeenCalledWith(
       { webp: [{ width: 320 }, { width: 800 }] },
-      expect.anything(),
       expect.anything(),
       expect.objectContaining({
         classes: "hero",

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import matter from "gray-matter";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
 import { ROOT_DIR } from "#lib/paths.js";
 import { useSharedSite } from "#test/test-site-factory.js";
@@ -11,7 +11,7 @@ const files = getFiles(
 )
   .filter((path) => !/\/README\.md$/i.test(path))
   .map((path) => {
-    const { data, content } = matter(
+    const { data, content } = parseFrontMatter(
       readFileSync(join(ROOT_DIR, path), "utf8"),
     );
     return { path: path.slice("src/".length), frontmatter: data, content };

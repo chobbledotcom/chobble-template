@@ -1,10 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { configureIconify } from "#media/iconify.js";
+import { configureFilters } from "#eleventy/filters.js";
 import {
   createMockEleventyConfig,
   fs,
   path,
-  withConfiguredMock,
   withMockFetch,
   withSubDirAsync,
 } from "#test/test-utils.js";
@@ -13,19 +12,10 @@ const SAMPLE_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg"><circle r="10"/></svg>';
 const ICONS_SUBDIR = "src/assets/icons/iconify";
 
-// Extract async filters once
 const { icon, renderIcon, socialIcon } =
-  withConfiguredMock(configureIconify)().asyncFilters;
+  createMockEleventyConfig(configureFilters).filters;
 
 describe("iconify", () => {
-  describe("configureIconify", () => {
-    test("Registers icon as an async filter", () => {
-      const mockConfig = createMockEleventyConfig();
-      configureIconify(mockConfig);
-      expect(typeof mockConfig.asyncFilters.icon).toBe("function");
-    });
-  });
-
   describe("icon filter validation", () => {
     test("Throws for non-string input", async () => {
       await expect(icon(123)).rejects.toThrow(/Invalid icon identifier/);
@@ -156,10 +146,6 @@ describe("iconify", () => {
   });
 
   describe("renderIcon filter", () => {
-    test("Registers renderIcon as an async filter", () => {
-      expect(typeof renderIcon).toBe("function");
-    });
-
     test("Returns empty string for falsy values", async () => {
       expect(await renderIcon(null)).toBe("");
       expect(await renderIcon(undefined)).toBe("");
@@ -188,19 +174,16 @@ describe("iconify", () => {
     });
 
     test("Fetches SVG for Iconify IDs via renderIcon", () =>
-      withSubDirAsync("render-iconify", "", async () =>
+      withSubDirAsync("render-iconify", "", async ({ tempDir }) =>
         withMockFetch(SAMPLE_SVG, {}, async () => {
-          const result = await renderIcon("test:icon");
-          expect(result).toBe(SAMPLE_SVG);
+          expect(await renderIcon("test:icon", tempDir)).toBe(SAMPLE_SVG);
+          const cached = path.join(tempDir, ICONS_SUBDIR, "test", "icon.svg");
+          expect(fs.readFileSync(cached, "utf8")).toBe(SAMPLE_SVG);
         }),
       ));
   });
 
   describe("socialIcon filter", () => {
-    test("Registers socialIcon as an async filter", () => {
-      expect(typeof socialIcon).toBe("function");
-    });
-
     test("Throws for platform not in social-icons.json", async () => {
       await expect(socialIcon("NonExistentPlatform")).rejects.toThrow(
         /No social icon defined for "NonExistentPlatform"/,

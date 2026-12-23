@@ -29,43 +29,35 @@ afterEach(() => {
 });
 
 describe("processAndWrapImage in placeholder mode", () => {
-  test(
-    "local images render the placeholder instead of processing",
-    async () => {
-      const { processAndWrapImage } = await importImage({
-        placeholderMode: true,
-      });
-
-      const html = await processAndWrapImage({
-        imageName: "party.jpg",
-        alt: "A party",
-        classes: "hero",
-        returnElement: false,
-        document: null,
-      });
-
-      expect(html).toContain("data:image/png");
-      expect(html).toContain('alt="A party"');
+  test.each([
+    {
+      label: "local images render the placeholder instead of processing",
+      imageName: "party.jpg",
+      alt: "A party",
+      classes: "hero",
     },
-    IMAGE_IMPORT_TIMEOUT,
-  );
-
-  test(
-    "external urls render the placeholder instead of fetching",
-    async () => {
+    {
+      label: "external urls render the placeholder instead of fetching",
+      imageName: "https://example.com/remote.jpg",
+      alt: "Remote",
+    },
+  ])(
+    "$label",
+    async ({ imageName, alt, classes }) => {
       const { processAndWrapImage } = await importImage({
         placeholderMode: true,
       });
 
       const html = await processAndWrapImage({
-        imageName: "https://example.com/remote.jpg",
-        alt: "Remote",
+        imageName,
+        alt,
+        ...(classes && { classes }),
         returnElement: false,
         document: null,
       });
 
       expect(html).toContain("data:image/png");
-      expect(html).toContain('alt="Remote"');
+      expect(html).toContain(`alt="${alt}"`);
     },
     IMAGE_IMPORT_TIMEOUT,
   );

@@ -1,17 +1,23 @@
-import { registerFilters } from "#eleventy/register.js";
-import {
-  createFieldIndexer,
-  createTagCollection,
-} from "#utils/collection-utils.js";
+import { ROOT_DIR } from "#lib/paths.js";
+import { buildDocsReferences } from "#utils/docs-references.js";
+import { groupByWithCache } from "#utils/fp/memoize.js";
 import { normaliseSlug } from "#utils/slug-utils.js";
 
-/** Index guides by category for O(1) lookups, cached per guides array */
-const indexByGuideCategory = createFieldIndexer("guide-category");
+/** @typedef {{data: {"guide-category"?: string, property?: string}}} Guide */
+
+const indexByGuideCategory = groupByWithCache(
+  /** @param {Guide} guide */
+  (guide) => {
+    const category = guide.data["guide-category"];
+    return category ? [normaliseSlug(category)] : [];
+  },
+);
 
 /**
- * @param {import("#lib/types").EleventyCollectionItem[]} guidePages
+ * @template {Guide} T
+ * @param {readonly T[]} guidePages
  * @param {string} categorySlug
- * @returns {import("#lib/types").EleventyCollectionItem[]}
+ * @returns {T[]}
  */
 const guidesByCategory = (guidePages, categorySlug) =>
   indexByGuideCategory(guidePages)[categorySlug] ?? [];
@@ -20,8 +26,9 @@ const guidesByCategory = (guidePages, categorySlug) =>
  * Guide categories or pages with no property of their own, i.e. the ones that
  * belong in a site-wide guide listing rather than a single property's guide.
  *
- * @param {import("#lib/types").EleventyCollectionItem[]} guides
- * @returns {import("#lib/types").EleventyCollectionItem[]}
+ * @template {Guide} T
+ * @param {readonly T[]} guides
+ * @returns {T[]}
  */
 const generalGuides = (guides) =>
   guides.filter((guide) => !guide.data.property);
@@ -32,9 +39,10 @@ const generalGuides = (guides) =>
  * With no property slug (a category that isn't tied to a property) only the
  * general ones are left.
  *
- * @param {import("#lib/types").EleventyCollectionItem[]} guides
+ * @template {Guide} T
+ * @param {readonly T[]} guides
  * @param {string | undefined | null} propertySlug
- * @returns {import("#lib/types").EleventyCollectionItem[]}
+ * @returns {T[]}
  */
 const guidesForProperty = (guides, propertySlug) => {
   if (!propertySlug) return generalGuides(guides);
@@ -45,39 +53,16 @@ const guidesForProperty = (guides, propertySlug) => {
   });
 };
 
-/**
- * The guide collections are registered by the library rather than only by
- * the demo content directory tags, so a child site can delete
- * `src/guide-pages` and `src/guide-categories` without unregistering the
- * collections that shared block templates reference. Both handlers keep the
- * plain tag-collection behavior: every tagged item, in build order.
- *
- * @type {(api: import("#lib/types").EleventyCollectionApi) => import("#lib/types").EleventyCollectionItem[]}
- */
-const createGuidePagesCollection = createTagCollection("guide-pages");
-const createGuideCategoriesCollection = createTagCollection("guide-categories");
-
-/** @param {*} eleventyConfig */
-const configureGuides = (eleventyConfig) => {
-  /* jscpd:ignore-start -- declaration data: registered filter map */
-  registerFilters(eleventyConfig)({
-    guidesByCategory,
-    generalGuides,
-    guidesForProperty,
-  });
-  /* jscpd:ignore-end */
-  eleventyConfig.addCollection("guide-pages", createGuidePagesCollection);
-  eleventyConfig.addCollection(
-    "guide-categories",
-    createGuideCategoriesCollection,
+/** @param {import("#lib/types").UserConfig} config */
+export const configureGuides = (config) => {
+  // Shared templates still need empty collections when a fork drops the guides.
+  for (const tag of ["guide-pages", "guide-categories"]) {
+    config.addCollection(tag, (api) => api.getFilteredByTag(tag));
+  }
+  config.addCollection(
+    "docsReferences",
+    buildDocsReferences.bind(null, ROOT_DIR),
   );
 };
 
-export {
-  configureGuides,
-  createGuideCategoriesCollection,
-  createGuidePagesCollection,
-  generalGuides,
-  guidesByCategory,
-  guidesForProperty,
-};
+export { generalGuides, guidesByCategory, guidesForProperty };

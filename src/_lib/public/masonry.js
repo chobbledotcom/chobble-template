@@ -14,13 +14,27 @@ const BUTTON_SELECTOR = ".button";
 // Cached per font string across layout calls.
 const getCounter = memoize((font) => {
   const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D context unavailable");
   ctx.font = font;
   return varPreLine(ctx).count;
 });
 
+/**
+ * @param {string} text
+ * @param {string} font
+ * @param {number} lineHeight
+ * @param {number} width
+ * @returns {number}
+ */
 export const textHeight = (text, font, lineHeight, width) =>
   getCounter(font)(text, width) * lineHeight;
 
+/**
+ * @param {(number | null)[]} heights
+ * @param {number} gap
+ * @param {number} extraPadding
+ * @returns {number}
+ */
 const sumWithGaps = (heights, gap, extraPadding) => {
   const valid = heights.filter((h) => h !== null);
   const gaps = valid.length > 1 ? gap * (valid.length - 1) : 0;
@@ -30,30 +44,45 @@ const sumWithGaps = (heights, gap, extraPadding) => {
   return total;
 };
 
+/**
+ * @param {() => void} fn
+ * @param {number} delay
+ * @returns {() => void}
+ */
 const debounce = (fn, delay) => {
-  let timer = null;
+  const state = { timer: 0 };
   return () => {
-    clearTimeout(timer);
-    timer = setTimeout(fn, delay);
+    clearTimeout(state.timer);
+    state.timer = setTimeout(fn, delay);
   };
 };
 
 onReady(() => {
+  /** @param {Element} el */
   const getFont = (el) => {
     const s = getComputedStyle(el);
     return `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
   };
 
+  /** @param {Element} el */
   const getLineHeight = (el) =>
     Number.parseFloat(getComputedStyle(el).lineHeight);
 
+  /**
+   * @param {Element} el
+   * @param {number} width
+   */
   const elTextHeight = (el, width) => {
     const text = (el.textContent || "").trim().replace("\n", " ");
     const h = textHeight(text, getFont(el), getLineHeight(el), width);
-    el.dataset.height = h;
+    if (el instanceof HTMLElement) el.dataset.height = String(h);
     return h;
   };
 
+  /**
+   * @param {number} colWidth
+   * @param {number} gap
+   */
   const createMetrics = (colWidth, gap) => ({
     gap,
     padX: ITEM_PADDING_INLINE * 2,
@@ -61,6 +90,7 @@ onReady(() => {
     contentWidth: colWidth - ITEM_PADDING_INLINE * 2,
   });
 
+  /** @param {Element} el */
   const parseAspectRatio = (el) => {
     const match = (el.getAttribute("style") || "").match(
       /aspect-ratio:\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/,
@@ -70,26 +100,43 @@ onReady(() => {
     return h > 0 ? Number.parseFloat(match[1]) / h : null;
   };
 
+  /**
+   * @param {Element} card
+   * @param {number} colWidth
+   */
   const measureImageHeight = (card, colWidth) => {
     const imageWrapper = card.querySelector(".image-wrapper");
     if (!imageWrapper) return null;
     const ratio = parseAspectRatio(imageWrapper);
     const h = ratio ? colWidth / ratio : null;
-    imageWrapper.dataset.height = h;
+    if (imageWrapper instanceof HTMLElement)
+      imageWrapper.dataset.height = String(h);
     return h;
   };
 
-  const isContentChild = (buttonEl) => (el) =>
+  /** @param {Element | null} buttonEl */
+  const isContentChild = (buttonEl) => /** @param {Element} el */ (el) =>
     !el.classList.contains("image-link") && el !== buttonEl;
 
+  /** @param {Element | null} buttonEl */
   const buttonHeightOf = (buttonEl) =>
     buttonEl ? Number.parseFloat(getComputedStyle(buttonEl).height) : null;
 
+  /**
+   * @param {number | null} imgHeight
+   * @param {boolean} hasContent
+   * @param {{ gap: number, padX: number, padY: number, contentWidth: number }} metrics
+   */
   const extraPaddingFor = (imgHeight, hasContent, metrics) => {
     if (!imgHeight) return metrics.padY;
     return hasContent ? metrics.padY / 2 + metrics.gap : 0;
   };
 
+  /**
+   * @param {HTMLElement} card
+   * @param {{ gap: number, padX: number, padY: number, contentWidth: number }} metrics
+   * @param {number} colWidth
+   */
   const measureItemCard = (card, metrics, colWidth) => {
     const imgHeight = measureImageHeight(card, colWidth);
     const buttonEl = card.querySelector(BUTTON_SELECTOR);
@@ -109,6 +156,11 @@ onReady(() => {
     );
   };
 
+  /**
+   * @param {number} maxH
+   * @param {number} cardCount
+   * @param {Element} container
+   */
   const ensureValidHeight = (maxH, cardCount, container) => {
     if (!maxH || maxH <= GAP) {
       throw new Error(
@@ -119,8 +171,11 @@ onReady(() => {
     }
   };
 
+  /** @param {HTMLElement} container */
   const placeCards = (container) => {
-    const cards = [...container.querySelectorAll(":scope > li")];
+    const cards = [...container.querySelectorAll(":scope > li")].filter(
+      (el) => el instanceof HTMLElement,
+    );
     if (cards.length === 0) return;
 
     const colCount =
@@ -153,7 +208,9 @@ onReady(() => {
   if (containers.length === 0) return;
 
   const layoutAll = () => {
-    for (const container of containers) placeCards(container);
+    for (const container of containers) {
+      if (container instanceof HTMLElement) placeCards(container);
+    }
   };
 
   layoutAll();

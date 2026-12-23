@@ -32,10 +32,9 @@ const transformEntries = (transform) => (obj) =>
  * Curried object transformation -> returns new object
  * Callback must return [newKey, newValue] tuple
  * @template V
- * @template K2 extends string
  * @template V2
- * @param {(key: string, value: V) => [K2, V2]} fn - Transform function
- * @returns {(obj: Record<string, V>) => Record<K2, V2>} Function that transforms object
+ * @param {(key: string, value: V) => [string, V2]} fn - Transform function
+ * @returns {(obj: Record<string, V>) => Record<string, V2>} Function that transforms object
  * @example
  * mapObject((k, v) => [k.toUpperCase(), v * 2])({ a: 1 }) // { A: 2 }
  */

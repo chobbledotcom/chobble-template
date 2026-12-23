@@ -41,20 +41,33 @@ const estimateWidthCh = (text) => {
   return Math.round(total * 10) / 10;
 };
 
+/** @typedef {import("#lib/types").HappyDOMDocument} HappyDOMDocument */
+/** @typedef {import("#lib/types").HappyDOMElement} HappyDOMElement */
+/** @typedef {import("#lib/types").HappyDOMHTMLElement} HappyDOMHTMLElement */
+
 /**
  * Encrypt all mailto: links in a parsed DOM document.
- * @param {*} document
+ * @param {HappyDOMDocument} document
  */
 const encryptEmails = (document) => {
+  /**
+   * Narrow a happy-dom Element to one with inline style support without a
+   * cross-realm instanceof check.
+   * @param {HappyDOMElement} el
+   * @returns {el is HappyDOMHTMLElement}
+   */
+  const isHtmlElement = (el) => "style" in el;
+
   for (const link of document.querySelectorAll('a[href^="mailto:"]')) {
     const plainText = link.textContent.trim();
+    const href = link.getAttribute("href");
     const encryptedHtml = encrypt(link.innerHTML, keyBytes);
     link.setAttribute(
       "href",
-      `#${encrypt(link.getAttribute("href"), keyBytes)}`,
+      `#${encrypt(href === null ? "" : href, keyBytes)}`,
     );
     link.setAttribute("data-decrypt-link", encryptedHtml);
-    if (plainText) {
+    if (plainText && isHtmlElement(link)) {
       link.style.setProperty(
         "--decrypt-width",
         `${estimateWidthCh(plainText)}ch`,

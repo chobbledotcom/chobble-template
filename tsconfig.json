@@ -8,6 +8,7 @@
     "target": "ES2022",
     "lib": [
       "ES2024",
+      "ESNext.Array",
       "DOM",
       "DOM.Iterable"
     ],
@@ -16,7 +17,7 @@
     ],
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "baseUrl": ".",
+    "strict": true,
     "paths": {
       "#data/*": [
         "./src/_data/*"
@@ -32,6 +33,9 @@
       ],
       "#eleventy/*": [
         "./src/_lib/eleventy/*"
+      ],
+      "#engine/*": [
+        "./engine/src/*"
       ],
       "#build/*": [
         "./src/_lib/build/*"
@@ -53,13 +57,24 @@
       ],
       "#scripts/*": [
         "./scripts/*"
-      ],
-      "#bin/*": [
-        "./bin/*"
       ]
     }
   },
+  "contentMappers": [
+    {
+      "package": "@chobble/content-mapper",
+      "include": ["**/.pages.yml", "**/*.html", "**/*.liquid", "**/*.md", "**/*.yaml", "**/*.yml", "**/*.css", "**/*.scss"]
+    }
+  ],
   "include": [
+    ".pages.yml",
+    "src/**/*.html",
+    "src/**/*.liquid",
+    "src/**/*.md",
+    "src/**/*.yaml",
+    "src/**/*.yml",
+    "src/css/**/*.css",
+    "src/css/**/*.scss",
     "src/**/*.js",
     "src/_lib/types/**/*.d.ts",
     ".eleventy.js",

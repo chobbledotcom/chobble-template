@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import matter from "gray-matter";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
 import MarkdownIt from "markdown-it";
 import { parseAllDocuments } from "yaml";
 import { ROOT_DIR } from "#lib/paths.js";
@@ -47,7 +47,7 @@ export const assertDocumentationTarget = (root, target, location) => {
 
 const parseProse = (source) =>
   new DOMParser().parseFromString(
-    markdown.render(matter(source).content),
+    markdown.render(parseFrontMatter(source).content),
     "text/html",
   );
 
@@ -158,7 +158,7 @@ const yamlExamples = ({ location, code, designated = false }) => {
  */
 export const extractDocumentationExamples = (file, source) => {
   if (file === canonicalReference) return [];
-  const { content, data } = matter(source);
+  const { content, data } = parseFrontMatter(source);
   const frontmatterLines =
     source.slice(0, source.length - content.length).split("\n").length - 1;
   const fences = markdown

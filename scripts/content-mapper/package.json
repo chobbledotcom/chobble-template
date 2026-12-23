@@ -1,0 +1,13 @@
+{
+	"name": "@chobble/content-mapper",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"typescript": {
+		"contentMapper": {
+			"exec": ["node", "../content-mapper.js"],
+			"extensions": [".yml", ".yaml", ".md", ".html", ".liquid", ".css", ".scss"],
+			"dynamicConfig": true
+		}
+	}
+}

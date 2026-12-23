@@ -236,7 +236,7 @@ describe("test-site-factory", () => {
   // Build error handling (needs separate site with broken config)
   // =========================================================================
   describe("build error handling", () => {
-    test("build throws error with stderr when Eleventy build fails", async () => {
+    test("build reports the original configuration error", async () => {
       await withSetupTestSite({ files: defaultTestFiles }, async (site) => {
         // Create an invalid .eleventy.js to force a build failure
         const invalidConfig = `
@@ -252,9 +252,7 @@ describe("test-site-factory", () => {
 
         // Build should fail and throw an error
         const error = await expectAsyncThrows(() => site.build());
-        expect(error.message).toContain("Eleventy build failed");
-        // Error should include stdout or stderr
-        expect(error.stdout || error.stderr).toBeTruthy();
+        expect(error.message).toContain("Intentional error for testing");
       });
       // Spawns a real Eleventy build that reports its own failure; under the
       // full suite's parallel lanes that exceeds the default timeout

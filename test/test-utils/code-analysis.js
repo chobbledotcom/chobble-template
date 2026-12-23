@@ -291,10 +291,4 @@ const extractFunctions = (source) => {
   return finalState.functions;
 };
 
-export {
-  ALWAYS_SKIP,
-  createExtractor,
-  extractFunctions,
-  findFiles,
-  memoizedFileGetter,
-};
+export { createExtractor, extractFunctions, findFiles, memoizedFileGetter };

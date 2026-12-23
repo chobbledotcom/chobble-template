@@ -10,7 +10,7 @@
 // the dialog's dataset (data-index). Handler identities are created once at
 // module level so rebind can dedupe them across repeated initialisation;
 // handlers read their target from event.currentTarget.
-import { createElement } from "#public/utils/dom.js";
+import { closestHtml, createElement } from "#public/utils/dom.js";
 
 /* jscpd:ignore-start -- declaration data: popup selector constants */
 const TRACK = "[data-popup-track]";
@@ -24,53 +24,109 @@ const THUMB = "[data-popup-thumb]";
 const SLIDE_SIZES = "100vw";
 const THUMB_SIZES = "auto, 96px";
 
+/** @type {HTMLElement | null} */
 let returnFocusTo = null;
 
+/**
+ * @param {number} index
+ * @param {number} total
+ */
 const clampIndex = (index, total) =>
   Math.min(Math.max(index, 0), Math.max(total - 1, 0));
 
-const getDialog = () => document.getElementById("image-popup");
-const getTrack = (dialog) => dialog.querySelector(TRACK);
-const getThumbs = (dialog) => dialog.querySelector(THUMBS);
+const getDialog = () => {
+  const el = document.getElementById("image-popup");
+  return el instanceof HTMLDialogElement ? el : null;
+};
+/**
+ * @param {HTMLDialogElement} dialog
+ * @param {string} selector
+ * @param {string} name
+ */
+const requireElement = (dialog, selector, name) => {
+  const el = dialog.querySelector(selector);
+  if (!(el instanceof HTMLElement)) throw new Error(`Missing popup ${name}`);
+  return el;
+};
+/** @param {HTMLDialogElement} dialog */
+const getTrack = (dialog) => requireElement(dialog, TRACK, "track");
+/** @param {HTMLDialogElement} dialog */
+const getThumbs = (dialog) => requireElement(dialog, THUMBS, "thumbs");
+/** @param {HTMLDialogElement} dialog */
 const getSlides = (dialog) => [...getTrack(dialog).children];
 
-const getCurrentIndex = (dialog) => Number.parseInt(dialog.dataset.index, 10);
+/** @param {HTMLDialogElement} dialog */
+const getCurrentIndex = (dialog) =>
+  Number.parseInt(dialog.dataset.index || "", 10);
 
+/**
+ * @param {ParentNode} root
+ * @param {string} sizes
+ */
 const setImageSizes = (root, sizes) => {
   for (const el of root.querySelectorAll("[srcset][sizes]")) {
     el.setAttribute("sizes", sizes);
   }
 };
 
+/** @param {Element | undefined} slide */
 const eagerLoadSlide = (slide) => {
   const img = slide?.querySelector('img[loading="lazy"]');
-  if (!img) return;
+  if (!img || !slide) return;
   setImageSizes(slide, SLIDE_SIZES);
   if (!img.hasAttribute("srcset")) img.removeAttribute("sizes");
   img.setAttribute("loading", "eager");
 };
 
+/**
+ * @param {HTMLDialogElement} dialog
+ * @param {number} index
+ */
 const setCurrentIndex = (dialog, index) => {
+  /**
+   * @param {ParentNode} root
+   * @param {string} selector
+   */
+  const queryHtmlAll = (root, selector) =>
+    [...root.querySelectorAll(selector)].filter(
+      (el) => el instanceof HTMLElement,
+    );
+
+  /**
+   * @param {HTMLDialogElement} dialog
+   * @param {number} index
+   */
   const updateThumbs = (dialog, index) => {
+    /**
+     * @param {HTMLElement} thumbs
+     * @param {HTMLElement} thumb
+     */
     const centerThumb = (thumbs, thumb) => {
       thumbs.scrollTo({
         left: thumb.offsetLeft - (thumbs.clientWidth - thumb.offsetWidth) / 2,
       });
     };
 
-    for (const thumb of getThumbs(dialog).querySelectorAll(THUMB)) {
-      const isCurrent = Number.parseInt(thumb.dataset.index, 10) === index;
+    const thumbs = getThumbs(dialog);
+    for (const thumb of queryHtmlAll(thumbs, THUMB)) {
+      const isCurrent =
+        Number.parseInt(thumb.dataset.index || "", 10) === index;
       if (isCurrent) {
         thumb.setAttribute("aria-current", "true");
-        centerThumb(getThumbs(dialog), thumb);
+        centerThumb(thumbs, thumb);
       } else {
         thumb.removeAttribute("aria-current");
       }
     }
   };
 
+  /**
+   * @param {HTMLDialogElement} dialog
+   * @param {number} index
+   * @param {number} total
+   */
   const updateNav = (dialog, index, total) => {
-    for (const nav of dialog.querySelectorAll(NAV)) {
+    for (const nav of queryHtmlAll(dialog, NAV)) {
       const atEnd =
         nav.dataset.nav === "prev" ? index <= 0 : index >= total - 1;
       nav.setAttribute("aria-disabled", String(atEnd));
@@ -79,8 +135,8 @@ const setCurrentIndex = (dialog, index) => {
 
   const slides = getSlides(dialog);
   dialog.dataset.index = String(index);
-  dialog.querySelector(STATUS).textContent =
-    `Image ${index + 1} of ${slides.length}`;
+  const status = dialog.querySelector(STATUS);
+  if (status) status.textContent = `Image ${index + 1} of ${slides.length}`;
   updateNav(dialog, index, slides.length);
   updateThumbs(dialog, index);
 
@@ -91,23 +147,44 @@ const setCurrentIndex = (dialog, index) => {
 };
 
 // "auto" defers to the track's CSS scroll-behavior (instant under reduced motion).
+/**
+ * @param {HTMLDialogElement} dialog
+ * @param {number} index
+ * @param {ScrollBehavior} [behavior]
+ */
 const scrollToSlide = (dialog, index, behavior = "auto") => {
   const track = getTrack(dialog);
   track.scrollTo({ left: index * track.clientWidth, behavior });
 };
 
+/**
+ * @param {HTMLDialogElement} dialog
+ * @param {number} index
+ */
 const goTo = (dialog, index) => {
   const clamped = clampIndex(index, getSlides(dialog).length);
   setCurrentIndex(dialog, clamped);
   scrollToSlide(dialog, clamped);
 };
 
+/**
+ * @param {HTMLDialogElement} dialog
+ * @param {number} direction
+ */
 const navigate = (dialog, direction) =>
   goTo(dialog, getCurrentIndex(dialog) + direction);
 
+/**
+ * @param {{ wrappers: Element[], startIndex: number, trigger: HTMLElement | null }} options
+ */
 export const openImagePopup = ({ wrappers, startIndex, trigger }) => {
+  /**
+   * @param {HTMLDialogElement} dialog
+   * @param {Element[]} wrappers
+   */
   const populate = (dialog, wrappers) => {
     // The contain-fitted LQIP background peeks out past the loaded image as a halo.
+    /** @param {HTMLElement} clone */
     const clearLqipOnLoad = (clone) => {
       const img = clone.querySelector("img");
       if (!img) return;
@@ -116,14 +193,22 @@ export const openImagePopup = ({ wrappers, startIndex, trigger }) => {
       else img.addEventListener("load", clear, { once: true });
     };
 
+    /** @param {Element} wrapper */
     const buildSlide = (wrapper) => {
       const slide = createElement("div", "popup-slide");
       const clone = wrapper.cloneNode(true);
-      clearLqipOnLoad(clone);
-      slide.appendChild(clone);
+      if (clone instanceof HTMLElement) {
+        clearLqipOnLoad(clone);
+        slide.appendChild(clone);
+      }
       return slide;
     };
 
+    /**
+     * @param {Element} wrapper
+     * @param {number} index
+     * @param {number} total
+     */
     const buildThumb = (wrapper, index, total) => {
       const li = createElement("li", "");
       const button = createElement("button", "popup-thumb");
@@ -134,8 +219,10 @@ export const openImagePopup = ({ wrappers, startIndex, trigger }) => {
       const position = `Show image ${index + 1} of ${total}`;
       button.setAttribute("aria-label", alt ? `${position}: ${alt}` : position);
       const clone = wrapper.cloneNode(true);
-      setImageSizes(clone, THUMB_SIZES);
-      button.appendChild(clone);
+      if (clone instanceof Element) {
+        setImageSizes(clone, THUMB_SIZES);
+        button.appendChild(clone);
+      }
       li.appendChild(button);
       return li;
     };
@@ -149,7 +236,9 @@ export const openImagePopup = ({ wrappers, startIndex, trigger }) => {
         ? wrappers.map((w, i) => buildThumb(w, i, wrappers.length))
         : []),
     );
-    for (const nav of dialog.querySelectorAll(NAV)) nav.hidden = !hasMultiple;
+    for (const nav of dialog.querySelectorAll(NAV)) {
+      if (nav instanceof HTMLElement) nav.hidden = !hasMultiple;
+    }
   };
 
   const dialog = getDialog();
@@ -162,6 +251,7 @@ export const openImagePopup = ({ wrappers, startIndex, trigger }) => {
   scrollToSlide(dialog, getCurrentIndex(dialog), "instant");
 };
 
+/** @type {Record<string, (dialog: HTMLDialogElement) => void>} */
 const KEY_ACTIONS = {
   ArrowLeft: (dialog) => navigate(dialog, -1),
   ArrowRight: (dialog) => navigate(dialog, 1),
@@ -170,45 +260,69 @@ const KEY_ACTIONS = {
 };
 
 /** Re-bind one event so repeated initialisation never stacks handlers. */
-const rebind = (target) => (eventName, handler, options) => {
-  target.removeEventListener(eventName, handler);
-  target.addEventListener(eventName, handler, options);
-};
+/** @param {EventTarget} target */
+const rebind =
+  (target) =>
+  /**
+   * @param {string} eventName
+   * @param {EventListener} handler
+   * @param {AddEventListenerOptions} [options]
+   */
+  (eventName, handler, options) => {
+    target.removeEventListener(eventName, handler);
+    target.addEventListener(eventName, handler, options);
+  };
 
 const dialogHandlers = {
+  /** @param {Event} event */
   click: (event) => {
+    /**
+     * @param {HTMLDialogElement} dialog
+     * @param {HTMLElement} nav
+     */
     const handleNavClick = (dialog, nav) => {
       if (nav.getAttribute("aria-disabled") === "true") return;
       navigate(dialog, nav.dataset.nav === "prev" ? -1 : 1);
     };
-    const shouldClose = (event) =>
-      Boolean(event.target.closest(CLOSE)) || !event.target.closest(THUMBS);
+    /** @param {Element} target */
+    const shouldClose = (target) =>
+      Boolean(target.closest(CLOSE)) || !target.closest(THUMBS);
 
-    const nav = event.target.closest(NAV);
+    if (!(event.currentTarget instanceof HTMLDialogElement)) return;
+    const nav = closestHtml(event, NAV);
     if (nav) return handleNavClick(event.currentTarget, nav);
-    const thumb = event.target.closest(THUMB);
+    const thumb = closestHtml(event, THUMB);
     if (thumb) {
       return goTo(
         event.currentTarget,
-        Number.parseInt(thumb.dataset.index, 10),
+        Number.parseInt(thumb.dataset.index || "", 10),
       );
     }
-    if (shouldClose(event)) return event.currentTarget.close();
+    if (event.target instanceof Element && shouldClose(event.target)) {
+      return event.currentTarget.close();
+    }
   },
+  /** @param {Event} event */
   keydown: (event) => {
+    if (!(event instanceof KeyboardEvent)) return;
+    if (!(event.currentTarget instanceof HTMLDialogElement)) return;
     const action = KEY_ACTIONS[event.key];
     if (!action) return;
     event.preventDefault();
     action(event.currentTarget);
   },
+  /** @param {Event} event */
   close: (event) => {
+    if (!(event.currentTarget instanceof HTMLDialogElement)) return;
     getTrack(event.currentTarget).replaceChildren();
     getThumbs(event.currentTarget).replaceChildren();
     delete event.currentTarget.dataset.index;
     if (returnFocusTo?.isConnected) returnFocusTo.focus();
     returnFocusTo = null;
   },
+  /** @param {Event} event */
   scroll: (event) => {
+    /** @param {HTMLDialogElement} dialog */
     const syncFromScroll = (dialog) => {
       const track = getTrack(dialog);
       if (!track.clientWidth) return;
@@ -219,7 +333,11 @@ const dialogHandlers = {
       if (index !== getCurrentIndex(dialog)) setCurrentIndex(dialog, index);
     };
 
-    syncFromScroll(event.currentTarget.closest("dialog"));
+    const dialog =
+      event.currentTarget instanceof Element
+        ? event.currentTarget.closest("dialog")
+        : null;
+    if (dialog instanceof HTMLDialogElement) syncFromScroll(dialog);
   },
 };
 

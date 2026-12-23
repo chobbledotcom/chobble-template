@@ -45,7 +45,8 @@ export const linePrice = (days) => (item) => {
  */
 export const quoteTotal = (items, days) => {
   const prices = items.map(linePrice(days));
-  return prices.includes(null)
-    ? null
-    : prices.reduce((sum, price) => sum + price, 0);
+  const validPrices = prices.filter((price) => price !== null);
+  return validPrices.length === prices.length
+    ? validPrices.reduce((sum, price) => sum + price, 0)
+    : null;
 };

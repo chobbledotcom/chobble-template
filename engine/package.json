@@ -1,0 +1,45 @@
+{
+	"name": "@chobble/engine",
+	"version": "4.0.0-alpha.10+chobble.1",
+	"private": true,
+	"description": "Chobble's Node-only fork of Eleventy",
+	"license": "MIT",
+	"upstream": {
+		"package": "@11ty/eleventy@4.0.0-alpha.10",
+		"source": "https://github.com/11ty/buildawesome/tree/f77b4cb34e54848d1a606485a462d077c646a20b",
+		"integrity": "sha512-yAJ3L9l+5GtFZ9c4Zu9dJEUGbxSKGwK7mQDeaZNlNewny9APUHdW8xaPIip5140xvlL7QRFRct1GdPNg93kVGg=="
+	},
+	"type": "module",
+	"exports": {
+		".": "./src/Core.js",
+		"./cli": {
+			"types": "./types/cli.d.ts",
+			"default": "./cli.js"
+		},
+		"./dev-server": {
+			"types": "./dev-server/types/server.d.ts",
+			"default": "./dev-server/server.js"
+		},
+		"./front-matter": {
+			"types": "./types/front-matter.d.ts",
+			"default": "./src/FrontMatter.js"
+		},
+		"./markdown": {
+			"types": "./types/markdown.d.ts",
+			"default": "./src/Engines/Markdown.js"
+		},
+		"./UserConfig": { "types": "./types/UserConfig.d.ts" }
+	},
+	"engines": { "node": ">=22.15" },
+	"dependencies": {
+		"@chobble/dev-server": "file:dev-server",
+		"chokidar": "^5.0.0",
+		"htmlparser2": "^7.2.0",
+		"liquidjs": "^10.27.1",
+		"markdown-it": "^14.2.0",
+		"parse-srcset": "^1.0.2",
+		"picomatch": "^4.0.4",
+		"tinyglobby": "^0.2.17",
+		"yaml": "^2.8.3"
+	}
+}

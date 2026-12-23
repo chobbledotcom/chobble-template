@@ -24,12 +24,12 @@ details, read [package.json](../../package.json) for scripts and import aliases,
 | `build/` | JavaScript bundling, SCSS/theme compilation, build validation |
 | `collections/` | Domain collections, normalized content defaults, navigation |
 | `config/` | Configuration helpers and startup validation used by data files |
-| `eleventy/` | Plugin registration, filters, block rendering, collection validation |
+| `eleventy/` | Filters, block rendering, collection validation |
 | `media/` | Responsive image processing, cropping/LQIP, icons, asset handling |
 | `public/` | Browser code bundled through `bundle.js` |
 | `transforms/` | HTML output transforms applied by `eleventy/html-transform.js` |
 | `utils/` | Shared utilities, block schemas, i18n, structured data, generic `fp/` helpers |
-| `types/` | Shared JSDoc/TypeScript definitions, including generated CMS types |
+| `types/` | Shared JSDoc/TypeScript definitions, including types imported from `.pages.yml` |
 
 ## Integration Points
 

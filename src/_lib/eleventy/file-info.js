@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { memoize } from "#utils/fp/memoize.js";
+import { downloadSrcRelative } from "#utils/reference-paths.js";
 
 /**
  * Build-time file metadata for the `downloads` block.
@@ -50,7 +51,7 @@ const readFileInfo = memoize(
    * @param {string} baseDir
    */
   (urlPath, baseDir) => {
-    const cleaned = String(urlPath).replace(/^\//, "");
+    const cleaned = downloadSrcRelative(urlPath);
     const fullPath = path.join(baseDir, "src", cleaned);
     if (!fs.existsSync(fullPath)) {
       throw new Error(

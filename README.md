@@ -1,7 +1,7 @@
 # Chobble Template
 
 A static-site template for small informational and marketing sites, built on
-[Eleventy](https://www.11ty.dev/) and Node.js. Pages are
+Node.js and Chobble's [local fork](engine/) of [Eleventy](https://www.11ty.dev/). Pages are
 assembled from composable, schema-validated content blocks written in YAML
 frontmatter, so engineering-adjacent authors (and AI assistants) can build and
 edit pages without touching templates.
@@ -47,7 +47,7 @@ staying plain markdown in the repository for agents and forks.
   [languages reference](skills/chobble-template-site-builder/references/i18n.md).
 - **Theming** — CSS custom properties throughout, prebuilt themes, a
   visual theme editor at `/theme-editor/` with export.
-- **Images** — responsive `srcset` via eleventy-img, base64 LQIP placeholders,
+- **Images** — responsive `srcset` via `@chobble/image`, base64 LQIP placeholders,
   aspect-ratio cropping, unused-image detection.
 - **Accessibility** — `npm test` checks every built page with axe-core's
   automated WCAG 2.2 AA rules, including gallery coverage for blocks that
@@ -171,10 +171,9 @@ there is something new.
 The repo ships a deploy workflow (`.github/workflows/build-and-deploy.yaml`)
 that builds and deploys on every push to `main`, and builds pull requests
 without deploying, so a broken change fails before it is merged. It deploys
-[Bunny Sites](https://bunny.net/) with Bunny's own deploy action. The steps
-themselves live in the
-[shared workflow](https://github.com/chobbledotcom/chobble-client/blob/main/.github/workflows/shared-build-and-deploy.yml)
-every Chobble site builds with, which this one calls.
+to [Bunny Sites](https://bunny.net/) with Bunny's own deploy action. The
+workflow runs `npm ci` and `npm run build` directly in this repository.
+Fetch Reviews calls the same workflow with the commit containing new reviews.
 
 One-time setup: create the Bunny Site, then add these repository secrets
 under **Settings → Secrets and variables → Actions**:
@@ -224,8 +223,9 @@ import aliases, [biome.json](biome.json) for lint configuration, and the
 useful tests rather than just pass the checks, read the authored
 [test quality criteria](test/TEST-QUALITY-CRITERIA.md).
 
-Run `npm run generate-references` to refresh both generated references,
-`.pages.yml`, and the CMS types from their sources and saved CMS configuration.
+Run `npm run generate-references` to refresh both generated references and
+`.pages.yml` from their sources and saved CMS configuration. TypeScript reads
+CMS types directly from `.pages.yml` during type checking.
 The individual generator commands remain available for focused updates.
 
 ## License

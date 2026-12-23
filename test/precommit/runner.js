@@ -21,8 +21,8 @@ import {
   currentTerminalState,
 } from "#test/precommit/terminal.js";
 import {
-  extractErrorsFromOutput,
-  printTruncatedList,
+  printOutputTail,
+  printStepErrorSummary,
 } from "#test/test-runner-utils.js";
 
 const isVerbose = () => process.argv.includes("--verbose");
@@ -115,26 +115,9 @@ export const runStep = async (step, showProgress) => {
   }
 
   finishStep(result);
-
-  const errors = [
-    ...extractErrorsFromOutput(stdout),
-    ...extractErrorsFromOutput(stderr),
-  ];
-  console.log(`\n${step.name} errors:`);
-  if (errors.length > 0) {
-    printTruncatedList({ moreLabel: "errors" })(errors);
-  } else {
-    // No precommit step runs with --coverage, so a leftover lcov.info can
-    // never explain this failure; show the raw tail instead of stale
-    // coverage gaps.
-    const allOutput = stderr || stdout || "";
-    console.log("  No specific errors extracted. Last 15 lines of output:");
-    const lastLines = allOutput
-      .split("\n")
-      .slice(-15)
-      .filter((l) => l.trim());
-    for (const line of lastLines) console.log(`  ${line}`);
-  }
+  printStepErrorSummary(step.name, stdout, stderr, () =>
+    printOutputTail(stderr || stdout || ""),
+  );
   return false;
 };
 

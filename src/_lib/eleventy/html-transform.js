@@ -12,7 +12,7 @@
 
 import linkifyHtmlLib from "linkify-html";
 import { FAST_INACCURATE_BUILDS } from "#build/build-mode.js";
-import configModule from "#data/config.js";
+import getConfig from "#data/config.js";
 import linksMap from "#data/links.json" with { type: "json" };
 import { encryptEmails, hasMailtoLinks } from "#transforms/encrypt-emails.js";
 import { addExternalLinkAttrs } from "#transforms/external-links.js";
@@ -35,12 +35,9 @@ import {
   hasTableOfContents,
   processTableOfContents,
 } from "#transforms/table-of-contents.js";
-import { memoize } from "#utils/fp/memoize.js";
 import { loadDOM, withDOMSlot } from "#utils/lazy-dom.js";
 
 /** @typedef {import("#lib/types").SiteConfig} SiteConfig */
-
-const getConfig = memoize(configModule);
 
 /**
  * Check if content requires DOM parsing (has tables, images, phone patterns,
@@ -81,7 +78,7 @@ const applyDomTransforms = (html, config, processAndWrapImage) =>
     // slow: the contents needs the page's final headings, and nothing that
     // follows adds or renames one.
     processTableOfContents(document);
-    await processImages(document, config, processAndWrapImage);
+    await processImages(document, processAndWrapImage);
     encryptEmails(document);
     return dom.serialize();
   });
@@ -122,63 +119,15 @@ const applyStringTransforms = (content, config) => {
 };
 
 /**
- * Check if path is an HTML file
- * @param {unknown} outputPath
- * @returns {outputPath is string}
+ * Process local images before the engine prefixes deployment paths.
+ * @param {import("#lib/types").ProcessImageFn} processAndWrapImage
+ * @returns {(html: string) => string | Promise<string>}
  */
-const isHtmlPath = (outputPath) =>
-  typeof outputPath === "string" && outputPath.endsWith(".html");
-
-/**
- * Create the unified HTML transform
- * @param {import("#lib/types").ProcessImageFn} processAndWrapImage - Image processing function
- * @returns {(content: string, outputPath: string) => Promise<string>}
- */
-const createHtmlTransform =
-  (processAndWrapImage) => async (content, outputPath) => {
-    if (!isHtmlPath(outputPath) || !content) return content;
-
-    const config = await getConfig();
-    const result = applyStringTransforms(content, config);
-
+export const createHtmlTransform = (processAndWrapImage) => {
+  const config = getConfig();
+  return (html) => {
+    const result = applyStringTransforms(html, config);
     if (!needsDomParsing(result, config.phoneNumberLength)) return result;
     return applyDomTransforms(result, config, processAndWrapImage);
   };
-
-/**
- * Run the project transforms inside Eleventy's PostHTML pipeline, before its
- * built-in URL rewriter adds PATH_PREFIX to the final attributes.
- * @param {import("#lib/types").ProcessImageFn} processAndWrapImage
- */
-const createPosthtmlPlugin = (processAndWrapImage) => {
-  const transform = createHtmlTransform(processAndWrapImage);
-  return (/** @type {{ outputPath: string }} */ context) =>
-    /** @param {{ render: (tree: unknown) => string, parser: (html: string) => unknown }} tree */
-    async (tree) => {
-      const result = await transform(tree.render(tree), context.outputPath);
-      return tree.parser(result);
-    };
 };
-
-/**
- * Configure the unified HTML transform for Eleventy
- * @param {import("#lib/types").UserConfig & {
- *   htmlTransformer: {
- *     addPosthtmlPlugin(
- *       extensions: string | string[],
- *       plugin: unknown,
- *       options?: { name?: string; priority?: number },
- *     ): void;
- *   };
- * }} eleventyConfig
- * @param {import("#lib/types").ProcessImageFn} processAndWrapImage - Image processing function
- */
-const configureHtmlTransform = (eleventyConfig, processAndWrapImage) => {
-  eleventyConfig.htmlTransformer.addPosthtmlPlugin(
-    "html",
-    createPosthtmlPlugin(processAndWrapImage),
-    { name: "chobble/html-transform" },
-  );
-};
-
-export { configureHtmlTransform };

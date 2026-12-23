@@ -1,15 +1,8 @@
 // jscpd:ignore-start -- shared @use import block
 @use "../variables" as *;
-@use "../mixins" as *;
 @use "../breakpoints" as breakpoint;
 @use "../nav-mixins" as nav;
 // jscpd:ignore-end
-
-// =============================================================================
-// NAVIGATION
-// =============================================================================
-// Design-system version of navigation. Uses shared nav mixins but applies them
-// within .design-system scope, with design-system variables for spacing/sizing.
 
 .design-system {
   // The nav that stays expanded: no JS, or a collapse_menu setting that does
@@ -60,7 +53,7 @@
   // JavaScript the menu stays expanded.
   // ===========================================================================
 
-  @include nav.nav-collapsed-when("always", $space-sm, $transition-normal);
+  @include nav.collapsed-menu("always");
 
   // ===========================================================================
   // MOBILE NAV (md and below) - layout only
@@ -71,7 +64,7 @@
       scroll-padding-top: 5rem;
     }
 
-    @include nav.nav-collapsed-when("mobile", $space-sm, $transition-normal);
+    @include nav.collapsed-menu("mobile");
 
     &.sticky-mobile-nav {
       padding-top: 5rem;

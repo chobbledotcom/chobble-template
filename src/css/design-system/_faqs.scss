@@ -6,7 +6,16 @@
 
 .design-system {
   .faqs {
-    @include faqs-list;
+    @include flex-col($space-md);
+
+    dt {
+      @include heading-sm;
+    }
+
+    dd {
+      @include body-base($line-height-relaxed);
+      @include muted-text;
+    }
   }
 
   // collapsible: true - one row per question, separated by hairlines, with a

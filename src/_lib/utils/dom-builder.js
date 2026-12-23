@@ -10,7 +10,6 @@ const filterDefinedAttrs = filterObject((_k, v) => v != null);
 
 /**
  * Get shared DOM document instance for building elements
- * @returns {Promise<Document>} Shared document instance
  */
 const getSharedDocument = memoize(async () => {
   const dom = await loadDOM("");
@@ -44,14 +43,14 @@ const createHtml = async (tagName, attributes = {}, children = "") => {
 /**
  * Parse an HTML string into a DOM element
  * @param {string} html - The HTML string to parse
- * @param {Document | null} [document=null] - Optional existing document to use
- * @returns {Promise<Element | null>} The parsed element
+ * @param {import("#lib/types").HappyDOMDocument | null} [document=null] - Optional existing document to use
+ * @returns {Promise<import("#lib/types").HappyDOMElement | null>} The parsed element
  */
 const parseHtml = async (html, document = null) => {
   const doc = document || (await getSharedDocument());
   const template = doc.createElement("template");
   template.innerHTML = html;
-  return template.content.firstElementChild;
+  return Reflect.get(template, "content").firstElementChild;
 };
 
 export { createHtml, parseHtml };

@@ -6,6 +6,11 @@
  *   that toggles the submenu. The <a> stays a normal navigable link.
  */
 
+/**
+ * @param {NodeListOf<Element>} navItems
+ * @param {boolean} canHover
+ * @param {string} submenuLabel
+ */
 const updateNavMode = (navItems, canHover, submenuLabel) => {
   document.body.classList.toggle("nav-can-hover", canHover);
   for (const item of navItems) {
@@ -38,7 +43,7 @@ export const initNavDropdown = () => {
   );
   if (!nav || navItems.length === 0) return;
   // The caret buttons are named in the page language, from navigation.html
-  const submenuLabel = nav.getAttribute("data-submenu-label");
+  const submenuLabel = nav.getAttribute("data-submenu-label") || "";
 
   const hoverQuery = window.matchMedia("(hover: hover)");
   hoverQuery.addEventListener("change", () =>

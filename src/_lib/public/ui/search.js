@@ -8,7 +8,9 @@ const PAGE_SIZE = 10;
  * attribute is absent.
  */
 const pathPrefix = () =>
-  document.querySelector("script[data-path-prefix]")?.dataset.pathPrefix || "/";
+  document
+    .querySelector("script[data-path-prefix]")
+    ?.getAttribute("data-path-prefix") || "/";
 
 export const initSearch = () => {
   const loadPagefind = async () => {
@@ -19,6 +21,7 @@ export const initSearch = () => {
     return pagefind;
   };
 
+  /** @param {PagefindResultData} result */
   const renderResult = (result) => {
     const card = createElement("li", "search-result");
 
@@ -50,8 +53,19 @@ export const initSearch = () => {
     return card;
   };
 
+  /**
+   * @param {{
+   *   list: Element,
+   *   message: Element,
+   *   loadMore: HTMLElement,
+   *   input: HTMLInputElement | null,
+   *   labels: { noResults: string, one: string, other: string },
+   * }} elements
+   */
   const createSearchController = (elements) => {
-    const state = { results: [], shown: 0 };
+    /** @returns {{ results: PagefindSearchResult[], shown: number }} */
+    const createState = () => ({ results: [], shown: 0 });
+    const state = createState();
 
     const showMore = async () => {
       const next = state.results.slice(state.shown, state.shown + PAGE_SIZE);
@@ -63,6 +77,7 @@ export const initSearch = () => {
       elements.loadMore.hidden = state.shown >= state.results.length;
     };
 
+    /** @param {string} query */
     const runSearch = async (query) => {
       const pagefind = await loadPagefind();
       const search = await pagefind.search(query);
@@ -97,35 +112,56 @@ export const initSearch = () => {
   const readQueryParam = () =>
     new URLSearchParams(window.location.search).get("q");
 
+  /**
+   * @param {{ runSearch: (query: string) => Promise<void>, input: HTMLInputElement | null }} controller
+   * @returns {(e: Event) => void}
+   */
   const handleSubmit = (controller) => (e) => {
     e.preventDefault();
     const query = controller.input?.value?.trim();
     if (!query) return;
-    const url = new URL(window.location);
+    const url = new URL(window.location.href);
     url.searchParams.set("q", query);
     window.history.replaceState(null, "", url);
     controller.runSearch(query);
   };
 
-  const container = document.querySelector("#search-results");
-  if (!container) return;
-
-  const form = container.parentElement?.querySelector(".search-box");
-
-  const controller = createSearchController({
-    list: container.querySelector(".search-results-list"),
-    message: container.querySelector(".search-message"),
-    loadMore: container.querySelector(".search-load-more"),
-    input: form?.querySelector("input[type='search']"),
-    labels: {
-      noResults: container.dataset.noResultsLabel,
-      one: container.dataset.resultCountOneLabel,
-      other: container.dataset.resultCountOtherLabel,
-    },
+  /** @param {DOMStringMap} dataset */
+  const readLabels = (dataset) => ({
+    noResults: dataset.noResultsLabel || "",
+    one: dataset.resultCountOneLabel || "",
+    other: dataset.resultCountOtherLabel || "",
   });
 
-  if (form) {
-    form.addEventListener("submit", handleSubmit(controller));
+  /** @param {HTMLElement} container */
+  const readElements = (container) => {
+    const loadMore = container.querySelector(".search-load-more");
+    if (!(loadMore instanceof HTMLElement)) return null;
+    const list = container.querySelector(".search-results-list");
+    const message = container.querySelector(".search-message");
+    if (!list || !message) return null;
+    const form = container.parentElement?.querySelector(".search-box");
+    const input = form?.querySelector("input[type='search']");
+    return {
+      form,
+      elements: {
+        list,
+        message,
+        loadMore,
+        input: input instanceof HTMLInputElement ? input : null,
+        labels: readLabels(container.dataset),
+      },
+    };
+  };
+
+  const container = document.querySelector("#search-results");
+  if (!(container instanceof HTMLElement)) return;
+  const setup = readElements(container);
+  if (!setup) return;
+  const controller = createSearchController(setup.elements);
+
+  if (setup.form) {
+    setup.form.addEventListener("submit", handleSubmit(controller));
   }
 
   const query = readQueryParam();

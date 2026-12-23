@@ -37,7 +37,6 @@ const IMPORT_ALIASES = {
   "#public/": "src/_lib/public/",
   "#test/": "test/",
   "#scripts/": "scripts/",
-  "#bin/": "bin/",
   // NOTE: #transforms/ is deliberately absent for
   // now: resolving them makes this gate see the transform test suites'
   // white-box imports, which need their own refactor before the gate can
@@ -85,11 +84,10 @@ const IMPORT_PATTERN = /import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g;
 //   eleventyConfig.addFilter("name", functionRef)
 //   eleventyConfig.addCollection("name", functionRef)
 //   addDataFilter(eleventyConfig, "name", functionRef)
-//   … and addAsyncFilter, addShortcode, addAsyncShortcode, addTransform
+//   … and addShortcode
 const IDENTIFIER = "[a-zA-Z_$][a-zA-Z0-9_$]*";
 const QUOTED_STRING = `["'][^"']+["']`;
-const ELEVENTY_METHODS =
-  "addFilter|addAsyncFilter|addShortcode|addAsyncShortcode|addCollection|addTransform";
+const ELEVENTY_METHODS = "addFilter|addShortcode|addCollection";
 const ELEVENTY_REGISTRATION_PATTERN = new RegExp(
   [
     // eleventyConfig.addFilter("name", fn)  OR  addDataFilter(config, "name", fn)
@@ -319,8 +317,8 @@ import { orig as alias } from "#utils/test.js";
     });
 
     test("resolves #collections/ alias", () => {
-      expect(resolveImportPath("#collections/products.js")).toBe(
-        "src/_lib/collections/products.js",
+      expect(resolveImportPath("#collections/listings.js")).toBe(
+        "src/_lib/collections/listings.js",
       );
     });
 

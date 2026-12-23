@@ -34,7 +34,7 @@ These recur throughout the system and explain most of its shape:
    contrast and keyboard flow still need human review where automation cannot
    see rendered pixels.
 4. **Generated artifacts have exactly one source.** Block schemas feed the
-   block reference, the PagesCMS config, and the CMS types. The config and
+   block reference and the PagesCMS config. The config and
    site schemas feed the startup validation of `config.json` and
    `site.json`, the config defaults, the CMS site editor, and the tables in
    the Site Builder Reference, alongside `package.json` and the shared CMS
@@ -84,13 +84,18 @@ disagree with reality, regenerate rather than trusting either.
 | `skills/chobble-template-site-builder/` | The Agent Skill: workflow, references, and evals |
 | `.github/workflows/` | CI and the deployment workflows |
 | `.pages.yml` | Generated PagesCMS editing config |
-| `.eleventy.js` | Eleventy entry point: plugin and subsystem registration |
+| `engine/` | Chobble's Node-only fork of Eleventy; [upstream revision](engine/package.json) and [MIT notice](engine/LICENSE) |
+| `engine/dev-server/` | Local fork of Eleventy Dev Server; [upstream revision](engine/dev-server/package.json) and [MIT notice](engine/dev-server/LICENSE) |
+| `.eleventy.js` | Site configuration and subsystem registration |
 | `CLAUDE.md` | Handwritten engineering policy for agents and maintainers |
 
 ## What Happens During A Build
 
-`npm run build` runs `scripts/eleventy-build.js`, a fail-fast wrapper around
-the Eleventy CLI, then checks every internal link. In order:
+`npm run build` runs `scripts/eleventy-build.js` with the local `@chobble/engine`
+package, then checks every internal link. The engine renders Liquid, HTML and
+Markdown pages from one input directory, not a single file or glob. Sass
+sources are not pages or collection members. The engine does not aim to run
+arbitrary Eleventy projects. In order:
 
 1. **Site data validation.** `validateSiteData()` scans the identity files
    for placeholder values before Eleventy starts; then, as Eleventy loads its
@@ -100,12 +105,10 @@ the Eleventy CLI, then checks every internal link. In order:
    `strings.json` label with no default, and incomplete language labels —
    every problem at once, before any page renders.
 2. **Eleventy configuration.** [`.eleventy.js`](.eleventy.js) sets the input
-   (`src/`), output (`_site/`), and layout directories, registers path-prefix
-   URL rewriting, JSON-LD schema output, RSS, and Markdown amendments, then
-   runs each subsystem's `configure*` function — the `CONFIGURATORS` list:
-   blocks, breadcrumbs, filters, navigation, news, guides, images, icons,
-   SCSS, the style and JS bundlers, the HTML transform, and the
-   unused-image report.
+   (`src/`), output (`_site/`), and layout directories, path prefix, SCSS
+   bundle and HTML transform. Its `CONFIGURATORS` list registers the
+   [Liquid filters](src/_lib/eleventy/filters.js), shortcodes, collections
+   and build hooks.
 3. **Collections and defaults.** Each content directory's data is normalized
    in `src/_lib/collections/` (news dates from filenames, navigation keys,
    guide category links), so fork templates read one shape regardless of what
@@ -124,26 +127,36 @@ the Eleventy CLI, then checks every internal link. In order:
    [layouts reference](skills/chobble-template-site-builder/references/layouts.md)
    owns this chain in detail, including the section wrapper and column
    semantics.
-6. **Images.** Block images go through the shared eleventy-img/sharp
-   pipeline: responsive formats and sizes, aspect-ratio cropping, base64 LQIP
-   placeholders, and a content-hash cache under `.image-cache/`. The build
+6. **Images.** Block images go through `@chobble/image` in `image/`, a
+   build-time fork of Eleventy Image using Sharp. It produces responsive
+   formats and sizes, aspect-ratio crops, and base64 LQIP placeholders.
+   Generated variants are cached under `.image-cache/`. The build
    ends with an unused-image report so dead assets cannot accumulate quietly.
 7. **HTML transforms.** Output HTML passes through
    `src/_lib/transforms/` in phases: a fast string phase (URL and email
    linkification, external-link attributes) and a DOM phase that only runs
    when a page actually has tables, phone numbers, or local images to wrap.
-8. **Bundles.** SCSS compiles the design system and the active theme into
-   one stylesheet; browser JavaScript in `src/_lib/public/` bundles with
+   Deployment URL rewriting runs last, so it also covers generated links
+   and responsive images. Non-HTML output bypasses both steps.
+8. **Bundles.** Sass compiles `src/css/design-system-bundle.scss` and its
+   imports into `css/design-system-bundle.css`. In incremental serve mode,
+   editing a Sass partial refreshes the stylesheet without reloading the page.
+   Editing `src/css/theme.scss` also rebuilds and reloads HTML because the
+   theme editor and body classes use its source.
+   Browser JavaScript in `src/_lib/public/` bundles with
    esbuild. Fonts and favicon copy through from `src/assets/`.
 9. **Search and links.** Pagefind indexes the built pages for the static
    `/search/` page, then `npm run check:links` verifies every internal link,
    including `hreflang` targets, against the routes that were actually
    written.
 
-`npm run serve` runs the same wrapper with Eleventy's dev server and
-incremental rebuilds. Both commands fail loudly — the wrapper scans build
-output for error patterns and prints a failure banner rather than exiting
-cleanly on a broken build.
+`npm run serve` starts the local engine with `@chobble/dev-server` and
+incremental rebuilds. Screenshots and Lighthouse use the same server with
+live reload disabled. Pagefind runs after the initial build succeeds.
+Build failures propagate directly from the engine, without parsing CLI logs.
+Use `NODE_DEBUG=chobble:server npm run serve` to trace HTTP requests or
+`NODE_DEBUG=chobble:* npm run serve` for all engine and server diagnostics.
+These traces go to stderr even with `--quiet`.
 
 ## The Content Model
 
@@ -192,7 +205,7 @@ and the saved
 the build validates. `npm run customise-cms` tailors the editor to the
 collections and features a site actually uses (interactive, or
 non-interactive with `--list-collections`, `--list-features`, and `--dry-run`)
-and regenerates the config and its TypeScript declarations together.
+and regenerates `.pages.yml`.
 Markdown fields always use the visual rich-text editor. CMS
 choices control what editors see, not what Eleventy publishes.
 
@@ -241,25 +254,82 @@ compare each artifact against its source and fail on drift:
 | --- | --- | --- |
 | `skills/chobble-template-site-builder/references/blocks.md` | block schemas and canonical examples | `npm run generate-blocks-reference` |
 | `.pages.yml` | block schemas and the saved `cms_config` | `npm run generate-pages-yml` |
-| `src/_lib/types/pages-cms-generated.d.ts` | `.pages.yml` | `npm run generate-cms-types` |
 | `docs/developer-reference.md` | `package.json`, the shared CMS definitions, and the site and config schemas | `npm run generate-developer-reference` |
 
 `npm run generate-references` runs the three generators in order and stops on
 the first failure. After changing a block schema, follow the full protocol in
 the [engineering guide](CLAUDE.md): schema module, template, SCSS partial,
-then regeneration and review of all four artifacts.
+then regeneration and review of all three artifacts.
+
+TypeScript 7.1 reads `.pages.yml` directly through the local content mapper.
+There is no CMS declaration file to regenerate. `npm run typecheck:strict`
+checks `.html`, `.liquid`, `.md`, `.yaml` and `.yml` under `src/`. The
+coverage gate compares that inventory with TypeScript's file list.
+
+In `src/css/`, the mapper checks literal `var(--name)` references, including
+fallbacks, and the Sass `css-var("name", …)` helper against custom properties
+declared in CSS and SCSS. A theme can redefine the same name. This checks names,
+not selector scope or which partials a bundle imports. The build checks the
+compiled bundle, including interpolated names.
+
+The checker validates `blocks` in front matter and standalone YAML against
+the block schemas, even without Liquid. It checks block names, required
+fields, field types and nested keys. You can omit fields with defaults.
+The build still validates rendered content and constraints such as nonblank
+text that TypeScript's string type does not express.
+
+The mapper checks literal snippet, include, image, download, collection and
+`items-array` references against the project's `src/` tree. It also checks
+layouts, thumbnails, galleries, review avatars and guide category references.
+Use a bare snippet name or the path saved by PagesCMS. Liquid-generated
+paths still need a build, as do translated snippet selection and remote
+image availability.
+
+The checker reads Liquid in page bodies, permalinks, `eleventyComputed`
+values and strings nested in `blocks`. Standalone YAML content uses the
+same field names. Other metadata stays literal. Each block string gets
+its own LiquidJS scope without the site's custom tags and filters.
+Diagnostics point back to the authored text, including inside folded YAML.
+A pagination alias is one item for `size: 1` and a list for larger pages;
+`pagination.items` is always a list.
+
+Block templates get their fields and defaults from the block schemas.
+Other partials share the same input contracts with their callers: `include`
+inherits caller assignments and loop bindings, while `render` evaluates in an
+isolated scope receiving only its explicit arguments (`with`, `for … as`, and
+named parameters). `cycle` checks its optional group and every candidate in
+the current scope; unsupported Liquid tags fail explicitly rather than being
+silently skipped. Declare new partial parameters in
+`src/_lib/types/liquid-scope.d.ts`, site-wide values in `liquid-globals.d.ts`
+and filter or shortcode signatures in `liquid-calls.d.ts`. Runtime-selected
+includes and data generated by JavaScript still need render tests.
+The typecheck scripts pass `--runExternalCode`; for editor
+support, use the workspace TypeScript version and allow the mapper in a
+trusted workspace.
 
 ## Quality Gates
 
 `npm test` ([`test/run-tests.js`](test/run-tests.js)) runs checks in parallel
 lanes: code-quality tests; Biome lint; Stylelint for SCSS; knip for dead
-exports; typecheck plus a strict-mode ratchet; copy-paste detection with its
-own deletion-only ratchet; a full build followed by the axe-core WCAG 2.2 AA
-audit of every built page; unit tests with coverage thresholds; and
-integration tests that spawn real Eleventy builds.
+exports; `typecheck` and `typecheck:strict` for `src/`, `scripts/`, `bin/`,
+`.eleventy.js`, templates, content, CSS/SCSS, and `.pages.yml`;
+`typecheck:runtime` (`tsconfig.runtime.json`) for the locally owned
+`@chobble/engine` (`engine/`) and `@chobble/image` (`image/`) runtimes and
+their declarations; copy-paste detection with its own deletion-only ratchet; a
+full build followed by the axe-core WCAG 2.2 AA audit of every built page; unit
+tests with coverage thresholds; and integration tests that spawn real Eleventy
+builds.
 
-Two properties matter as much as the list:
+Verification scope is deliberately split by execution boundary:
 
+- **In-process unit coverage (`vitest.config.js`, `all: false`).** The 100%
+  line and function thresholds cover only modules loaded in-process by
+  `test/unit/**`. They do **not** measure child-process engine builds
+  (`engine/src/**`, `engine/dev-server/**`), `scripts/content-mapper.js`
+  invoked by `tsc`, or browser bundles under `src/_lib/public/**`; those paths
+  are checked statically by `typecheck:runtime` / `typecheck:strict` and
+  behaviorally by `test/integration/**`, compiler tests, `check:links`, and
+  `check:a11y`.
 - **The tests are fork-safe.** They read fixtures from `test/fixtures/`, not
   the fork's own content — in-process imports of `src/_data/*.json` are
   redirected there, and the test-site factory overlays the same fixtures.
@@ -292,7 +362,7 @@ Repository `docs/` publish alongside the site at `/docs/` on that deployment. To
   `src/_lib/utils/block-schema.js`, add the template under
   `src/_includes/design-system/blocks/` and its SCSS partial under
   `src/css/design-system/`, then run `npm run generate-references` and review
-  all four artifacts.
+  all three artifacts.
 - **A new site setting:** declare it in `src/_lib/config/config-schema.js`
   (type, choices, default, description), add it to `SiteConfig` in
   `src/_lib/types/config.d.ts`, read it from the merged `config`, and run
@@ -303,9 +373,11 @@ Repository `docs/` publish alongside the site at `/docs/` on that deployment. To
 - **A new filter:** register it in the central registry in
   `src/_lib/eleventy/filters.js` — a gate checks that registered filters have
   template consumers.
-- **A new collection:** follow the news/guides pattern — directory data and
-  normalization in `src/_lib/collections/`, thin `.11tydata.js` re-exports in
-  the content directory, then CMS choices through the customizer.
+- **A new collection:** define its tags and defaults in
+  `src/_lib/collections/directory-data.js` under its path relative to `src/`.
+  Nested content inherits those defaults. A local `.11tydata.js` can override
+  them. For filtered or sorted listings, see
+  `src/_lib/collections/listings.js`. Add CMS choices through the customizer.
 - **Anything else:** the [engineering guide](CLAUDE.md) owns the change
   workflow, code policy, and testing rules that apply first; this file only
   maps the territory.

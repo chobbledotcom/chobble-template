@@ -183,10 +183,15 @@ export const COMMON_STEPS = {
   lint: { name: "lint", cmd: "npm", args: ["run", "lint"] },
   lintScss: { name: "lint:scss", cmd: "npm", args: ["run", "lint:scss"] },
   typecheck: { name: "typecheck", cmd: "npm", args: ["run", "typecheck"] },
-  typecheckStrict: {
-    name: "typecheck:strict",
+  typecheckRuntime: {
+    name: "typecheck:runtime",
     cmd: "npm",
-    args: ["run", "typecheck:strict"],
+    args: ["run", "typecheck:runtime"],
+  },
+  typecheckPublic: {
+    name: "typecheck:public",
+    cmd: "npm",
+    args: ["run", "typecheck:public"],
   },
   cpd: { name: "cpd", cmd: "npm", args: ["run", "cpd"] },
   cpdRatchet: { name: "cpd:ratchet", cmd: "npm", args: ["run", "cpd:ratchet"] },
@@ -509,12 +514,7 @@ export function printSummary(steps, results, title = "SUMMARY") {
    * specific errors extracted.
    */
   const printGenericFailureBlock = (result, allOutput) => {
-    console.log("  No specific errors extracted. Last 15 lines of output:");
-    const outputLines = allOutput.split("\n");
-    const lastLines = outputLines.slice(-15).filter((l) => l.trim());
-    for (const line of lastLines) {
-      console.log(`  ${line}`);
-    }
+    printOutputTail(allOutput);
     console.log(
       "\n  Run with --verbose to see full output, or check exit code:",
     );
@@ -543,17 +543,9 @@ export function printSummary(steps, results, title = "SUMMARY") {
 
     for (const step of failedSteps) {
       const result = results[step];
-      const errors = [
-        ...extractErrorsFromOutput(result.stdout),
-        ...extractErrorsFromOutput(result.stderr),
-      ];
-
-      console.log(`\n${step} errors:`);
-      if (errors.length > 0) {
-        printTruncatedList({ moreLabel: "errors" })(errors);
-      } else {
-        printStepFailureDiagnostics(result);
-      }
+      printStepErrorSummary(step, result.stdout, result.stderr, () =>
+        printStepFailureDiagnostics(result),
+      );
     }
   }
 
@@ -563,3 +555,39 @@ export function printSummary(steps, results, title = "SUMMARY") {
     process.exit(1);
   }
 }
+
+/**
+ * Print the last 15 non-empty lines of raw step output.
+ * @param {string} allOutput
+ */
+export const printOutputTail = (allOutput) => {
+  console.log("  No specific errors extracted. Last 15 lines of output:");
+  const lastLines = allOutput
+    .split("\n")
+    .slice(-15)
+    .filter((l) => l.trim());
+  for (const line of lastLines) {
+    console.log(`  ${line}`);
+  }
+};
+
+/**
+ * Extract and print error lines for a failed step, calling `onNoErrors`
+ * when no structured errors are found.
+ * @param {string} stepName
+ * @param {string} stdout
+ * @param {string} stderr
+ * @param {() => void} onNoErrors
+ */
+export const printStepErrorSummary = (stepName, stdout, stderr, onNoErrors) => {
+  const errors = [
+    ...extractErrorsFromOutput(stdout),
+    ...extractErrorsFromOutput(stderr),
+  ];
+  console.log(`\n${stepName} errors:`);
+  if (errors.length > 0) {
+    printTruncatedList({ moreLabel: "errors" })(errors);
+  } else {
+    onNoErrors();
+  }
+};

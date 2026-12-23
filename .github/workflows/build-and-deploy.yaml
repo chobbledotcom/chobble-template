@@ -1,39 +1,125 @@
 name: Build and Deploy
 
 on:
-  # main deploys; a pull request only builds, so a broken change fails before
-  # it is merged.
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit pushed by Fetch Reviews
+        type: string
+        required: true
+    secrets:
+      BUNNY_ACCESS_KEY:
+        required: false
+      BUNNY_STORAGE_ZONE_NAME:
+        required: false
+      BUNNY_PRODUCTION_STORAGE_ZONE_NAME:
+        required: false
+      FORMSPARK_ID:
+        required: false
+      BOTPOISON_PUBLIC_KEY:
+        required: false
+      INDEXNOW_KEY:
+        required: false
+      NTFY_TOPIC:
+        required: false
 
-# Let an in-flight deploy finish rather than cancelling it mid-upload.
+# Review updates and pushes share a queue. Never interrupt an upload.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: build-and-deploy-${{ github.ref }}
   cancel-in-progress: false
 
-# The build and deploy steps are the ones every Chobble site shares, kept in
-# chobble-client. `standalone` builds this repository on its own with npm.
-# Secrets are passed by name, not inherited, so a fork in another
-# organisation can call the workflow too.
+permissions:
+  contents: read
+  deployments: write
+
 jobs:
   build:
-    permissions:
-      contents: read
-      deployments: write
-    uses: chobbledotcom/chobble-client/.github/workflows/shared-build-and-deploy.yml@main
-    with:
-      standalone: true
-      runs-on: ubuntu-latest
-    secrets:
-      BUNNY_ACCESS_KEY: ${{ secrets.BUNNY_ACCESS_KEY }}
-      BUNNY_STORAGE_ZONE_NAME: ${{ secrets.BUNNY_STORAGE_ZONE_NAME }}
-      # Older sites kept the site name under this key; the shared workflow
-      # falls back to it when BUNNY_STORAGE_ZONE_NAME is unset.
-      BUNNY_PRODUCTION_STORAGE_ZONE_NAME: ${{ secrets.BUNNY_PRODUCTION_STORAGE_ZONE_NAME }}
-      FORMSPARK_ID: ${{ secrets.FORMSPARK_ID }}
-      BOTPOISON_PUBLIC_KEY: ${{ secrets.BOTPOISON_PUBLIC_KEY }}
-      INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+    runs-on: ubuntu-latest
+    env:
+      BUNNY_SITE: ${{ github.ref == 'refs/heads/main' && (secrets.BUNNY_STORAGE_ZONE_NAME || secrets.BUNNY_PRODUCTION_STORAGE_ZONE_NAME) || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0 # Page dates use git history.
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cache processed images
+        uses: actions/cache@v5
+        with:
+          path: .image-cache
+          key: images-${{ runner.os }}-${{ hashFiles('package-lock.json', 'src/images/**') }}
+          restore-keys: images-${{ runner.os }}-
+
+      - run: npm ci
+
+      - name: Configure forms
+        env:
+          FORMSPARK_ID: ${{ secrets.FORMSPARK_ID }}
+          BOTPOISON_PUBLIC_KEY: ${{ secrets.BOTPOISON_PUBLIC_KEY }}
+        run: |
+          if [ -z "$FORMSPARK_ID$BOTPOISON_PUBLIC_KEY" ]; then exit 0; fi
+          jq --arg form "$FORMSPARK_ID" --arg key "$BOTPOISON_PUBLIC_KEY" '
+            (if $form != "" then .formspark_id = $form else . end)
+            | (if $key != "" then .botpoison_public_key = $key else . end)
+          ' src/_data/config.json > config.tmp.json
+          mv config.tmp.json src/_data/config.json
+
+      - run: npm run build
+
+      - name: Prepare deployment
+        id: publish
+        if: env.BUNNY_SITE != ''
+        env:
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+        run: |
+          if [ -d docs ]; then cp -R docs _site/; fi
+          if [ -n "$INDEXNOW_KEY" ]; then
+            printf '%s\n' "$INDEXNOW_KEY" > "_site/$INDEXNOW_KEY.txt"
+            site=$(jq -er '.url | rtrimstr("/")' src/_data/site.json)
+            echo "sitemap=$site/sitemap.xml" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Bunny Sites
+        if: steps.publish.outcome == 'success'
+        uses: BunnyWay/actions/deploy-site@deploy-site_0.1.1
+        with:
+          site: ${{ env.BUNNY_SITE }}
+          directory: _site
+          api_key: ${{ secrets.BUNNY_ACCESS_KEY }}
+          cli_version: "0.19"
+          deployments: true
+
+      - name: Submit to IndexNow
+        if: steps.publish.outputs.sitemap != ''
+        uses: bojieyang/indexnow-action@v3
+        with:
+          sitemap-location: ${{ steps.publish.outputs.sitemap }}
+          key: ${{ secrets.INDEXNOW_KEY }}
+          since: 1
+          since-unit: day
+
+  notify-failure:
+    needs: build
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+    steps:
+      - name: Notify on failure
+        if: env.NTFY_TOPIC != ''
+        run: |
+          curl --fail --silent --show-error \
+            -H "Click: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -d "Build and Deploy failed: $GITHUB_REPOSITORY ($GITHUB_REF_NAME)" \
+            "https://ntfy.sh/$NTFY_TOPIC"

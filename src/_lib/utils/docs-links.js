@@ -9,6 +9,8 @@
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+import { dirContains } from "#engine/Util/PathNormalizer.js";
+
 /** Where repository files that publish no route are linked. */
 export const GITHUB_BASE = "https://github.com/chobbledotcom/chobble-template";
 
@@ -26,8 +28,9 @@ export const publishedTarget = (target, { sourcePath, routes, rootDir }) => {
   const [path, ...rest] = target.split("#");
   const fragment = rest.length > 0 ? `#${rest.join("#")}` : "";
   const from = resolve(rootDir, dirname(sourcePath));
-  const repoPath = relative(rootDir, resolve(from, path)).split(sep).join("/");
-  if (repoPath.startsWith("..")) {
+  const resolved = resolve(from, path);
+  const repoPath = relative(rootDir, resolved).split(sep).join("/");
+  if (!dirContains(rootDir, resolved)) {
     throw new Error(
       `docs link escapes the repository: ${target} (in ${sourcePath})`,
     );

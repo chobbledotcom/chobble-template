@@ -5,6 +5,7 @@
       "**/*.js",
       "**/*.mjs",
       "!_site",
+      "!image",
       "!coverage",
       "!result",
       "!test/temp-*",
@@ -70,7 +71,10 @@
         "src/_lib/build/**/*.js",
         "**/test/**/*.js",
         "scripts/**/*.js",
-        "bin/**/*.js"
+        "bin/**/*.js",
+        "engine/cli.js",
+        "engine/src/Util/ConsoleLogger.js",
+        "engine/dev-server/client/reload-client.js"
       ],
       "linter": {
         "rules": {

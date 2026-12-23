@@ -16,6 +16,8 @@ import { slugify } from "#utils/slug-utils.js";
 
 /** @typedef {{ level: number, text: string, id: string }} Heading */
 /** @typedef {{ text: string, id: string, children: Entry[] }} Entry */
+/** @typedef {import("#lib/types").HappyDOMDocument} HappyDOMDocument */
+/** @typedef {import("#lib/types").HappyDOMElement} HappyDOMElement */
 
 const TOC_SELECTOR = "nav.table-of-contents";
 const LEVELS_ATTRIBUTE = "data-toc-levels";
@@ -33,7 +35,7 @@ const hasTableOfContents = (content) => content.includes(LEVELS_ATTRIBUTE);
  * The first id in the series `base`, `base-2`, `base-3`, … that the page is
  * not already using. The page itself is the record of which ids are taken:
  * each heading gets its id as it is listed, so the next lookup sees it.
- * @param {*} document
+ * @param {HappyDOMDocument} document
  * @param {string} base
  * @param {number} [attempt] - 1 offers `base` itself, 2 offers `base-2`, …
  * @returns {string}
@@ -64,9 +66,9 @@ const nest = (headings) => {
 
 /**
  * One `<ol>` of entries, each nesting its own children.
- * @param {*} document
+ * @param {HappyDOMDocument} document
  * @param {Entry[]} entries
- * @returns {Element}
+ * @returns {HappyDOMElement}
  */
 const renderList = (document, entries) => {
   const list = document.createElement("ol");
@@ -86,7 +88,7 @@ const renderList = (document, entries) => {
 
 /**
  * Fill in every contents block on the page.
- * @param {*} document
+ * @param {HappyDOMDocument} document
  */
 const processTableOfContents = (document) => {
   const blocks = [...document.querySelectorAll(TOC_SELECTOR)];
@@ -95,7 +97,7 @@ const processTableOfContents = (document) => {
   /**
    * The id to link a heading by: its own when it has one, otherwise a slug of
    * its text, made unique against every id already on the page.
-   * @param {Element} heading
+   * @param {HappyDOMElement} heading
    * @returns {string}
    */
   const anchorFor = (heading) => {
@@ -129,7 +131,7 @@ const processTableOfContents = (document) => {
    * The headings one block covers: everything in `<main>` at one of its
    * levels, less the titles of the contents blocks themselves.
    * @param {number[]} levels
-   * @returns {Element[]}
+   * @returns {HappyDOMElement[]}
    */
   const listableHeadings = (levels) => {
     const selector = levels.map((level) => `main h${level}`).join(", ");
@@ -141,7 +143,7 @@ const processTableOfContents = (document) => {
   /**
    * Name the landmark after its own visible title, by id, so that a page with
    * two contents blocks names both of them.
-   * @param {Element} toc
+   * @param {HappyDOMElement} toc
    */
   const nameLandmark = (toc) => {
     const title = toc.querySelector(".toc-title");
@@ -151,7 +153,7 @@ const processTableOfContents = (document) => {
     toc.setAttribute("aria-labelledby", anchorFor(title));
   };
 
-  /** @param {Element} toc */
+  /** @param {HappyDOMElement} toc */
   const fillContents = (toc) => {
     const named = toc.getAttribute(LEVELS_ATTRIBUTE);
     if (named === null) {

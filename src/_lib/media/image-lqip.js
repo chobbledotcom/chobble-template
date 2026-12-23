@@ -13,9 +13,6 @@ import { readFileSync, statSync } from "node:fs";
 import { getSharp } from "#media/image-crop.js";
 import { mapObject } from "#utils/fp/object.js";
 
-// Node.js caches dynamic imports, no memoization needed
-const getEleventyImg = () => import("@11ty/eleventy-img");
-
 const LQIP_WIDTH = 32;
 const PLACEHOLDER_SIZE_THRESHOLD = 5 * 1024;
 
@@ -38,9 +35,9 @@ const shouldGenerateLqip = async (imagePath, metadata) => {
 };
 
 /**
- * Extract LQIP data URL from eleventy-img metadata.
+ * Extract LQIP data URL from image metadata.
  * Finds the 32px webp image and converts it to a base64 data URL.
- * @param {{ webp?: Array<{ width: number, outputPath: string }> }} imageMetadata - Metadata returned by eleventy-img
+ * @param {{ webp?: Array<{ width: number, outputPath: string }> }} imageMetadata - Generated variants
  * @returns {Promise<string | null>} CSS url() with base64 data, or null if not found
  */
 const extractLqipFromMetadata = async (imageMetadata) => {
@@ -55,13 +52,13 @@ const extractLqipFromMetadata = async (imageMetadata) => {
 
 /**
  * Filter out LQIP width from image metadata for HTML generation.
- * @param {Record<string, Array<{ width: number }>>} imageMetadata - Metadata returned by eleventy-img
- * @returns {Record<string, Array<{ width: number }>>} Filtered metadata without LQIP-sized images
+ * @param {import("@chobble/image").ImageMetadata} imageMetadata - Generated variants
+ * @returns {import("@chobble/image").ImageMetadata} Filtered metadata without LQIP-sized images
  */
 const removeLqip = mapObject(
   /**
    * @param {string} format
-   * @param {Array<{ width: number }>} images
+   * @param {import("@chobble/image").ImageVariant[]} images
    */
   (format, images) => [
     format,
@@ -69,10 +66,4 @@ const removeLqip = mapObject(
   ],
 );
 
-export {
-  extractLqipFromMetadata,
-  getEleventyImg,
-  LQIP_WIDTH,
-  removeLqip,
-  shouldGenerateLqip,
-};
+export { extractLqipFromMetadata, LQIP_WIDTH, removeLqip, shouldGenerateLqip };

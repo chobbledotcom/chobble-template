@@ -1,0 +1,36 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ES2022",
+    "lib": [
+      "ES2024",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [],
+    "skipLibCheck": true,
+    "strict": true,
+    "paths": {
+      "#public/*": [
+        "./src/_lib/public/*"
+      ],
+      "#utils/*": [
+        "./src/_lib/utils/*"
+      ],
+      "#lib/*": [
+        "./src/_lib/*"
+      ]
+    }
+  },
+  "include": [
+    "src/_lib/public/**/*.js",
+    "src/_lib/types/public.d.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

@@ -14,7 +14,6 @@
  * {% assign author = collections.team | getBySlug: authorSlug %}
  */
 
-import { registerFilters } from "#eleventy/register.js";
 import { unique } from "#utils/fp/array.js";
 import { indexBy } from "#utils/fp/memoize.js";
 import { normaliseSlug } from "#utils/slug-utils.js";
@@ -40,7 +39,7 @@ export const indexBySlug = indexBy((item) => item.fileSlug);
  * Creates an inputPath → item lookup object for O(1) access.
  *
  * @template {EleventyCollectionItem} T
- * @param {T[]} collection - Collection to index
+ * @param {readonly T[]} collection - Collection to index
  * @returns {Record<string, T>} Lookup object keyed by inputPath
  */
 export const indexByInputPath = indexBy((item) => item.inputPath);
@@ -81,8 +80,8 @@ export const getBySlug = (collection, slug) => {
  * with `.md`; otherwise it is resolved as a single file path.
  *
  * @template {EleventyCollectionItem} T
- * @param {T[]} collection - The full collection (typically collections.all)
- * @param {string[]} paths - Array of inputPath or directory values to resolve
+ * @param {readonly T[]} collection - The full collection (typically collections.all)
+ * @param {readonly string[] | null | undefined} paths - Array of inputPath or directory values to resolve
  * @returns {T[]} Matching items in the order of the input paths
  */
 export const getItemsByPath = (collection, paths) => {
@@ -116,23 +115,3 @@ export const getItemsByPath = (collection, paths) => {
   };
   return unique(paths.flatMap(resolvePath));
 };
-
-/**
- * Configure collection lookup filter for Eleventy.
- *
- * Replaces O(n) patterns like:
- *   {% assign item = collection | where: "fileSlug", slug | first %}
- *
- * With O(1) lookups:
- *   {% assign item = collection | getBySlug: slug %}
- *
- * If the slug is not found, the build will fail with an error indicating
- * the problematic slug - this catches data errors early.
- *
- * @param {import("#lib/types").UserConfig} eleventyConfig
- */
-export const configureCollectionLookup = (eleventyConfig) =>
-  registerFilters(eleventyConfig)({
-    getBySlug,
-    getItemsByPath,
-  });

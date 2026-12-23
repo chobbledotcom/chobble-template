@@ -33,10 +33,12 @@
 import { isColumnSafeBlock } from "#utils/block-schema.js";
 
 /**
- * @param {unknown} blocks
- * @returns {Array<{ type: string } & Record<string, unknown>>}
+ * @template T
+ * @param {readonly T[] | null | undefined} blocks
+ * @returns {T[]}
  */
-export const toBlockArray = (blocks) => (Array.isArray(blocks) ? blocks : []);
+export const toBlockArray = (blocks) =>
+  Array.isArray(blocks) ? [...blocks] : [];
 
 /**
  * @typedef {{
@@ -73,7 +75,7 @@ export const getLayoutForTags = (tags, allLayouts) => {
 };
 
 /**
- * @typedef {{ type: string } & Record<string, unknown>} Block
+ * @typedef {{ type: string }} Block
  * @typedef {{ blockIndex: number, ci: number }} Claim
  * @typedef {{ used: number[], claims: Claim[] }} MatchState
  */
@@ -84,7 +86,7 @@ export const getLayoutForTags = (tags, allLayouts) => {
  * already been used by an earlier slot (or a prior matching pass, via
  * `usedIndices`). Slots with no matching block are skipped silently.
  *
- * @param {Block[]} blocks
+ * @param {readonly Block[]} blocks
  * @param {Array<{ type: string, ci: number }>} slots
  * @param {number[]} usedIndices
  * @returns {MatchState}
@@ -105,9 +107,10 @@ const matchSlotsToBlocks = (blocks, slots, usedIndices = []) =>
   );
 
 /**
- * @param {Block[] | undefined} blocks
+ * @template {Block} T
+ * @param {readonly T[] | null | undefined} blocks
  * @param {ColumnLayout | null} layout
- * @returns {{ before: Block[], columns: Block[][] | null, rest: Block[] }}
+ * @returns {{ before: T[], columns: T[][] | null, rest: T[] }}
  */
 export const splitBlocksForColumns = (blocks, layout) => {
   /**
@@ -120,10 +123,10 @@ export const splitBlocksForColumns = (blocks, layout) => {
       : [];
 
   /**
-   * @param {Block[]} safeBlocks
+   * @param {T[]} safeBlocks
    * @param {Array<{ types: string[] }> | null} layoutCols
    * @param {number[]} usedBefore
-   * @returns {{ columns: Block[][] | null, used: number[] }}
+   * @returns {{ columns: T[][] | null, used: number[] }}
    */
   const buildColumns = (safeBlocks, layoutCols, usedBefore) => {
     /**
@@ -149,7 +152,7 @@ export const splitBlocksForColumns = (blocks, layout) => {
       }
     };
 
-    /** @type {{ columns: Block[][] | null, used: number[] }} */
+    /** @type {{ columns: T[][] | null, used: number[] }} */
     const fallback = { columns: null, used: usedBefore };
     if (!layoutCols || layoutCols.length === 0) return fallback;
     const columnSlots = collectLayoutSlots(layoutCols);
@@ -158,7 +161,7 @@ export const splitBlocksForColumns = (blocks, layout) => {
     if (columnState.claims.length === 0) return fallback;
     const columns = columnState.claims.reduce(
       /**
-       * @param {Block[][]} cols
+       * @param {T[][]} cols
        * @param {Claim} claim
        */
       (cols, { blockIndex, ci }) =>

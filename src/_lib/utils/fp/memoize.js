@@ -31,15 +31,16 @@ const computeAndStore = (cache, key, result) => {
  * For caching by array/object reference (e.g., collection lookups),
  * use memoizeByRef instead - it uses WeakMap for automatic cleanup.
  *
- * @param {Function} fn - Function to memoize
- * @param {{ cacheKey?: (args: unknown[]) => string | number }} [options]
- * @returns {Function} Memoized function
+ * @template {any[]} A
+ * @template R
+ * @param {(...args: A) => R} fn - Function to memoize
+ * @param {{ cacheKey?: (args: A) => string | number }} [options]
+ * @returns {(...args: A) => R} Memoized function
  */
 const memoize = (fn, options = {}) => {
   const cache = new Map();
   const keyFn = options.cacheKey || DEFAULT_KEY_FN;
 
-  /** @param {unknown[]} args */
   return (...args) => {
     const key = keyFn(args);
     if (cache.has(key)) return cache.get(key);
@@ -50,9 +51,10 @@ const memoize = (fn, options = {}) => {
 /**
  * Create a cached function using WeakMap for object identity caching.
  * The result is cached per array reference, allowing garbage collection.
- * @template T, R
- * @param {(arr: T[]) => R} buildFn - Function that builds the result from an array
- * @returns {(arr: T[]) => R} Cached version of the build function
+ * @template {object} K
+ * @template R
+ * @param {(arr: K) => R} buildFn - Function that builds the result from an array
+ * @returns {(arr: K) => R} Cached version of the build function
  */
 const memoizeByRef = (buildFn) => {
   const cache = new WeakMap();
@@ -102,18 +104,21 @@ const memoizeByRef = (buildFn) => {
  * const urlMap = indexByUrl(items);    // Cached per indexByUrl
  */
 /**
- * Create a cached function that transforms array to object via entries
  * @template T
  * @template V
- * @param {(arr: T[]) => Iterable<[string, V]>} toEntries - Function that converts array to entries
- * @returns {(arr: T[]) => Record<string, V>} Cached transformer
+ * @param {(arr: readonly T[]) => Iterable<[string, V]>} toEntries - Function that converts array to entries
+ * @returns {(arr: readonly T[]) => Record<string, V>} Cached transformer
  */
 const cachedEntries = (toEntries) =>
   memoizeByRef((arr) => Object.fromEntries(toEntries(arr)));
 
-const indexBy =
-  /** @param {(item: *) => string} getKey */
-  (getKey) => cachedEntries((arr) => arr.map((item) => [getKey(item), item]));
+/**
+ * @template T
+ * @param {(item: T) => string} getKey
+ * @returns {<U extends T>(arr: readonly U[]) => Record<string, U>}
+ */
+const indexBy = (getKey) =>
+  cachedEntries((arr) => arr.map((item) => [getKey(item), item]));
 
 /**
  * Create a grouper that builds and caches a reverse index for arrays.
@@ -130,7 +135,7 @@ const indexBy =
  *
  * @template T
  * @param {(item: T) => string[]} getKeys - Function that extracts group keys from each item
- * @returns {(arr: T[]) => Record<string, T[]>} Grouper function that caches per array
+ * @returns {<U extends T>(arr: readonly U[]) => Record<string, U[]>} Grouper function that caches per array
  *
  * @example
  * // Create a category grouper at module level
@@ -184,4 +189,11 @@ const dedupeAsync = (fn, { cacheKey = DEFAULT_KEY_FN } = {}) => {
       .get(cacheKey(args));
 };
 
-export { dedupeAsync, groupByWithCache, indexBy, jsonKey, memoize };
+export {
+  dedupeAsync,
+  groupByWithCache,
+  indexBy,
+  jsonKey,
+  memoize,
+  memoizeByRef,
+};

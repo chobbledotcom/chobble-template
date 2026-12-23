@@ -99,7 +99,7 @@
   -webkit-font-smoothing: antialiased;
 
   main & {
-    @include section-padding-sm-md(main);
+    @include section-padding-y(main-sm);
   }
 
   // ===========================================================================
@@ -133,11 +133,29 @@
   }
 
   h1 {
-    @include heading-xl;
+    font-size: $font-size-3xl;
+    letter-spacing: -0.02em;
   }
 
   h2 {
-    @include heading-lg;
+    font-size: $font-size-2xl;
+    letter-spacing: -0.01em;
+  }
+
+  @include breakpoint.up("md") {
+    h1 {
+      font-size: $font-size-4xl;
+    }
+
+    h2 {
+      font-size: $font-size-3xl;
+    }
+  }
+
+  @include breakpoint.up("lg") {
+    h1 {
+      font-size: $font-size-5xl;
+    }
   }
 
   h3 {
@@ -178,8 +196,7 @@
     padding: 0.2em 0.4em;
     border-radius: $radius-sm;
 
-    font-family: var(--font-family-mono);
-    font-size: 0.9em;
+    @include mono-label(0.9em);
 
     background: var(--body-background-alt);
   }
@@ -371,6 +388,10 @@
 
   @include breakpoint.up("md") {
     @include section-padding-y(md);
+
+    main & {
+      @include section-padding-y(main-md);
+    }
   }
 
   @include reduced-motion-scroll;

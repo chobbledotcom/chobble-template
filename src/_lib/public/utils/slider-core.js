@@ -7,14 +7,14 @@
  * @param {Object} options - Configuration options
  * @param {string} [options.itemSelector] - Selector for slider items
  * @param {number} [options.defaultWidth] - Default scroll width
- * @returns {Function|null} State updater function for recalculation, or null if not initialized
+ * @returns {(() => void) | null} State updater function for recalculation, or null if not initialized
  */
 const initSlider = (container, options = {}) => {
   const slider = container.querySelector(".slider");
   const prevBtn = container.querySelector(".slider-prev");
   const nextBtn = container.querySelector(".slider-next");
 
-  if (!slider || !prevBtn || !nextBtn) return null;
+  if (!(slider instanceof HTMLElement) || !prevBtn || !nextBtn) return null;
   if (slider.dataset.sliderInit) return null;
   slider.dataset.sliderInit = "true";
 
@@ -23,7 +23,7 @@ const initSlider = (container, options = {}) => {
     const firstItem = slider.querySelector(
       options.itemSelector || ":scope > *",
     );
-    if (!firstItem) return options.defaultWidth || 240;
+    if (!(firstItem instanceof HTMLElement)) return options.defaultWidth || 240;
     const gap = Number.parseFloat(getComputedStyle(slider).gap) || 16;
     return firstItem.offsetWidth + gap;
   };
@@ -40,7 +40,8 @@ const initSlider = (container, options = {}) => {
     nextBtn.toggleAttribute("disabled", atEnd);
   };
 
-  const scroll = (direction) => (e) => {
+  /** @param {number} direction */
+  const scroll = (direction) => /** @param {Event} e */ (e) => {
     e.preventDefault();
     slider.scrollBy({ left: direction * getAmount(), behavior: "smooth" });
   };
@@ -64,9 +65,9 @@ export const initSliders = (
   options = {},
 ) => {
   for (const container of document.querySelectorAll(containerSelector)) {
+    if (!(container instanceof HTMLElement)) continue;
     const updateState = initSlider(container, options);
-    if (updateState) {
-      container.querySelector(".slider")._updateSliderState = updateState;
-    }
+    const slider = container.querySelector(".slider");
+    if (updateState && slider) slider._updateSliderState = updateState;
   }
 };

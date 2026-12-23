@@ -29,14 +29,19 @@ const splitAtMarker = (text) => {
   };
 };
 
-/** @param {Node} node */
+/** @typedef {import("#lib/types").HappyDOMDocument} HappyDOMDocument */
+/** @typedef {import("#lib/types").HappyDOMElement} HappyDOMElement */
+/** @typedef {import("#lib/types").HappyDOMNode} HappyDOMNode */
+
+/** @param {HappyDOMNode} node */
 const collectSiblings = (node) => {
-  /** @param {any} n */
-  const isDiv = (n) => n.nodeType === 1 && n.tagName === "DIV";
+  /** @param {HappyDOMNode} n */
+  const isDiv = (n) =>
+    n.nodeType === 1 && "tagName" in n && n.tagName === "DIV";
   /**
-   * @param {any} cur
-   * @param {Node[]} acc
-   * @returns {Node[]}
+   * @param {HappyDOMNode | null} cur
+   * @param {HappyDOMNode[]} acc
+   * @returns {HappyDOMNode[]}
    */
   const walk = (cur, acc) =>
     cur && !isDiv(cur) ? walk(cur.nextSibling, [...acc, cur]) : acc;
@@ -45,7 +50,7 @@ const collectSiblings = (node) => {
 
 /**
  * Hidden-content container: inline span or block wrapper.
- * @param {*} document
+ * @param {HappyDOMDocument} document
  * @param {string} tagName
  */
 const createContentContainer = (document, tagName) => {
@@ -56,8 +61,8 @@ const createContentContainer = (document, tagName) => {
 
 /**
  * Move an array of nodes into a parent element.
- * @param {Element} parent
- * @param {Node[]} children
+ * @param {HappyDOMElement} parent
+ * @param {HappyDOMNode[]} children
  */
 const appendChildren = (parent, children) => {
   for (const child of children) {
@@ -65,7 +70,7 @@ const appendChildren = (parent, children) => {
   }
 };
 
-/** @param {*} document */
+/** @param {HappyDOMDocument} document */
 const processReadMore = (document) => {
   resetIdCounter();
 
@@ -88,7 +93,7 @@ const processReadMore = (document) => {
     return { checkbox, label };
   };
 
-  /** @param {any} textNode */
+  /** @param {HappyDOMNode} textNode */
   const transformMarker = (textNode) => {
     const split = splitAtMarker(textNode.textContent);
     if (!split || !textNode.parentElement?.parentElement) return false;
@@ -120,7 +125,7 @@ const processReadMore = (document) => {
   const findMarkerNode = () => {
     const walker = document.createTreeWalker(document.body, 4, {
       acceptNode:
-        /** @param {any} n */
+        /** @param {HappyDOMNode} n */
         (n) => (READ_MORE_PATTERN.test(n.textContent) ? 1 : 2),
     });
     return walker.nextNode();

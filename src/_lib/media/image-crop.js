@@ -1,6 +1,6 @@
 /**
  * Image cropping utilities for aspect ratio manipulation.
- * Handles EXIF orientation, width clamping, and Eleventy Image transforms.
+ * Handles EXIF orientation, width clamping, and Sharp transforms.
  */
 import { memoize } from "#utils/fp/memoize.js";
 import { simplifyRatio } from "#utils/math-utils.js";

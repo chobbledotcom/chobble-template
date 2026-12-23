@@ -63,9 +63,9 @@ keys do not make templates consume a new label.
 
 ## Choose Collections And CMS Features
 
-The CMS customizer controls what editors see; it also regenerates `.pages.yml`
-and the matching TypeScript declarations. Inspect the live choices rather than
-copying a stale list:
+The CMS customizer controls what editors see by regenerating `.pages.yml`.
+TypeScript derives types directly from that file. Inspect the live choices
+rather than copying a stale list:
 
 ```bash
 npm run customise-cms -- --list-collections
@@ -84,14 +84,14 @@ npm run customise-cms -- --collections news,guide-categories,guide-pages --enabl
 # Enable everything except page-level FAQs
 npm run customise-cms -- --all --disable faqs --quiet
 
-# Rebuild artifacts from the saved cms_config
+# Rebuild .pages.yml from the saved cms_config
 npm run customise-cms -- --regenerate --quiet
 ```
 
 `pages` and `snippets` are always included. Selecting `guide-pages` also pulls
 in `guide-categories`. Use a dry run when the requested editing surface is
 ambiguous, inspect the output, then run the writing command. The writing path
-saves `cms_config` in `site.json` and regenerates both CMS artifacts.
+saves `cms_config` in `site.json` and regenerates `.pages.yml`.
 
 Do not enable collections merely because they exist. A brochure site may need
 only pages. Enable news only for dated publishing and feeds; enable guides only
@@ -170,8 +170,8 @@ The bundled `build-and-deploy.yaml` workflow builds and deploys on every push
 to `main`, and builds pull requests without deploying. It needs the
 `BUNNY_ACCESS_KEY` and `BUNNY_STORAGE_ZONE_NAME` repository secrets (an older
 `BUNNY_PRODUCTION_STORAGE_ZONE_NAME` is used when that is unset), and skips
-the deploy while the site name is missing. Its steps live in chobble-client's
-shared workflow, which it calls; see the
+the deploy while the site name is missing. It builds the checked-out site
+directly with npm; see the
 [README deployment guidance](../../../README.md#deployment).
 
 The canonical origin comes from `url` in `src/_data/site.json`. A pipeline may

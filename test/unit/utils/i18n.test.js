@@ -76,6 +76,12 @@ describe("languageFieldErrors", () => {
     ]);
   });
 
+  test("refuses an unnamed search field and icon button", () => {
+    expect(languageFieldErrors([{ ...DE, search_label: "" }])).toEqual([
+      '_data/languages.json language "de" is missing a non-empty "search_label".',
+    ]);
+  });
+
   test("still says which language when the code itself is missing", () => {
     const { code: _dropped, ...noCode } = EN;
     expect(languageFieldErrors([noCode])).toEqual([

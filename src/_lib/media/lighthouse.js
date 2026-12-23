@@ -1,165 +1,150 @@
-import { writeFileSync } from "node:fs";
-/* jscpd:ignore-start -- shared browser automation import block */
-import {
-  buildUrl,
-  createBatchRunner,
-  createPathContext,
-  DEFAULT_BASE_URL,
-  DEFAULT_TIMEOUT,
-  frozenObject,
-  getChromePath,
-  getDefaultOutputDir,
-  launchChromeHeadless,
-  log,
-  prepareOutputDir,
-  sanitizePagePath,
-  startServer,
-} from "#media/browser-utils.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createBrowserTool } from "#media/browser-utils.js";
+import { log } from "#utils/console.js";
 
-/* jscpd:ignore-end */
+/** @type {ReadonlyArray<readonly ["SIGINT" | "SIGTERM", number]>} */
+const PROFILE_SIGNALS = [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+];
 
-const CATEGORIES = frozenObject({
-  performance: "performance",
-  accessibility: "accessibility",
-  "best-practices": "best-practices",
-  seo: "seo",
-});
+const LAUNCH_DEFAULTS = {
+  defaultViewport: null,
+  handleSIGINT: false,
+  handleSIGTERM: false,
+};
 
-const DEFAULT_OPTIONS = frozenObject({
-  outputDir: getDefaultOutputDir("lighthouse-reports"),
-  outputPath: null,
-  baseUrl: DEFAULT_BASE_URL,
-  timeout: DEFAULT_TIMEOUT,
-  categories: Object.keys(CATEGORIES),
-  format: "html",
-  onlyCategories: null,
-  thresholds: null,
-});
+export const CATEGORIES = [
+  "performance",
+  "accessibility",
+  "best-practices",
+  "seo",
+];
 
-/** @typedef {import("#media/browser-utils.js").OperationContext<typeof DEFAULT_OPTIONS>} LighthouseContext */
+/** @param {string | undefined} format */
+const reportFormat = (format) =>
+  format === "json" || format === "csv" ? format : "html";
 
-/** @type {Record<string, string>} */
-const FORMAT_EXTENSIONS = { html: "html", json: "json", csv: "csv" };
-
-/**
- * @param {string} url
- * @param {string} outputPath
- * @param {{ format?: string, onlyCategories?: string[] | null, categories?: string[], timeout?: number, thresholds?: Record<string, number> | null }} options
- */
-export const runLighthouse = async (url, outputPath, options) => {
-  /** @param {{ port: number }} chrome */
-  const runLighthouseAudit = async (chrome) => {
-    const lighthouseFn = (await import("lighthouse")).default;
-    return lighthouseFn(
-      url,
-      {
-        port: chrome.port,
-        output:
-          options.format === "json" || options.format === "csv"
-            ? options.format
-            : "html",
-        logLevel: "error",
-        onlyCategories: options.onlyCategories || options.categories,
+export const { single: lighthouse, multiple: lighthouseMultiple } =
+  createBrowserTool(
+    {
+      // Cache resets and Chrome-wide traces must not overlap.
+      serial: true,
+      directory: "lighthouse-reports",
+      defaults: {
+        categories: CATEGORIES,
+        format: "html",
+        onlyCategories: null,
+        thresholds: null,
       },
-      {
-        extends: "lighthouse:default",
-        settings: {
-          maxWaitForFcp: options.timeout,
-          maxWaitForLoad: options.timeout,
-        },
+      fileEnding: (opts) => `.${reportFormat(opts.format)}`,
+      launch: async (options) => {
+        const userDataDir = mkdtempSync(join(tmpdir(), "chobble-lighthouse-"));
+        const removeProfile = () =>
+          rmSync(userDataDir, { recursive: true, force: true });
+        const { launch } = await import("puppeteer-core");
+        const opts = { ...options, ...LAUNCH_DEFAULTS, userDataDir };
+        const [started] = await Promise.allSettled([launch(opts)]);
+        if (started.status === "rejected") {
+          removeProfile();
+          throw started.reason;
+        }
+        const closeBrowser = started.value.close.bind(started.value);
+        const detach = PROFILE_SIGNALS.map(([signal, code]) => {
+          const abortLighthouseProfile = () => {
+            started.value.process?.()?.kill("SIGKILL");
+            removeProfile();
+            process.exit(code);
+          };
+          process.once(signal, abortLighthouseProfile);
+          return () => process.off(signal, abortLighthouseProfile);
+        });
+        started.value.close = async () => {
+          for (const off of detach) off();
+          try {
+            await closeBrowser();
+          } finally {
+            removeProfile();
+          }
+        };
+        return started.value;
       },
-    );
-  };
-
-  /** @param {any} lhr */
-  const extractScores = (lhr) => ({
-    performance: lhr.categories.performance?.score,
-    accessibility: lhr.categories.accessibility?.score,
-    "best-practices": lhr.categories["best-practices"]?.score,
-    seo: lhr.categories.seo?.score,
-  });
-
-  /**
-   * @param {Record<string, number | null | undefined>} scores
-   * @param {Record<string, number> | null | undefined} thresholds
-   */
-  const checkThresholds = (scores, thresholds) => {
-    if (!thresholds) return { passed: true, failures: [] };
-    const failures = Object.entries(thresholds).flatMap(([cat, min]) => {
-      const actual = scores[cat];
-      return actual !== null && actual !== undefined && actual < min
-        ? [
+    },
+    /**
+     * @param {import("puppeteer-core").Browser} browser
+     * @param {string} url
+     * @param {string} outputPath
+     * @param {{categories: string[], onlyCategories: string[] | null, format: string, timeout: number, thresholds: Record<string, number> | null}} opts
+     */
+    async (browser, url, outputPath, opts) => {
+      const audit = async () => {
+        const { default: run } = await import("lighthouse");
+        const context = await browser.createBrowserContext();
+        try {
+          return await run(
+            url,
             {
-              category: cat,
-              actual: Math.round(actual * 100),
-              expected: Math.round(min * 100),
+              output: reportFormat(opts.format),
+              logLevel: "error",
+              onlyCategories: opts.onlyCategories || opts.categories,
             },
-          ]
-        : [];
-    });
-    return { passed: failures.length === 0, failures };
-  };
+            {
+              extends: "lighthouse:default",
+              settings: {
+                maxWaitForFcp: opts.timeout,
+                maxWaitForLoad: opts.timeout,
+              },
+            },
+            await context.newPage(),
+          );
+        } finally {
+          await context.close();
+        }
+      };
 
-  /** @param {{ port: number }} chrome */
-  const auditAndReport = async (chrome) => {
-    const result = await runLighthouseAudit(chrome);
-    if (!result) throw new Error(`Lighthouse returned no result for ${url}`);
-    writeFileSync(
-      outputPath,
-      Array.isArray(result.report) ? result.report.join("") : result.report,
-    );
-    const scores = extractScores(result.lhr);
-    return {
-      success: true,
-      path: outputPath,
-      url,
-      scores,
-      thresholds: checkThresholds(scores, options.thresholds),
-      finalUrl: result.lhr.finalDisplayedUrl,
-    };
-  };
+      /**
+       * @param {Record<string, number | null | undefined>} scores
+       * @param {Record<string, number> | null | undefined} thresholds
+       */
+      const checkThresholds = (scores, thresholds) => {
+        if (!thresholds) return { passed: true, failures: [] };
+        const failures = Object.entries(thresholds).flatMap(([cat, min]) => {
+          const actual = scores[cat];
+          return actual !== null && actual !== undefined && actual < min
+            ? [
+                {
+                  category: cat,
+                  actual: Math.round(actual * 100),
+                  expected: Math.round(min * 100),
+                },
+              ]
+            : [];
+        });
+        return { passed: failures.length === 0, failures };
+      };
 
-  prepareOutputDir(outputPath);
-  const chrome = await launchChromeHeadless(await getChromePath());
-
-  try {
-    return await auditAndReport(chrome);
-  } finally {
-    await chrome.kill();
-  }
-};
-
-/**
- * @param {string} pagePath
- * @param {object} [options]
- */
-export const lighthouse = async (pagePath, options = {}) => {
-  /** @param {string} fmt */
-  const formatExtension = (fmt) => FORMAT_EXTENSIONS[fmt] || "html";
-  const context = createPathContext(pagePath, DEFAULT_OPTIONS, options, {
-    extension: (opts) => formatExtension(opts.format),
-  });
-  log(`Running Lighthouse on ${context.url}`);
-
-  const result = await runLighthouse(
-    context.url,
-    context.outputPath,
-    context.opts,
+      log(`Running Lighthouse on ${url}`);
+      const result = await audit();
+      if (!result) throw new Error(`Lighthouse returned no result for ${url}`);
+      writeFileSync(
+        outputPath,
+        Array.isArray(result.report) ? result.report.join("") : result.report,
+      );
+      const scores = Object.fromEntries(
+        Object.entries(result.lhr.categories).map(([name, { score }]) => [
+          name,
+          score,
+        ]),
+      );
+      return {
+        success: true,
+        path: outputPath,
+        url,
+        scores,
+        thresholds: checkThresholds(scores, opts.thresholds),
+        finalUrl: result.lhr.finalDisplayedUrl,
+      };
+    },
   );
-  /** @param {number | null} s */
-  const formatScore = (s) => (s === null ? "N/A" : `${Math.round(s * 100)}`);
-  const scoreStr = Object.entries(result.scores)
-    .map(([k, v]) => `${k}: ${formatScore(v)}`)
-    .join(", ");
-
-  log(`Lighthouse complete: ${scoreStr}`);
-  log(`Report saved: ${result.path}`);
-  return result;
-};
-
-export const lighthouseMultiple = createBatchRunner(lighthouse);
-
-export const getCategories = () => ({ ...CATEGORIES });
-
-// Re-export shared utilities
-export { buildUrl, sanitizePagePath, startServer };

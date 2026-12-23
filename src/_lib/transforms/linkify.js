@@ -11,6 +11,11 @@ import { frozenSet } from "#utils/fp/set.js";
 
 /** @typedef {{ type: "text" | "phone" | "configLink", value: string }} TextPart */
 /** @typedef {{ parts: TextPart[], lastIndex: number }} TextPartsAccumulator */
+/** @typedef {import("#lib/types").HappyDOMDocument} HappyDOMDocument */
+/** @typedef {import("#lib/types").HappyDOMElement} HappyDOMElement */
+/** @typedef {import("#lib/types").HappyDOMNode} HappyDOMNode */
+/** @typedef {import("#lib/types").HappyDOMText} HappyDOMText */
+/** @typedef {import("#lib/types").HappyDOMTreeWalker} HappyDOMTreeWalker */
 
 /** Tags to skip when processing text nodes */
 const SKIP_TAGS = frozenSet(["a", "script", "style", "code", "pre", "title"]);
@@ -84,7 +89,7 @@ const parseTextByPattern = (text, pattern, partFactory) => {
 
 /**
  * Check if any ancestor element is in SKIP_TAGS (stops at block-level elements)
- * @param {Element | null} element
+ * @param {HappyDOMElement | null} element
  * @returns {boolean}
  */
 const hasSkipAncestor = (element) => {
@@ -97,24 +102,34 @@ const hasSkipAncestor = (element) => {
 
 /**
  * Recursively collect all text nodes from a tree walker
- * @param {TreeWalker & { currentNode: Text }} walker - SHOW_TEXT walker
- * @param {Text[]} acc
- * @returns {Text[]}
+ * @param {HappyDOMTreeWalker} walker - SHOW_TEXT walker
+ * @param {HappyDOMText[]} acc
+ * @returns {HappyDOMText[]}
  */
-const walkTextNodes = (walker, acc = []) =>
-  walker.nextNode() ? walkTextNodes(walker, [...acc, walker.currentNode]) : acc;
+const walkTextNodes = (walker, acc = []) => {
+  /**
+   * Narrow a happy-dom Node to a Text node using its DOM nodeType.
+   * @param {HappyDOMNode} candidate
+   * @returns {candidate is HappyDOMText}
+   */
+  const isTextNode = (candidate) => candidate.nodeType === 3;
+
+  const node = walker.nextNode();
+  if (!node) return acc;
+  return walkTextNodes(walker, isTextNode(node) ? [...acc, node] : acc);
+};
 
 /**
  * Collect text nodes matching a pattern using recursive walker
- * @param {*} document
- * @param {Element} root
+ * @param {HappyDOMDocument} document
+ * @param {HappyDOMElement} root
  * @param {RegExp} pattern
- * @returns {Text[]}
+ * @returns {HappyDOMText[]}
  */
 const collectTextNodes = (document, root, pattern) =>
   walkTextNodes(
     document.createTreeWalker(root, 4, {
-      /** @param {Text} node */
+      /** @param {HappyDOMNode} node */
       acceptNode: (node) => {
         if (!node.parentElement || hasSkipAncestor(node.parentElement))
           return 2;
@@ -136,42 +151,36 @@ const formatUrlDisplay = (url) =>
     .replace(/\/$/, "");
 
 /**
- * Create a simple anchor element with href and display text
- * @param {*} document
- * @param {string} href
- * @param {string} text
- * @returns {HTMLAnchorElement}
+ * @param {number} phoneLen
+ * @param {string} [flags]
  */
-const createSimpleLink = (document, href, text) => {
-  const link = document.createElement("a");
-  link.href = href;
-  link.textContent = text;
-  return link;
-};
+const phonePattern = (phoneLen, flags = "") =>
+  new RegExp(`\\b(\\d(?:\\s*\\d){${phoneLen - 1}})\\b`, flags);
 
 /**
- * Replace each text node whose parsed parts contain the link type with a
- * fragment built by the given node factory. The shared core of every
- * linkify transform.
- * @param {*} document
- * @param {Text[]} textNodes
- * @param {(text: string) => TextPart[]} parser
- * @param {string} linkType
- * @param {(part: TextPart) => Node} createNode
+ * Replace matched text nodes with anchor elements or plain text nodes.
+ * @param {HappyDOMDocument} document
+ * @param {HappyDOMText[]} nodes
+ * @param {RegExp} pattern
+ * @param {"configLink" | "phone"} type
+ * @param {(value: string) => string} toHref
  */
-const replaceMatchedTextNodes = (
-  document,
-  textNodes,
-  parser,
-  linkType,
-  createNode,
-) => {
-  for (const textNode of textNodes) {
-    const parts = parser(textNode.textContent);
-    if (!parts.some((p) => p.type === linkType) || !textNode.parentNode)
-      continue;
+const linkifyMatches = (document, nodes, pattern, type, toHref) => {
+  /** @param {TextPart} part */
+  const toNode = (part) => {
+    if (part.type !== type) return document.createTextNode(part.value);
+    const link = document.createElement("a");
+    link.href = toHref(part.value);
+    link.textContent = part.value;
+    return link;
+  };
+  for (const textNode of nodes) {
+    const parts = parseTextByPattern(textNode.textContent, pattern, (value) => {
+      return { type, value };
+    });
+    if (!parts.some((p) => p.type === type) || !textNode.parentNode) continue;
     const fragment = document.createDocumentFragment();
-    for (const part of parts) fragment.appendChild(createNode(part));
+    for (const part of parts) fragment.appendChild(toNode(part));
     textNode.parentNode.replaceChild(fragment, textNode);
   }
 };
@@ -185,11 +194,11 @@ const replaceMatchedTextNodes = (
 const hasPhonePattern = (content, phoneLen) =>
   phoneLen !== undefined &&
   phoneLen > 0 &&
-  new RegExp(`\\b\\d(?:\\s*\\d){${phoneLen - 1}}\\b`).test(content);
+  phonePattern(phoneLen).test(content);
 
 /**
  * Linkify phone numbers in document
- * @param {*} document
+ * @param {HappyDOMDocument} document
  * @param {{ phoneNumberLength?: number }} config
  */
 const linkifyPhones = (document, config) => {
@@ -197,24 +206,13 @@ const linkifyPhones = (document, config) => {
     return;
   }
 
-  const phonePat = new RegExp(
-    `\\b(\\d(?:\\s*\\d){${config.phoneNumberLength - 1}})\\b`,
-    "g",
-  );
-  replaceMatchedTextNodes(
+  const pattern = phonePattern(config.phoneNumberLength, "g");
+  linkifyMatches(
     document,
-    collectTextNodes(document, document.body, phonePat),
-    (text) =>
-      parseTextByPattern(text, phonePat, (value) => ({ type: "phone", value })),
+    collectTextNodes(document, document.body, pattern),
+    pattern,
     "phone",
-    (part) =>
-      part.type === "phone"
-        ? createSimpleLink(
-            document,
-            `tel:${part.value.replace(/\s/g, "")}`,
-            part.value,
-          )
-        : document.createTextNode(part.value),
+    (value) => `tel:${value.replace(/\s/g, "")}`,
   );
 };
 
@@ -234,7 +232,7 @@ const buildConfigLinksPattern = (texts) => {
 /**
  * Linkify text based on configured links map, only within .prose elements.
  * Each text match is replaced with an anchor linking to the configured URL.
- * @param {*} document
+ * @param {HappyDOMDocument} document
  * @param {Record<string, string>} linksMap - Keys are text to match, values are URLs
  */
 const linkifyConfigLinks = (document, linksMap) => {
@@ -242,22 +240,15 @@ const linkifyConfigLinks = (document, linksMap) => {
   if (texts.length === 0) return;
 
   const pattern = buildConfigLinksPattern(texts);
-
-  replaceMatchedTextNodes(
+  const nodes = flatMap((prose) => collectTextNodes(document, prose, pattern))([
+    ...document.querySelectorAll(".prose"),
+  ]);
+  linkifyMatches(
     document,
-    flatMap((prose) => collectTextNodes(document, prose, pattern))([
-      ...document.querySelectorAll(".prose"),
-    ]),
-    (text) =>
-      parseTextByPattern(text, pattern, (value) => ({
-        type: "configLink",
-        value,
-      })),
+    nodes,
+    pattern,
     "configLink",
-    (part) =>
-      part.type === "configLink"
-        ? createSimpleLink(document, linksMap[part.value], part.value)
-        : document.createTextNode(part.value),
+    (value) => linksMap[value],
   );
 };
 

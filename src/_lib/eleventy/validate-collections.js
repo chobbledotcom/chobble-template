@@ -1,117 +1,257 @@
-/**
- * Build-time validation of collection references.
- *
- * Ensures every `collections.foo` or `collections["foo"]` referenced in
- * templates corresponds to a registered Eleventy collection. Catches typos
- * and references to non-existent collections that would silently return
- * undefined at build time.
- *
- * Uses static analysis to discover both registered collection names
- * (from addCollection calls and directory data tags) and template
- * references (from .html and .liquid files). Runs before the build
- * starts so errors are caught early.
- */
 import fs from "node:fs";
 import path from "node:path";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
+import {
+  getIncludedCollectionNames,
+  normalizeDataTags,
+  normalizePageTags,
+  validPageTags,
+} from "#engine/Data/CollectionNames.js";
+import { mergeData } from "#engine/Data/Merge.js";
+import { findLayout, isTemplate, layoutKey } from "#engine/TemplateFileSlug.js";
+import { discoverProjectFiles } from "#engine/Util/FileDiscovery.js";
+import { normalizeSeparators } from "#engine/Util/PathNormalizer.js";
 import { SRC_DIR } from "#lib/paths.js";
 import { frozenSet } from "#utils/fp/set.js";
 
-/** Liquid properties that look like collection names but are not */
+// Liquid exposes size and length on the collection object itself.
 const IGNORED_PROPERTIES = frozenSet(["size", "length"]);
 
-/** Match .addCollection("name" in JS source files */
-const ADD_COLLECTION_PATTERN = /\.addCollection\(\s*"([^"]+)"/g;
-
-/** Match tags: ["name"] in directory data (JSON, or JS like directory-data.js) */
-const TAG_ARRAY_PATTERN = /"?tags"?\s*:\s*\[\s*"([^"]+)"\s*\]/g;
-
-/** Match tags: "name" in directory data (JSON, or JS) */
-const TAG_STRING_PATTERN = /"?tags"?\s*:\s*"([^"]+)"/g;
+/** Match literal names without executing directory modules. */
+const ADD_COLLECTION_PATTERN = /\.addCollection\(\s*["']([^"']+)["']/g;
+const TAG_ARRAY_PATTERN = /(?:["']tags["']|\btags)\s*:\s*\[([^\]]*)\]/g;
+const TAG_STRING_PATTERN = /(?:["']tags["']|\btags)\s*:\s*["']([^"']+)["']/g;
+const TAG_ELEMENT_PATTERN = /["']([^"']+)["']/g;
+const LITERAL = /(?:["']([^"']*)["']|\[([^\]]*)\]|(true|false|null))/;
+const DEFAULT_EXPORT_PATTERN = new RegExp(
+  `export\\s+default\\s+${LITERAL.source}\\s*;?\\s*$`,
+);
+const LOCAL_FIELD_PATTERN = new RegExp(
+  /(?:^|[,{])\s*["']?((?:override:)?(?:layout|tags|eleventyExcludeFromCollections))["']?\s*:\s*/
+    .source +
+    LITERAL.source +
+    /(?=\s*[,}])/.source,
+  "g",
+);
 
 /** Match collections.NAME (dot notation) in templates */
 const DOT_ACCESS_PATTERN = /collections\.([a-zA-Z_][\w-]*)/g;
 
-/** Match collections["NAME"] (bracket notation) in templates */
-const BRACKET_ACCESS_PATTERN = /collections\["([^"]+)"\]/g;
+/** Bracket notation requires matching quotes. */
+const BRACKET_ACCESS_PATTERN = /collections\[(["'])([^\r\n]+?)\1\]/g;
 
 const TEMPLATE_EXTENSIONS = frozenSet([".html", ".liquid"]);
 
-/**
- * Recursively collect all files matching a predicate.
- * @param {string} dir
- * @param {(name: string) => boolean} predicate
- * @returns {string[]}
- */
-const collectFiles = (dir, predicate) =>
-  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) return collectFiles(fullPath, predicate);
-    return predicate(entry.name) ? [fullPath] : [];
-  });
-
-/**
- * Extract collection names from files matching a predicate, using the
- * regex's group-1 matches.
- * @param {string} srcDir
- * @param {(name: string) => boolean} filePredicate
- * @param {RegExp} pattern
- * @returns {string[]}
- */
-const extractNamesFromFiles = (srcDir, filePredicate, pattern) =>
-  collectFiles(srcDir, filePredicate).flatMap((file) =>
-    [...fs.readFileSync(file, "utf-8").matchAll(pattern)].map((m) => m[1]),
+/** @param {string} dir @param {string[]} paths */
+const readHeaders = (dir, paths) =>
+  Promise.all(
+    paths.map(async (file) => {
+      // Like the module scan, close each file before opening the next one.
+      const source = fs.readFileSync(path.join(dir, file), "utf8");
+      if (!/tags|layout|eleventyExcludeFromCollections/.test(source)) return;
+      // The engine and mapper diagnose malformed headers at the source file.
+      // A bad page must not prevent independent templates from being checked.
+      const data = await (async () => parseFrontMatter(source).data)().catch(
+        () => undefined,
+      );
+      if (
+        !data ||
+        !validPageTags(data.tags) ||
+        !validPageTags(data["override:tags"])
+      )
+        return;
+      return normalizeDataTags(data, file);
+    }),
   );
 
-/**
- * Build the set of all registered collection names from source files.
- * @param {string} srcDir
- */
-const buildRegisteredNames = (srcDir) =>
-  frozenSet([
-    "all",
-    ...extractNamesFromFiles(
-      srcDir,
-      (n) => n.endsWith(".js"),
-      ADD_COLLECTION_PATTERN,
+/** @typedef {Record<string, unknown>} Header */
+
+/** Read literal module fields without executing project code.
+ * @param {string} text @param {string} list @param {string} scalar */
+const literalField = (text, list, scalar) => {
+  if (list !== undefined) return captures(list, TAG_ELEMENT_PATTERN);
+  return scalar ? JSON.parse(scalar) : text;
+};
+
+/** @param {string} source @param {string} file */
+export const literalCollectionFields = (source, file) =>
+  Object.fromEntries(
+    Array.from(
+      source.matchAll(LOCAL_FIELD_PATTERN),
+      ([, key, text, list, scalar]) => {
+        const value = literalField(text, list, scalar);
+        return [key, key === "tags" ? normalizePageTags(value, file) : value];
+      },
     ),
-    ...[TAG_ARRAY_PATTERN, TAG_STRING_PATTERN].flatMap((pattern) =>
-      extractNamesFromFiles(
-        srcDir,
-        (n) => n.endsWith(".js") || n.endsWith(".json"),
-        pattern,
-      ),
+  );
+
+/** Each directory's own file overrides its configured defaults.
+ * @param {Record<string, Header>} layers @param {Record<string, Header>} defaults
+ * @param {string} root @param {string} dir @returns {Header} */
+const directoryFields = (layers, defaults, root, dir) => {
+  if (!dir) return mergeData({}, defaults?.["."], layers[root]);
+  const { dir: parent, base } = path.posix.parse(dir);
+  return mergeData(
+    directoryFields(layers, defaults, root, parent),
+    defaults?.[dir],
+    layers[`${dir}/${base}`],
+  );
+};
+
+/** @param {Record<string, Header | undefined>} layouts @param {unknown} key
+ * @param {string} layoutPrefix @param {Header[]} [parents] @returns {Header[]} */
+const layoutChain = (layouts, key, layoutPrefix, parents = []) => {
+  if (typeof key !== "string" || !key) return parents;
+  const name = findLayout(path.posix.join(layoutPrefix, key), (file) =>
+    Object.hasOwn(layouts, file),
+  );
+  const header = name && layouts[name];
+  if (!header || parents.includes(header)) return parents;
+  return layoutChain(layouts, header.layout, layoutPrefix, [
+    header,
+    ...parents,
+  ]);
+};
+
+/** @param {Record<string, string>} modules @param {"json" | "js"} extension */
+const globalFields = (modules, extension) => {
+  /** Read literal exports without running project code. @param {string} source */
+  const parse = (source) => {
+    const literal = source.match(DEFAULT_EXPORT_PATTERN);
+    if (!literal) return;
+    return literalField(literal[1], literal[2], literal[3]);
+  };
+  return Object.fromEntries(
+    ["layout", "tags", "eleventyExcludeFromCollections"].flatMap((key) => {
+      const source = modules[`_data/${key}.${extension}`];
+      if (source === undefined) return [];
+      const value = extension === "json" ? JSON.parse(source) : parse(source);
+      return value === undefined ? [] : [[key, value]];
+    }),
+  );
+};
+
+/** Only active layouts publish tags. Merge parents first so the page's
+ * own overrides and exclusions have the same precedence as in the engine.
+ * @param {string} srcDir
+ * @param {{ projectRoot?: string, directories?: Record<string, string | undefined>, resolvedDirs?: boolean, passthroughCopies?: Record<string, unknown> }} [options] */
+export const collectionSources = async (srcDir, options = {}) => {
+  const inputDir = path.resolve(srcDir);
+  const parent = path.dirname(inputDir);
+  const projectRoot = options.projectRoot
+    ? path.resolve(options.projectRoot)
+    : path.basename(inputDir) === "src" ||
+        fs.existsSync(collectionConfigPath(inputDir))
+      ? parent
+      : inputDir;
+  const discovered = await discoverProjectFiles({
+    ...options,
+    projectRoot,
+    inputDir,
+  });
+  const [headers, pages] = await Promise.all([
+    readHeaders(inputDir, discovered.layoutFiles),
+    readHeaders(inputDir, discovered.sources),
+  ]);
+  const layouts = Object.fromEntries(
+    discovered.layoutFiles.map((name, i) => [name, headers[i]]),
+  );
+  const modules = Object.fromEntries(
+    discovered.modules.map((file) => [
+      file,
+      fs.readFileSync(path.join(inputDir, file), "utf8"),
+    ]),
+  );
+  const configFile = path.join(projectRoot, ".eleventy.js");
+  return {
+    ...discovered,
+    inputDir,
+    templates: Array.from(
+      new Set([
+        ...discovered.sources,
+        ...discovered.layoutFiles,
+        ...discovered.includeFiles.filter(isTemplate),
+      ]),
+    ),
+    layouts,
+    pages,
+    modules,
+    root: path.basename(inputDir),
+    config: fs.existsSync(configFile)
+      ? fs.readFileSync(configFile, "utf8")
+      : "",
+  };
+};
+
+/** @param {string} source @param {RegExp} pattern */
+const captures = (source, pattern) =>
+  Array.from(source.matchAll(pattern), (match) => match[match.length - 1]);
+
+/** @param {string} srcDir */
+export const collectionConfigPath = (srcDir) =>
+  path.join(path.dirname(srcDir), ".eleventy.js");
+
+/** @param {Awaited<ReturnType<typeof collectionSources>>} index
+ * @param {{ directoryData: Record<string, Header>, globalData: Header }} defaults */
+export const describeCollections = (index, defaults) => {
+  const global = mergeData(
+    globalFields(index.modules, "json"),
+    globalFields(index.modules, "js"),
+    defaults.globalData,
+  );
+  const customNames = frozenSet([
+    ...captures(index.config, ADD_COLLECTION_PATTERN),
+    ...Object.entries(index.modules).flatMap(([file, source]) =>
+      file.endsWith(".js") ? captures(source, ADD_COLLECTION_PATTERN) : [],
     ),
   ]);
-
-/**
- * Find all template collection references that are not registered.
- * @param {string} srcDir
- * @param {ReadonlySet<string>} registeredNames
- */
-const findViolations = (srcDir, registeredNames) =>
-  collectFiles(srcDir, (name) =>
-    TEMPLATE_EXTENSIONS.has(path.extname(name)),
-  ).flatMap((filePath) =>
-    fs
-      .readFileSync(filePath, "utf-8")
-      .split("\n")
-      .flatMap((line, i) =>
-        [
-          ...line.matchAll(DOT_ACCESS_PATTERN),
-          ...line.matchAll(BRACKET_ACCESS_PATTERN),
-        ]
-          .map((m) => ({
-            name: m[1],
-            file: path.relative(srcDir, filePath),
-            line: i + 1,
-          }))
-          .filter(
-            (ref) =>
-              !registeredNames.has(ref.name) &&
-              !IGNORED_PROPERTIES.has(ref.name),
-          ),
-      ),
+  const moduleTags = Object.values(index.modules).flatMap((source) => [
+    ...captures(source, TAG_STRING_PATTERN).flatMap((tags) => tags.split(",")),
+    ...captures(source, TAG_ARRAY_PATTERN).flatMap((list) =>
+      captures(list, TAG_ELEMENT_PATTERN),
+    ),
+  ]);
+  const suffix = ".11tydata.js";
+  const layers = Object.fromEntries(
+    Object.entries(index.modules)
+      .filter(([file]) => file.endsWith(suffix))
+      .map(([file, source]) => [
+        file.slice(0, -suffix.length),
+        literalCollectionFields(source, file),
+      ]),
   );
+  const pageTags = index.pages.flatMap((page = {}, i) => {
+    const { dir, name } = path.posix.parse(index.sources[i]);
+    const local = directoryFields(
+      layers,
+      defaults.directoryData,
+      index.root,
+      dir,
+    );
+    if (name !== (dir ? path.posix.basename(dir) : index.root))
+      mergeData(local, layers[path.posix.join(dir, name)]);
+    const layout = layoutKey(page, local, global);
+    const data = mergeData(
+      {},
+      global,
+      ...layoutChain(index.layouts, layout, index.layoutPrefix),
+      local,
+      page,
+    );
+    return Array.from(getIncludedCollectionNames(data));
+  });
+  const tagNames = frozenSet(["all", ...moduleTags, ...pageTags]);
+  return {
+    all: frozenSet([...tagNames, ...customNames]),
+    tagNames,
+    customNames,
+  };
+};
+
+/** @param {Awaited<ReturnType<typeof collectionSources>>} index
+ * @param {{ directoryData: Record<string, Header>, globalData: Header }} defaults */
+export const buildRegisteredNames = (index, defaults) =>
+  describeCollections(index, defaults).all;
 
 /**
  * Configure build-time collection validation.
@@ -126,17 +266,45 @@ export const configureCollectionValidation = (
   eleventyConfig,
   srcDir = SRC_DIR,
 ) => {
-  eleventyConfig.on("eleventy.before", () => {
-    const registeredNames = buildRegisteredNames(srcDir);
-    const violations = findViolations(srcDir, registeredNames);
+  eleventyConfig.on("eleventy.before", async () => {
+    const rawInput = eleventyConfig.directories?.input;
+    const relativeEngineDirs = Boolean(rawInput && !path.isAbsolute(rawInput));
+    const inputDir = rawInput ? path.resolve(rawInput) : srcDir;
+    const index = await collectionSources(inputDir, {
+      projectRoot: relativeEngineDirs ? process.cwd() : undefined,
+      directories: eleventyConfig.directories,
+      resolvedDirs: relativeEngineDirs,
+      passthroughCopies: eleventyConfig.passthroughCopies,
+    });
+    const registeredNames = buildRegisteredNames(index, eleventyConfig);
+    const files = index.templates.filter((name) =>
+      TEMPLATE_EXTENSIONS.has(path.extname(name)),
+    );
+    const displayBase = path.resolve(srcDir);
+    const violations = files.flatMap((file) => {
+      const fullPath = path.join(index.inputDir, file);
+      const displayPath = normalizeSeparators(
+        path.relative(displayBase, fullPath),
+      );
+      return fs
+        .readFileSync(fullPath, "utf-8")
+        .split("\n")
+        .flatMap((line, i) =>
+          [
+            ...captures(line, DOT_ACCESS_PATTERN),
+            ...captures(line, BRACKET_ACCESS_PATTERN),
+          ].flatMap((name) =>
+            registeredNames.has(name) || IGNORED_PROPERTIES.has(name)
+              ? []
+              : [`  - ${displayPath}:${i + 1} → collections.${name}`],
+          ),
+        );
+    });
 
     if (violations.length > 0) {
-      const details = violations
-        .map((v) => `  - ${v.file}:${v.line} → collections.${v.name}`)
-        .join("\n");
       throw new Error(
         "Unregistered collection references found:\n" +
-          `${details}\n\nRegister via addCollection() or fix the typo.`,
+          `${violations.join("\n")}\n\nRegister via addCollection() or fix the typo.`,
       );
     }
   });

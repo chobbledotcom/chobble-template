@@ -2,39 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 import {
   COMMON_OPTIONS_HELP,
   logErrors,
-  optionsBuilder,
   usageError,
 } from "#scripts/cli-utils.js";
-import { rootDir } from "#test/test-utils.js";
-
-describe("optionsBuilder", () => {
-  const values = {
-    "output-dir": `${rootDir}/screenshots`,
-    "base-url": "http://localhost:9999",
-    timeout: "2500",
-    output: "shot.png",
-    viewport: "mobile",
-  };
-
-  test("merges the common options with the tool-specific ones", () => {
-    const buildOptions = optionsBuilder((v) => ({ viewport: v.viewport }));
-
-    expect(buildOptions(values)).toEqual({
-      outputDir: `${rootDir}/screenshots`,
-      baseUrl: "http://localhost:9999",
-      timeout: 2500,
-      outputPath: "shot.png",
-      viewport: "mobile",
-    });
-  });
-
-  test("keeps absolute output dirs unchanged and parses the timeout", () => {
-    const options = optionsBuilder(() => ({}))(values);
-
-    expect(options.outputDir).toBe(`${rootDir}/screenshots`);
-    expect(options.timeout).toBe(2500);
-  });
-});
 
 describe("logErrors", () => {
   test("returns false and prints nothing for an empty error list", () => {
@@ -42,18 +11,18 @@ describe("logErrors", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
 
-    expect(logErrors([], (e) => e.pagePath)).toBe(false);
+    expect(logErrors([])).toBe(false);
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
 
-  test("returns true and prints each error keyed by the getter", () => {
+  test("returns true and labels failures with their page paths", () => {
     const errorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     const errors = [{ pagePath: "/news/", error: "timed out" }];
 
-    expect(logErrors(errors, (e) => e.pagePath)).toBe(true);
+    expect(logErrors(errors)).toBe(true);
     expect(errorSpy).toHaveBeenCalledWith("  /news/: timed out");
     errorSpy.mockRestore();
   });

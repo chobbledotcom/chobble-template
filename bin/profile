@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Profile the Eleventy build to find performance bottlenecks
+# Profile the Chobble engine to find performance bottlenecks
 #
 # Usage:
 #   ./bin/profile          # Run profiling and generate reports
@@ -18,7 +18,7 @@ PROFILE_FILE="$PROFILE_DIR/build.cpuprofile"
 rm -rf "$PROFILE_DIR"
 mkdir -p "$PROFILE_DIR"
 
-echo "=== Profiling Eleventy Build ==="
+echo "=== Profiling Chobble Build ==="
 echo ""
 
 cd "$PROJECT_DIR"
@@ -29,7 +29,7 @@ node \
   --cpu-prof \
   --cpu-prof-dir "$PROFILE_DIR" \
   --cpu-prof-name "build.cpuprofile" \
-  node_modules/@awesome.me/buildawesome/cmd.js
+  engine/cli.js
 
 echo ""
 echo "Generating report..."

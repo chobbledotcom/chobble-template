@@ -59,11 +59,13 @@ onReady(async () => {
 
   const key = await importKey(keyText);
 
+  /** @param {HTMLAnchorElement} link */
   const decryptLink = async (link) => {
     const encryptedHtml =
-      link.getAttribute("data-decrypt-link") || link.textContent;
+      link.getAttribute("data-decrypt-link") || link.textContent || "";
+    const hrefAttr = link.getAttribute("href") || "";
     const [href, html] = await Promise.all([
-      decrypt(link.getAttribute("href").replace(/^#/, ""), key),
+      decrypt(hrefAttr.replace(/^#/, ""), key),
       decrypt(encryptedHtml, key),
     ]);
     link.setAttribute("href", href);
@@ -73,5 +75,9 @@ onReady(async () => {
     if (link.style.length === 0) link.removeAttribute("style");
   };
 
-  await Promise.all([...links].map(decryptLink));
+  await Promise.all(
+    [...links]
+      .filter((link) => link instanceof HTMLAnchorElement)
+      .map(decryptLink),
+  );
 });

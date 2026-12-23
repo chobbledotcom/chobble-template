@@ -20,12 +20,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import matter from "gray-matter";
+import { stringifyFrontMatter } from "@chobble/engine/front-matter";
 import { afterAll, beforeAll } from "vitest";
-import { directoryData } from "#collections/directory-data.js";
 import { ensureDir } from "#eleventy/file-utils.js";
 import { ROOT_DIR } from "#lib/paths.js";
-import { filter, flatMap, map, pipe, unique } from "#utils/fp/array.js";
+import { filter, flatMap, map, pipe } from "#utils/fp/array.js";
 import { memoize } from "#utils/fp/memoize.js";
 import { loadDOM } from "#utils/lazy-dom.js";
 
@@ -88,7 +87,7 @@ const createMarkdownFile =
   (dir) =>
   (filename, { frontmatter = {}, content = "" }) => {
     const write = writeToDir(dir);
-    return write(filename, matter.stringify(content, frontmatter));
+    return write(filename, stringifyFrontMatter(content, frontmatter));
   };
 
 // -----------------------------------------------------------------------------
@@ -105,20 +104,6 @@ const copyDirFiles = (src, dest, filterFn = () => true) =>
       return copy(path.join(src, entry.name), entry.name);
     }),
   )();
-
-/**
- * Write a collection's directory data file - the same one-line re-export of
- * the template's directory data a site's own collection directory holds - so
- * test sites never depend on a collection directory the site may have deleted.
- * Directories that are not template collections get no directory data.
- */
-const writeDirectoryData = (srcDir) => (collection) => {
-  if (!directoryData(collection)) return;
-  writeToDir(srcDir)(
-    `${collection}/${collection}.11tydata.js`,
-    `import { directoryData } from "#collections/directory-data.js";\n\nexport default directoryData("${collection}");\n`,
-  );
-};
 
 // -----------------------------------------------------------------------------
 // Main API Functions
@@ -200,58 +185,26 @@ const createTestSite = async (options = {}) => {
   };
   setupDataDir(templateSrc, srcDir, options);
 
-  // Create content files and return collections touched
-  const getCollection = (filePath) => filePath.split("/")[0];
-  const extractCollections = pipe(
-    map(({ path: filePath }) => getCollection(filePath)),
-    unique,
+  const files = options.files ?? [];
+  const writeMarkdown = createMarkdownFile(srcDir);
+  for (const file of files) writeMarkdown(file.path, file);
+
+  // A default language under /en/ may already redirect from "/".
+  const hasIndex = files.some(
+    ({ path, frontmatter }) =>
+      path === "pages/index.md" ||
+      frontmatter?.permalink === "/" ||
+      [frontmatter?.redirect_from].flat().includes("/"),
   );
-  const createContentFiles = (srcDir, files = []) => {
-    const collections = extractCollections(files);
-    const writeMarkdown = createMarkdownFile(srcDir);
-
-    // Write directory data for each collection (side effect)
-    for (const collection of collections) {
-      writeDirectoryData(srcDir)(collection);
-    }
-
-    // Create markdown files (side effect)
-    for (const file of files) {
-      writeMarkdown(file.path, {
-        frontmatter: file.frontmatter || {},
-        content: file.content || "",
-      });
-    }
-
-    return collections;
-  };
-  const collections = createContentFiles(srcDir, options.files);
-
-  // Ensure something serves "/": a home page, or a redirect from "/" (a site
-  // whose default language lives under a prefix such as /en/)
-  const ensureIndexPage = (srcDir, files = [], collections) => {
-    const hasIndex = files.some(
-      (f) =>
-        f.path === "pages/index.md" ||
-        f.frontmatter?.permalink === "/" ||
-        [f.frontmatter?.redirect_from].flat().includes("/"),
-    );
-
-    if (hasIndex) return;
-
-    if (!collections.includes("pages")) {
-      writeDirectoryData(srcDir)("pages");
-    }
-
-    createMarkdownFile(srcDir)("pages/index.md", {
+  if (!hasIndex) {
+    writeMarkdown("pages/index.md", {
       frontmatter: {
         name: "Test Site",
         permalink: "/",
         blocks: [{ type: "markdown", content: "# Test Site" }],
       },
     });
-  };
-  ensureIndexPage(srcDir, options.files, collections);
+  }
 
   // Copy test images
   const normalizeImageSpec = (img) =>
@@ -286,10 +239,6 @@ const createTestSite = async (options = {}) => {
   fs.symlinkSync(
     path.join(rootDir, "node_modules"),
     path.join(siteDir, "node_modules"),
-  );
-  fs.symlinkSync(
-    path.join(rootDir, "packages"),
-    path.join(siteDir, "packages"),
   );
 
   // Create the site object with all methods
@@ -328,7 +277,7 @@ const createTestSite = async (options = {}) => {
           [
             "--import",
             pathToFileURL(SITE_DATA_REGISTER).href,
-            "./node_modules/@11ty/eleventy/cmd.cjs",
+            path.join(rootDir, "engine", "cli.js"),
             "--quiet",
           ],
           {
@@ -352,7 +301,7 @@ const createTestSite = async (options = {}) => {
         ]);
 
         if (status !== 0) {
-          const error = new Error(`Eleventy build failed:\n${stdout}${stderr}`);
+          const error = new Error(`Chobble build failed:\n${stdout}${stderr}`);
           error.stdout = stdout;
           error.stderr = stderr;
           throw error;
@@ -387,7 +336,7 @@ const createTestSite = async (options = {}) => {
       },
 
       addMarkdown(relativePath, opts) {
-        createMarkdownFile(srcDir)(relativePath, opts);
+        writeMarkdown(relativePath, opts);
       },
 
       cleanup() {

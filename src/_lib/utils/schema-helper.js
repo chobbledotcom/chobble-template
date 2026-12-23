@@ -97,7 +97,7 @@ const getDescription = (data) =>
 /**
  * Build metadata used by the shared HTML head.
  * @param {BasePageData & {tags?: string[]}} data - Page data
- * @returns {{title: string|undefined, description?: string, url: string, image?: string, type: string}}
+ * @returns {{title: string|undefined, description?: string, url: string, image?: string, type: "article" | "website"}}
  */
 const buildSocialMeta = (data) => {
   const image = getPageImageUrl(data);

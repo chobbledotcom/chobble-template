@@ -121,7 +121,7 @@ Edit sources, never generated output by hand. After block schema changes:
 
 1. Update `src/_lib/utils/block-schema/<type>.js` and register new modules in `src/_lib/utils/block-schema.js`.
 2. Add/update `src/_includes/design-system/blocks/<type>.html` and the matching SCSS partial under `src/css/design-system/`.
-3. Run `npm run generate-references`. Its three steps generate the block reference, PagesCMS config plus CMS types, and the Site Builder Reference in order, stopping on failure. Review all four artifacts: `skills/chobble-template-site-builder/references/blocks.md`, `.pages.yml`, `src/_lib/types/pages-cms-generated.d.ts`, and `docs/developer-reference.md`. The freshness gates' failure messages name the regeneration command when an artifact drifts.
+3. Run `npm run generate-references`. Its three steps generate the block reference, PagesCMS config, and the Site Builder Reference in order, stopping on failure. Review all three artifacts: `skills/chobble-template-site-builder/references/blocks.md`, `.pages.yml`, and `docs/developer-reference.md`. The typecheck scripts derive CMS types directly from `.pages.yml` using the TypeScript content mapper.
 
 The block reference is wholly generated. `BLOCKS_LAYOUT.md` is a handwritten
 navigation page; the skill's `SKILL.md`, layout guidance, and other workflow

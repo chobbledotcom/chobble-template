@@ -2,104 +2,70 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { startServer } from "#media/browser-utils.js";
-import { runIfMain } from "#scripts/lib/is-main-module.js";
-import { frozenObject } from "#utils/fp/object.js";
 
-/**
- * @typedef {{ [key: string]: string | boolean | (string | boolean)[] | undefined }} CliValues
- * @typedef {{ isMultiple: boolean, values: CliValues, positionals: string[] }} CliContext
- *
- * @typedef {Object} CliHandlers
- * @property {(ctx: CliContext) => (input: *, options: *) => Promise<boolean>} selectHandler - Pick the handler for this invocation
- * @property {(ctx: CliContext) => *} getInput - Derive the handler input from the parsed context
- * @property {(values: CliValues) => Object} buildOptions - Build handler options from parsed values
- * @property {(values: CliValues) => void} [extraExitChecks] - Early exits (e.g. --list-*)
- */
-
-/**
- * Common CLI options shared between lighthouse and screenshot tools
- * @type {import("node:util").ParseArgsConfig["options"]}
- */
-const COMMON_OPTIONS = frozenObject({
-  help: { type: "boolean", short: "h" },
-  output: { type: "string", short: "o" },
-  "base-url": {
-    type: "string",
-    short: "u",
-    default: "http://localhost:8080",
-  },
-  timeout: { type: "string", short: "t", default: "10000" },
-  pages: { type: "boolean", short: "p" },
-  serve: { type: "string", short: "s" },
-  port: { type: "string", default: "8080" },
-});
-
-/**
- * Help lines for COMMON_OPTIONS, interpolated into every tool's usage
- * text. Kept next to the option definitions so the two never drift.
- * (`--pages` is documented per tool - its description names what the
- * tool does with multiple pages.)
- */
 export const COMMON_OPTIONS_HELP = `  -h, --help              Show this help message
-  -o, --output <path>     Output file path (auto-generated if not specified)
+  -o, --output <path>     Output file path (single result only)
   -u, --base-url <url>    Base URL (default: http://localhost:8080)
   -t, --timeout <ms>      Timeout in milliseconds (default: 10000)
   -s, --serve <dir>       Start a server for the given directory
   --port <port>           Port for the server (default: 8080)`;
 
 /**
- * Parse CLI arguments with common options merged with tool-specific options
- * @param {import("node:util").ParseArgsConfig["options"]} toolOptions
+ * @template {import("node:util").ParseArgsOptionsConfig} T
+ * @typedef {{usage: string, directory: string, list: string, items: () => string[], options: T}} BrowserTool
  */
-const parseCliArgs = (toolOptions) =>
-  parseArgs({
-    args: process.argv.slice(2),
-    options: { ...COMMON_OPTIONS, ...toolOptions },
+
+/**
+ * @template {import("node:util").ParseArgsOptionsConfig} T
+ * @param {BrowserTool<T>} tool
+ * @param {string[]} [args]
+ */
+const parseBrowserArgs = (tool, args) => {
+  const parsed = parseArgs({
+    args,
     allowPositionals: true,
+    options: {
+      help: { type: "boolean", short: "h" },
+      output: { type: "string", short: "o" },
+      "output-dir": { type: "string", short: "d", default: tool.directory },
+      "base-url": {
+        type: "string",
+        short: "u",
+        default: "http://localhost:8080",
+      },
+      timeout: { type: "string", short: "t", default: "10000" },
+      pages: { type: "boolean", short: "p" },
+      serve: { type: "string", short: "s" },
+      port: { type: "string", default: "8080" },
+      [`list-${tool.list}`]: { type: "boolean" },
+      ...tool.options,
+    },
   });
-
-/**
- * Build common options object from parsed values.
- * The output dir resolves against the invoker's cwd on purpose: a relative
- * -d is expected to land where the user ran the command. Absolute paths
- * pass through unchanged.
- * @param {CliValues} values
- */
-const buildCommonOptions = (values) => ({
-  outputDir: resolve(process.cwd(), String(values["output-dir"])),
-  baseUrl: values["base-url"],
-  timeout: Number.parseInt(String(values.timeout), 10),
-  outputPath: values.output,
-});
-
-/**
- * Create a tool's buildOptions handler: the common options merged with
- * the tool-specific ones derived from the same parsed values.
- * @param {(values: CliValues) => Object} extra
- * @returns {(values: CliValues) => Object}
- */
-export const optionsBuilder = (extra) => (values) => ({
-  ...buildCommonOptions(values),
-  ...extra(values),
-});
-
-/**
- * Narrow a parseArgs `multiple: true` string option to a string array
- * (undefined when the flag was never passed).
- * @param {CliValues[string]} value
- * @returns {string[]}
- */
-export const stringListValue = (value) =>
-  Array.isArray(value) ? value.map(String) : [];
-
-/**
- * Print usage and exit 0 — the -h/--help path.
- * @param {string} usage
- */
-const showHelp = (usage) => {
-  console.log(usage);
-  process.exit(0);
+  return { ...parsed, usage: tool.usage };
 };
+
+/**
+ * @typedef {{ runCli: typeof runCli, logErrors: typeof logErrors, usageError: typeof usageError }} BrowserCliHelpers
+ */
+
+/**
+ * @template {import("node:util").ParseArgsOptionsConfig} T
+ * @param {BrowserTool<T>} tool
+ * @param {(parsed: ReturnType<typeof parseBrowserArgs<T>>, helpers: BrowserCliHelpers) => Promise<void>} command
+ * @returns {(args?: string[]) => Promise<void>}
+ */
+export const browserCommand = (tool, command) => async (args) => {
+  const parsed = parseBrowserArgs(tool, args);
+  if (Object.hasOwn(parsed.values, "help")) return console.log(tool.usage);
+  if (Object.hasOwn(parsed.values, `list-${tool.list}`)) {
+    return console.log(
+      `\nAvailable ${tool.list}:\n  ${tool.items().join("\n  ")}`,
+    );
+  }
+  await command(parsed, { runCli, logErrors, usageError });
+};
+
+/** @typedef {ReturnType<typeof parseBrowserArgs<{}>>} Invocation */
 
 /**
  * Report a usage error and exit non-zero so wrappers see the failure.
@@ -113,106 +79,56 @@ export const usageError = (message, usage) => {
 };
 
 /**
- * @param {Array<{ error: unknown }>} errors
- * @param {(err: any) => string} getKey
+ * @param {Array<{ pagePath: string, viewport?: string, error: string }>} errors
  */
-export const logErrors = (errors, getKey) => {
-  if (errors.length === 0) return false;
+export const logErrors = (errors) => {
+  if (!errors.length) return false;
   console.error(`\nErrors: ${errors.length}`);
   for (const err of errors) {
-    console.error(`  ${getKey(err)}: ${err.error}`);
+    const label = "viewport" in err ? err.viewport : err.pagePath;
+    console.error(`  ${label}: ${err.error}`);
   }
   return true;
 };
 
-/**
- * Start a dev server for siteDir when one was requested.
- * @param {string | undefined} siteDir
- * @param {number} port
- * @param {string} usage
- * @returns {Promise<{ baseUrl: string, stop: () => void } | null>}
- */
-const maybeStartServer = async (siteDir, port, usage) => {
-  if (!siteDir) return null;
-  if (!existsSync(siteDir)) {
-    usageError(`Directory not found: ${siteDir}`, usage);
+/** @param {Invocation} parsed */
+const pageInput = ({ values, positionals, usage }) => {
+  if (!positionals.length) usageError("No page path provided", usage);
+  if (values.output && positionals.length > 1) {
+    usageError("--output requires a single page", usage);
   }
-  console.log(`Starting server for ${siteDir} on port ${port}...`);
-  const server = await startServer(siteDir, port);
-  console.log(`Server running at ${server.baseUrl}`);
-  return server;
-};
-
-/** @param {{ baseUrl: string, stop: () => void } | null} server */
-const stopServerIfRunning = (server) => {
-  if (server) {
-    server.stop();
-    console.log("\nServer stopped.");
-  }
+  return values.pages || positionals.length > 1 ? positionals : positionals[0];
 };
 
 /**
- * Parse the CLI invocation, honouring the early exits (help, --list-*),
- * and reject a call with no page path.
- * @param {import("node:util").ParseArgsConfig["options"]} parseOptions
- * @param {string} usage
- * @param {CliHandlers["extraExitChecks"]} extraExitChecks
+ * @typedef {{ outputDir: string, outputPath: string | undefined, baseUrl: string, timeout: number }} CommonRunOptions
  */
-const parseInvocation = (parseOptions, usage, extraExitChecks) => {
-  const { values, positionals } = parseCliArgs(parseOptions);
-
-  if (values.help) showHelp(usage);
-  if (extraExitChecks) extraExitChecks(values);
-  if (positionals.length === 0) {
-    usageError("No page path provided", usage);
-  }
-  return { values, positionals };
-};
 
 /**
- * Run a CLI tool with common boilerplate handled.
- * A handler resolves to `true` when it saw errors (exit 1); a thrown error
- * propagates with its stack and fails the process — no masking.
- * @param {import("node:util").ParseArgsConfig["options"]} parseOptions - Tool-specific CLI options
- * @param {string} usage - Help text to display
- * @param {CliHandlers} handlers
+ * @template {Record<string, unknown>} O
+ * @param {Invocation} parsed
+ * @param {O} options
+ * @param {(input: string | string[], options: O & CommonRunOptions) => Promise<boolean>} run
  */
-export const runCli = async (parseOptions, usage, handlers) => {
-  const { selectHandler, getInput, buildOptions, extraExitChecks } = handlers;
-  const { values, positionals } = parseInvocation(
-    parseOptions,
-    usage,
-    extraExitChecks,
-  );
-
-  const server = await maybeStartServer(
-    typeof values.serve === "string" ? values.serve : undefined,
-    Number.parseInt(String(values.port), 10),
-    usage,
-  );
-  const options = {
-    ...buildOptions(values),
-    ...(server && { baseUrl: server.baseUrl }),
-  };
-  const isMultiple = Boolean(values.pages) || positionals.length > 1;
-  const ctx = { isMultiple, values, positionals };
-
+export const runCli = async (parsed, options, run) => {
+  const input = pageInput(parsed);
+  const { values, usage } = parsed;
+  if (values.serve && !existsSync(values.serve)) {
+    usageError(`Directory not found: ${values.serve}`, usage);
+  }
+  const server = values.serve
+    ? await startServer(values.serve, Number.parseInt(values.port, 10))
+    : null;
   try {
-    const hasErrors = await selectHandler(ctx)(getInput(ctx), options);
-    if (hasErrors) process.exitCode = 1;
+    const failed = await run(input, {
+      ...options,
+      outputDir: resolve(values["output-dir"]),
+      outputPath: values.output,
+      baseUrl: server ? server.baseUrl : values["base-url"],
+      timeout: Number.parseInt(values.timeout, 10),
+    });
+    if (failed) process.exitCode = 1;
   } finally {
-    stopServerIfRunning(server);
+    await server?.stop();
   }
 };
-
-/**
- * Standard tail for a CLI tool module: run its CLI only when the module
- * is the process entry point, so importing the module for its exports
- * never triggers argument parsing.
- * @param {string} importMetaUrl - The tool module's import.meta.url
- * @param {import("node:util").ParseArgsConfig["options"]} parseOptions
- * @param {string} usage
- * @param {CliHandlers} handlers
- */
-export const runCliWhenMain = (importMetaUrl, parseOptions, usage, handlers) =>
-  runIfMain(importMetaUrl, () => runCli(parseOptions, usage, handlers));

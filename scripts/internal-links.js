@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { tokenize } from "@nfrasser/simple-html-tokenizer";
 import { globSync } from "tinyglobby";
+import { tokenizeHtml } from "#engine/Util/HtmlTokenizer.js";
 
 const INTERNAL_ORIGIN = "https://internal.invalid";
 const URI_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -11,16 +11,13 @@ const listFiles = (rootDir) =>
   globSync("**/*", { cwd: rootDir, onlyFiles: true });
 
 /**
- * @param {any} token
+ * @param {import("#lib/types").StartTagToken} token
  * @param {string} name
  */
 const getAttribute = (token, name) =>
-  token.attributes.find(
-    /** @param {[string, string]} attr */
-    ([attribute]) => attribute.toLowerCase() === name,
-  )?.[1];
+  token.attributes.find(([attribute]) => attribute.toLowerCase() === name)?.[1];
 
-/** @param {any[]} tokens */
+/** @param {import("#lib/types").HtmlToken[]} tokens */
 const isRedirectDocument = (tokens) =>
   tokens.some(
     (token) =>
@@ -33,12 +30,12 @@ const isRedirectDocument = (tokens) =>
 const shouldSkipHref = (href) =>
   !href || href.startsWith("//") || URI_SCHEME.test(href);
 
-/** @param {any[]} tokens */
+/** @param {import("#lib/types").HtmlToken[]} tokens */
 const getInternalHrefs = (tokens) => {
   return tokens.flatMap((token) => {
     if (token.type !== "StartTag") return [];
     const href = getAttribute(token, "href");
-    return shouldSkipHref(href) ? [] : [href];
+    return !href || shouldSkipHref(href) ? [] : [href];
   });
 };
 
@@ -80,7 +77,7 @@ const targetExists = (files, target) =>
  */
 const checkHtmlFile = (outputDir, files, source) => {
   const html = readFileSync(path.join(outputDir, source), "utf8");
-  const tokens = tokenize(html);
+  const tokens = tokenizeHtml(html);
   if (isRedirectDocument(tokens)) return [];
   return getInternalHrefs(tokens)
     .map((href) => ({ source, href, target: resolveTarget(source, href) }))

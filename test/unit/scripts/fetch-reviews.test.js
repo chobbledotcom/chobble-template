@@ -1,4 +1,4 @@
-import matter from "gray-matter";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
 import sharp from "sharp";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { fetchReviews, main } from "#scripts/fetch-reviews.js";
@@ -97,7 +97,9 @@ const storeReviews = (settings, dir, token) =>
 
 /** Read a stored review back as its front matter and body. */
 const readReview = (dir, file) => {
-  const parsed = matter(fs.readFileSync(reviewPath(dir, file), "utf8"));
+  const parsed = parseFrontMatter(
+    fs.readFileSync(reviewPath(dir, file), "utf8"),
+  );
   return { data: parsed.data, content: parsed.content.trim() };
 };
 

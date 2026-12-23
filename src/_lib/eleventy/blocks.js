@@ -1,12 +1,7 @@
-import { registerFilters } from "#eleventy/register.js";
 import {
   getLayoutForTags,
   splitBlocksForColumns,
 } from "#utils/block-columns.js";
-import {
-  getBlockContainerWidth,
-  getBlockTemplate,
-} from "#utils/block-schema.js";
 
 const BASE_LAYOUTS = ["base.html", "base"];
 
@@ -20,7 +15,7 @@ const BASE_LAYOUTS = ["base.html", "base"];
  * @param {string | undefined} inputPath
  * @returns {string} Content string, or empty string for base layout pages.
  */
-const validatePageBodyContent = (content, layout, inputPath) => {
+export const validatePageBodyContent = (content, layout, inputPath) => {
   if (!layout || !BASE_LAYOUTS.includes(layout)) return content;
   if (!content || content.trim() === "") return "";
   throw new Error(
@@ -31,18 +26,10 @@ const validatePageBodyContent = (content, layout, inputPath) => {
 /**
  * Wrap splitBlocksForColumns so the columns-per-layout lookup resolves from
  * the page's tags and layouts, as the filter registration requires.
- * @param {Array<{ type: string } & Record<string, unknown>> | undefined} blocks
+ * @template {{ type: string }} T
+ * @param {readonly T[] | null | undefined} blocks
  * @param {string[] | undefined} tags
  * @param {Record<string, unknown> | undefined} layouts
  */
 export const splitBlocksForLayout = (blocks, tags, layouts) =>
   splitBlocksForColumns(blocks, getLayoutForTags(tags, layouts));
-
-/** @param {{ addFilter: Function }} eleventyConfig */
-export const configureBlocks = (eleventyConfig) =>
-  registerFilters(eleventyConfig)({
-    blockContainerWidth: getBlockContainerWidth,
-    blockTemplate: getBlockTemplate,
-    splitBlocksForColumns: splitBlocksForLayout,
-    validatePageBodyContent,
-  });

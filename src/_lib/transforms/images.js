@@ -21,15 +21,19 @@ const LEGACY_WIDTHS_ATTRIBUTE = "widths";
 const NO_LQIP_ATTRIBUTE = "chobble:no-lqip";
 const IMAGE_PROCESSING_PARALLELISM = availableParallelism();
 
+/** @typedef {import("#lib/types").HappyDOMDocument} HappyDOMDocument */
+/** @typedef {import("#lib/types").HappyDOMElement} HappyDOMElement */
+
 /**
  * Fix invalid HTML where divs are sole children of paragraphs
- * @param {*} document
+ * @param {HappyDOMDocument} document
  */
 const fixDivsInParagraphs = (document) => {
   const invalidParagraphs = Array.from(document.querySelectorAll("p")).filter(
-    (p) => p.childNodes.length === 1 && p.firstChild.nodeName === "DIV",
+    (p) => p.childNodes.length === 1 && p.firstChild?.nodeName === "DIV",
   );
   for (const p of invalidParagraphs) {
+    if (!p.firstChild || !p.parentNode) continue;
     p.parentNode.insertBefore(p.firstChild, p);
     p.parentNode.removeChild(p);
   }
@@ -37,8 +41,8 @@ const fixDivsInParagraphs = (document) => {
 
 /**
  * Extract image options from an img element
- * @param {Element} img
- * @param {*} document
+ * @param {HappyDOMElement} img
+ * @param {HappyDOMDocument} document
  * @returns {ImageTransformOptions}
  */
 const extractImageOptions = (img, document) => {
@@ -54,7 +58,6 @@ const extractImageOptions = (img, document) => {
   const widths = img.getAttribute(WIDTHS_ATTRIBUTE);
 
   return {
-    logName: `transformImages: ${img}`,
     imageName,
     alt: img.getAttribute("alt"),
     classes: img.getAttribute("class"),
@@ -72,17 +75,16 @@ const extractImageOptions = (img, document) => {
 
 /**
  * Process all images in document
- * @param {*} document
- * @param {object} _config - Unused, included for consistent transform signature
+ * @param {HappyDOMDocument} document
  * @param {ProcessImageFn} processAndWrapImage - Image processing function
  * @returns {Promise<void>}
  */
-const processImages = async (document, _config, processAndWrapImage) => {
-  const images = Array.from(document.querySelectorAll('img[src^="/images/"]'));
+const processImages = async (document, processAndWrapImage) => {
+  const images = document.querySelectorAll('img[src^="/images/"]');
 
   if (images.length === 0) return;
 
-  /** @param {Element} img */
+  /** @param {HappyDOMElement} img */
   const processImageElement = async (img) => {
     if (img.hasAttribute(IGNORE_ATTRIBUTE)) {
       img.removeAttribute(IGNORE_ATTRIBUTE);
@@ -97,14 +99,11 @@ const processImages = async (document, _config, processAndWrapImage) => {
     }
   };
 
-  const pendingImages = [...images].reverse();
+  // Workers share one cursor over the static NodeList, in document order.
+  const pendingImages = images.values();
   const workerCount = Math.min(IMAGE_PROCESSING_PARALLELISM, images.length);
   const runWorker = async () => {
-    while (pendingImages.length > 0) {
-      const image = pendingImages.pop();
-      if (!image) return;
-      await processImageElement(image);
-    }
+    for (const image of pendingImages) await processImageElement(image);
   };
 
   await Promise.all(Array.from({ length: workerCount }, runWorker));

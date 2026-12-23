@@ -14,7 +14,7 @@ const getSite = useSharedSite({
       frontmatter: {
         name: "About",
         permalink: "/about/",
-        redirect_from: ["/old-about/"],
+        redirect_from: ["/old-about/", "/more-about"],
         image: "party.jpg",
         blocks: [
           {
@@ -39,7 +39,13 @@ const getSite = useSharedSite({
       path: "news/2024-01-01-update.md",
       frontmatter: {
         name: "Project update",
-        blocks: [{ type: "markdown", content: "An update." }],
+        blocks: [
+          {
+            type: "markdown",
+            content:
+              "[Details](../details/?view=full#top) and [CDN](//cdn.test/a).",
+          },
+        ],
       },
       content: "",
     },
@@ -94,17 +100,41 @@ describe("project-site path prefix", () => {
     expect(feed).toContain(`${SITE_URL}/news/update/`);
   });
 
-  test("uses the deployment path in canonical and structured metadata", () => {
+  test("resolves feed links against the post without prefixing other hosts", () => {
+    const feed = getSite().getOutput("feed.xml");
+    expect(feed).toContain(`href="${SITE_URL}/news/details/?view=full#top"`);
+    expect(feed).toContain('href="https://cdn.test/a"');
+  });
+
+  test("uses the latest post date in UTC for the feed and its entry", () => {
+    const feed = getSite().getOutput("feed.xml");
+    expect(feed.match(/<updated>[^<]+<\/updated>/g)).toEqual([
+      "<updated>2024-01-01T00:00:00Z</updated>",
+      "<updated>2024-01-01T00:00:00Z</updated>",
+    ]);
+  });
+
+  test("uses the deployment path in canonical and structured metadata", async () => {
     const html = getSite().getOutput("about/index.html");
     expect(html).toContain(`content="${SITE_URL}/about/"`);
     expect(html).toContain(`${SITE_URL}/images/party.jpg`);
-    expect(html).toContain(`"url": "${SITE_URL}"`);
+    const doc = await getSite().getDoc("about/index.html");
+    const script = doc.querySelector('script[type="application/ld+json"]');
+    expect(JSON.parse(script.textContent)["@graph"]).toContainEqual(
+      expect.objectContaining({ "@type": "WebSite", url: SITE_URL }),
+    );
     expect(html).not.toContain("chobble-template.example.com");
   });
 
-  test("prefixes every redirect target exactly once", () => {
-    const html = getSite().getOutput("old-about/index.html");
-    expect(html).toContain(`<link rel="canonical" href="${SITE_URL}/about/">`);
+  test.each([
+    "old-about",
+    "more-about",
+  ])("prefixes every redirect target from %s exactly once", async (from) => {
+    const html = getSite().getOutput(`${from}/index.html`);
+    const doc = await getSite().getDoc(`${from}/index.html`);
+    expect(
+      doc.querySelector('link[rel="canonical"]').getAttribute("href"),
+    ).toBe(`${SITE_URL}/about/`);
     expect(html).toContain(`location = "${PATH_PREFIX}about/"`);
     expect(html).toContain(`url=${PATH_PREFIX}about/`);
     expect(html).toContain(`href="${PATH_PREFIX}about/"`);

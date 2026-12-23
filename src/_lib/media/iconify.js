@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import socialIcons from "#data/social-icons.json" with { type: "json" };
-import { registerFilters } from "#eleventy/register.js";
 import { createHtml } from "#utils/dom-builder.js";
 import { dedupeAsync } from "#utils/fp/memoize.js";
 
@@ -69,7 +68,7 @@ export const iconFilePath = (iconId, baseDir) => {
  * Uses dedupeAsync to prevent concurrent fetches for the same icon.
  *
  * @param {string} iconId - Icon identifier in format "prefix:name"
- * @param {string} baseDir - Base directory (defaults to process.cwd())
+ * @param {string} [baseDir] - Base directory (defaults to process.cwd())
  * @returns {Promise<string>} SVG content
  * @throws {Error} If icon ID is invalid or fetch fails
  */
@@ -117,15 +116,16 @@ export const getIcon = dedupeAsync(
  * - Image path (starts with "/") → returns <img> tag
  * - Otherwise → returns value as-is (emoji, HTML entity, etc.)
  *
- * @param {string} icon - Icon value
+ * @param {string | null | undefined} icon - Icon value
+ * @param {string} [baseDir] - Site root holding the icon cache
  * @returns {Promise<string>} Rendered HTML
  */
-const renderIcon = async (icon) => {
+export const renderIcon = async (icon, baseDir) => {
   if (!icon) return "";
 
   // Iconify IDs have format "prefix:name" (contains colon but no slash)
   if (typeof icon === "string" && icon.includes(":") && !icon.includes("/")) {
-    return getIcon(icon);
+    return getIcon(icon, baseDir);
   }
 
   if (typeof icon === "string" && icon.startsWith("/")) {
@@ -143,7 +143,7 @@ const renderIcon = async (icon) => {
  * @returns {Promise<string>} SVG content
  * @throws {Error} If no icon is defined for the platform in social-icons.json
  */
-const socialIcon = async (platform, baseDir) => {
+export const socialIcon = async (platform, baseDir) => {
   const key = String(platform).toLowerCase().trim();
   const iconId = socialIconMap[key];
   if (!iconId) {
@@ -153,27 +153,3 @@ const socialIcon = async (platform, baseDir) => {
   }
   return getIcon(iconId, baseDir);
 };
-
-/**
- * Configure the icon filters for Eleventy.
- *
- * Usage in templates:
- *   {{ "hugeicons:help-circle" | icon }}     - Get raw SVG for Iconify icon
- *   {{ "hugeicons:home-01" | renderIcon }}    - Auto-detect and render any icon type
- *   {{ "/images/icon.svg" | renderIcon }}    - Renders as <img> tag
- *   {{ "&#128640;" | renderIcon }}           - Passes through as-is
- *   {{ "Github" | socialIcon }}              - Look up social icon from social-icons.json
- *
- * Icons are cached to src/assets/icons/iconify/ and can be committed to git.
- *
- * @param {import("#lib/types").UserConfig} eleventyConfig - Eleventy configuration object
- */
-export const configureIconify = (eleventyConfig) =>
-  registerFilters(
-    eleventyConfig,
-    "addAsyncFilter",
-  )({
-    icon: getIcon,
-    renderIcon,
-    socialIcon,
-  });

@@ -44,6 +44,7 @@
 @forward "footer";
 @forward "image-background";
 @forward "video-background";
+@forward "media-background";
 @forward "reviews";
 @forward "contact-form";
 @forward "quote";
@@ -59,7 +60,6 @@
 @forward "faqs";
 @forward "key-values";
 @forward "pull-quote";
-@forward "table-of-contents";
 
 // Utilities (last to allow overrides)
 @forward "utilities";

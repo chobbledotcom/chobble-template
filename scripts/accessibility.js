@@ -47,9 +47,12 @@ const WCAG_AA_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
  * that axe's typings are written against; the value is exactly what axe asks
  * for, and only the two type worlds disagree.
  * @param {import("happy-dom").Window} window
- * @returns {any}
+ * @returns {import("axe-core").ElementContext}
  */
-const rootElement = (window) => window.document.documentElement;
+const rootElement = (window) =>
+  /** @type {import("axe-core").ElementContext} */ (
+    /** @type {unknown} */ (window.document.documentElement)
+  );
 
 /**
  * Every WCAG A/AA violation on one page of HTML.

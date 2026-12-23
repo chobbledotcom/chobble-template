@@ -12,7 +12,6 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT_DIR } from "#lib/paths.js";
 import { publishMarkdown, stripTitleHeading } from "#utils/docs-transform.js";
 
 const SKILL_REFERENCES = "skills/chobble-template-site-builder/references";
@@ -88,11 +87,15 @@ const PUBLISHED = {
 };
 
 /**
+ * @typedef {{ slug: string, name: string, subtitle: string, category: string, blocks: Array<{ type: string, dark?: boolean, compact?: boolean }> }} DocReference
+ */
+
+/**
  * Build one item per manifest entry, ready for the paginated guide template.
  * @param {string} rootDir Repository root
- * @returns {Array<{ slug: string, name: string, subtitle: string, category: string, blocks: object[] }>}
+ * @returns {DocReference[]}
  */
-export const buildDocsReferences = (rootDir = ROOT_DIR) =>
+export const buildDocsReferences = (rootDir) =>
   MANIFEST.map(({ source, slug, name, subtitle }) => {
     const raw = readFileSync(join(rootDir, source), "utf-8");
     const content = publishMarkdown(stripTitleHeading(raw), {

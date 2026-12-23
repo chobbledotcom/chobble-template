@@ -12,7 +12,8 @@
  */
 
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join } from "node:path";
+import { dirContains } from "#engine/Util/PathNormalizer.js";
 import { ROOT_DIR } from "#lib/paths.js";
 import { installedJscpd, jscpdPaths } from "#scripts/jscpd/install.js";
 import { runIfMain } from "#scripts/lib/is-main-module.js";
@@ -73,9 +74,8 @@ const resolveReportFile = (fileName) => {
   if (!fileName) return null;
 
   const fullPath = isAbsolute(fileName) ? fileName : join(ROOT_DIR, fileName);
-  const relativePath = relative(ROOT_DIR, fullPath);
 
-  if (relativePath.startsWith("..") || isAbsolute(relativePath)) return null;
+  if (!dirContains(ROOT_DIR, fullPath)) return null;
   return existsSync(fullPath) ? fullPath : null;
 };
 

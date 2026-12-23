@@ -103,18 +103,18 @@ describe("wrapProcessedImage", () => {
     height: width,
   });
 
-  test("enables source auto-sizing on a lazy single-JPEG fallback", async () => {
+  test("enables source auto-sizing on a lazy single-JPEG fallback and keeps classes on the wrapper only", async () => {
     const html = await wrapProcessedImage(
       {
         webp: [variant("webp", 240), variant("webp", 480)],
         jpeg: [variant("jpeg", 480)],
       },
       { alt: "x", loading: "lazy", sizes: "auto, 50vw" },
-      {},
       { classes: "hero", style: "aspect-ratio: 1/1" },
     );
     const wrapper = await resolveOutput(html, true, document);
     expect(wrapper.classList.contains("hero")).toBe(true);
+    expect(wrapper.querySelector("picture").getAttribute("class")).toBeNull();
     expect(wrapper.getAttribute("style")).toBe("aspect-ratio: 1/1");
     expect(wrapper.querySelector("picture source").getAttribute("sizes")).toBe(
       "auto, 50vw",

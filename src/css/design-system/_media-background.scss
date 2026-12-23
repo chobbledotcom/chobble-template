@@ -1,0 +1,120 @@
+// jscpd:ignore-start -- shared @use import block
+@use "../variables" as *;
+@use "../mixins" as *;
+@use "../breakpoints" as breakpoint;
+// jscpd:ignore-end
+
+.design-system {
+  section:has(> :is(.image-background, .video-background)),
+  section:has(> :is(.container-wide, .container-narrow) > :is(.image-background, .video-background)) {
+    padding: 0;
+  }
+
+  .image-background > div,
+  .video-background__thumbnail {
+    position: absolute;
+    inset: 0;
+
+    .image-wrapper {
+      position: absolute;
+      inset: 0;
+
+      width: 100%;
+      height: 100%;
+
+      background-size: cover;
+    }
+
+    img {
+      @include cover-img;
+    }
+  }
+
+  :is(.image-background, .video-background) {
+    position: relative;
+
+    overflow: clip;
+    display: grid;
+    grid-template-columns: 1fr;
+
+    width: 100%;
+
+    background: $color-dark-bg;
+
+    // A shared grid cell makes the aspect ratio a minimum height, not a
+    // hard limit on long captions in WebKit. The tint owns ::before.
+    &::after {
+      content: "";
+      grid-area: 1 / 1;
+      width: 0;
+
+      @include breakpoint.down("md") {
+        padding-top: 75%;
+      }
+    }
+
+    > figure {
+      --color-tint: var(--color-link);
+
+      position: relative;
+      z-index: 3; // Above the image tint or video thumbnail.
+
+      grid-area: 1 / 1;
+
+      margin: 0;
+      padding: $space-lg;
+
+      @include flex-center;
+      @include contrast-text-vars;
+    }
+
+    figcaption {
+      @include container(100%);
+      @include flex-col($space-lg, center, center);
+
+      text-align: center;
+
+      .prose {
+        align-items: center;
+        max-width: $width-default;
+      }
+
+      h1, h2, h3, h4, h5, h6, p {
+        text-shadow: var(--shadow-sm);
+      }
+
+      h1, h2, h3, h4, h5, h6 {
+        color: var(--color-contrast-text);
+      }
+
+      p {
+        color: var(--color-contrast-text-muted);
+      }
+
+      .btn, a.btn {
+        border-color: transparent;
+        background: var(--color-contrast-text-muted);
+
+        &,
+        &:hover {
+          color: var(--color-link);
+        }
+
+        &:hover {
+          background: var(--color-contrast-text);
+        }
+      }
+
+      // Match the specificity of a.btn above.
+      .btn--primary, a.btn--primary {
+        border-color: transparent;
+
+        @include primary-panel;
+
+        &:hover {
+          @include primary-hover;
+        }
+      }
+    }
+  }
+}

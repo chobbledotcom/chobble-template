@@ -21,7 +21,7 @@ const CART_KEY = "quote_cart";
  * @returns {CartItem[]}
  */
 export const getCart = () => {
-  const items = JSON.parse(localStorage.getItem(CART_KEY));
+  const items = JSON.parse(localStorage.getItem(CART_KEY) || "null");
   /**
    * @param {*} item
    * @returns {item is CartItem}

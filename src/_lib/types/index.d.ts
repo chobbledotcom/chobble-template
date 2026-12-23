@@ -8,26 +8,20 @@
 // =============================================================================
 // Configuration Types
 // =============================================================================
-export type {
-  ProductConfig,
-  ScreenshotConfig,
-  CartMode,
-  ProductMode,
-  SiteConfig,
-  SiteInfo,
-} from './config.d.ts';
+export type { ScreenshotConfig, SiteConfig, SiteInfo } from './config.d.ts';
+export type { PagesCMSFaq as Faq } from '../../../.pages.yml';
 
 // =============================================================================
 // Eleventy Types
 // =============================================================================
 
-/** Build Awesome's official configuration API (Eleventy v4 UserConfig). */
-export type UserConfig = import("@awesome.me/buildawesome/UserConfig").default;
+/** Configuration shared by the local engine and site configurators. */
+export type { default as UserConfig } from "@chobble/engine/UserConfig";
 
 export type {
   // Page data
+  EleventyNav,
   EleventyPageData,
-  EleventyNavigation,
   EleventyComputedData,
   EleventyCollectionApi,
 
@@ -66,44 +60,6 @@ export type {
 } from './eleventy.d.ts';
 
 // =============================================================================
-// Content Types (from PagesCMS + extensions)
-// =============================================================================
-export type {
-  // Short names
-  Spec,
-  Faq,
-  Option,
-  FilterAttribute,
-  OpeningTime,
-  EleventyNav,
-  Social,
-  Organization,
-  Image,
-  Block,
-  // PagesCMS prefixed names
-  PagesCMSEleventyNavigation,
-  PagesCMSImage,
-  PagesCMSOption,
-  PagesCMSFaq,
-  PagesCMSFilterAttribute,
-  PagesCMSOpeningTime,
-} from './content.d.ts';
-
-// =============================================================================
-// Filter System Types
-// =============================================================================
-export type {
-  FilterSet,
-  FilterCombination,
-  FilterAttributeData,
-  FilterOption,
-  FilterGroup,
-  ActiveFilter,
-  FilterUIData,
-  FilterConfigOptions,
-} from './filters.d.ts';
-
-// =============================================================================
 // Media/Image Types
 // =============================================================================
 export type {
@@ -119,6 +75,12 @@ export type {
 export type {
   ElementAttributes,
   ElementChildren,
+  HappyDOMDocument,
+  HappyDOMElement,
+  HappyDOMHTMLElement,
+  HappyDOMNode,
+  HappyDOMText,
+  HappyDOMTreeWalker,
   HappyDOMWindow,
   DOM,
 } from './dom.d.ts';

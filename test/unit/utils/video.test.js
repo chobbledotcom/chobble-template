@@ -1,10 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { configureVideo } from "#eleventy/video.js";
-import { withConfiguredMock, withMockFetch } from "#test/test-utils.js";
+import { configureFilters } from "#eleventy/filters.js";
+import { createMockEleventyConfig, withMockFetch } from "#test/test-utils.js";
 
-const registered = withConfiguredMock(configureVideo)();
-const { videoEmbedUrl, isYouTubeId, isBunnyVideo } = registered.filters;
-const { videoThumbnail } = registered.asyncFilters;
+const { videoEmbedUrl, isYouTubeId, isBunnyVideo, videoThumbnail } =
+  createMockEleventyConfig(configureFilters).filters;
 
 describe("video filters", () => {
   describe("isYouTubeId", () => {

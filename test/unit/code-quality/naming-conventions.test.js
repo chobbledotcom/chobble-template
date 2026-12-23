@@ -10,8 +10,6 @@ const _PREFERRED_WORDS = 3;
 
 // External APIs we can't control (from libraries)
 const IGNORED_IDENTIFIERS = frozenSet([
-  "eleventyImageOnRequestDuringServePlugin", // Eleventy
-  "getNewestCollectionItemDate", // Eleventy
   "disableJavaScriptFileLoading", // happy-dom settings
 ]);
 

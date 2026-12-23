@@ -2,7 +2,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { withChdirAsync, withTempDirAsync } from "#test/test-utils.js";
+import { configureFilters } from "#eleventy/filters.js";
+import {
+  createMockEleventyConfig,
+  withChdirAsync,
+  withTempDirAsync,
+} from "#test/test-utils.js";
 import { datesFor, formatIso } from "#utils/git-dates.js";
 
 // These tests run real git subprocesses, which can far exceed the global
@@ -22,9 +27,9 @@ const initGitRepo = (dir) => {
   runGitInDir(["config", "user.name", "Test"], dir);
 };
 
-const gitCommit = (dir, message) => {
+const gitCommit = (dir, message, date = "2024-01-02T10:00:00+02:00") => {
   runGitInDir(["add", "-A"], dir);
-  runGitInDir(["commit", "-m", message, "--allow-empty"], dir);
+  runGitInDir(["commit", "-m", message, "--allow-empty", "--date", date], dir);
 };
 
 const withGitRepo =
@@ -78,19 +83,48 @@ describe("git-dates", () => {
         expect(result.updated).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       }));
 
-    test("updated date changes after modification", () =>
-      withGitRepo("git-dates-modified", { fileName: "modified.md" })(
-        ({ tempDir, filePath }) => {
-          const before = datesFor("modified.md");
+    test("publication follows a rename back to the original addition", () =>
+      withGitRepo("git-dates-renamed")(({ tempDir, filePath }) => {
+        fs.renameSync(filePath, path.join(tempDir, "new page.md"));
+        gitCommit(tempDir, "rename page", "2024-03-01T10:00:00+02:00");
+        expect(datesFor("new page.md")).toEqual({
+          published: "2024-01-02T10:00:00+02:00",
+          updated: "2024-03-01T10:00:00+02:00",
+        });
+      }));
 
-          fs.writeFileSync(filePath, "modified content");
-          gitCommit(tempDir, "modify page");
+    test("paginated entries share a snapshot until the next collection", () =>
+      withGitRepo("git-dates-modified")(({ tempDir, filePath }) => {
+        const { gitDates } = createMockEleventyConfig(configureFilters).filters;
+        const pages = [{ inputPath: "page.md" }];
+        const first = gitDates("page.md", pages);
+        fs.writeFileSync(filePath, "modified content");
+        gitCommit(tempDir, "modify page", "2024-03-01T10:00:00+02:00");
 
-          const after = datesFor("modified.md");
-          expect(after.published).toBe(before.published);
-          expect(new Date(after.updated).getTime()).toBeGreaterThanOrEqual(
-            new Date(before.updated).getTime(),
-          );
+        expect(gitDates("page.md", pages).updated).toBe(first.updated);
+        expect(gitDates("page.md", [...pages])).toEqual({
+          published: first.updated,
+          updated: "2024-03-01T10:00:00+02:00",
+        });
+        expect(gitDates("page.md").updated).toBe("2024-03-01T10:00:00+02:00");
+      }));
+
+    test("uses a source checkout without the src prefix and treats paths literally", () =>
+      withGitRepo("git-dates-source", { fileName: "post[1].md" })(
+        async ({ tempDir }) => {
+          const site = path.join(tempDir, "site");
+          fs.mkdirSync(site);
+          vi.stubEnv("GIT_DATES_REPO", tempDir);
+          try {
+            await withChdirAsync(site, () => {
+              expect(datesFor("./src/post[1].md").updated).toBe(
+                "2024-01-02T10:00:00+02:00",
+              );
+              expect(datesFor("./src/po*.md")).toBeNull();
+            });
+          } finally {
+            vi.unstubAllEnvs();
+          }
         },
       ));
 

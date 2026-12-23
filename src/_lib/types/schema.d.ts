@@ -4,7 +4,26 @@
  * Types for generating structured data (JSON-LD).
  */
 
-import type { Faq } from './content.d.ts';
+import type {
+  PagesCMSFaq,
+  PagesCMSOrganization,
+  PagesCMSOrganizationFounder,
+} from '../../../.pages.yml';
+
+type Logo = { src: string; width: number; height: number };
+
+/** Metadata after site defaults, language and breadcrumbs are resolved. */
+export type PageSchema = SchemaOrgMeta & {
+  site: { name: string; url: string; description?: string; logo?: Logo };
+  language: string;
+  organization: PagesCMSOrganization & {
+    name: string;
+    url: string;
+    logo?: string | Logo;
+    founders: PagesCMSOrganizationFounder[];
+    sameAs: string[];
+  };
+};
 
 /**
  * Schema.org metadata for a page
@@ -14,7 +33,7 @@ export type SchemaOrgMeta = {
   title?: string;
   description?: string;
   image?: { src: string };
-  faq?: Faq[];
+  faq?: PagesCMSFaq[];
   breadcrumbs?: Array<{ name: string; url: string; position: number }>;
   name?: string;
   brand?: string;

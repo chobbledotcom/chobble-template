@@ -9,9 +9,10 @@ const SCOPE = ".design-system";
 
 const init = () => {
   /**
-   * @param {HTMLElement} el
+   * @param {Element} el
    */
   const applyParallaxOffset = (el) => {
+    if (!(el.firstElementChild instanceof HTMLElement)) return;
     const rect = el.getBoundingClientRect();
     const progress =
       (window.innerHeight - rect.top) / (window.innerHeight + rect.height);
@@ -23,18 +24,24 @@ const init = () => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     // Fixed lookup for initially observed elements; only visible elements own a RAF.
+    /** @param {Element} el @returns {[Element, { frame: number | null }]} */
+    const initialEntry = (el) => [el, { frame: null }];
     const animations = new WeakMap(
-      Array.from(document.querySelectorAll(`${SCOPE} .parallax`), (el) => [
-        el,
-        { frame: null },
-      ]),
+      Array.from(document.querySelectorAll(`${SCOPE} .parallax`), initialEntry),
     );
+    /** @param {Element} el */
     const startTick = (el) => {
-      applyParallaxOffset(el);
-      animations.get(el).frame = requestAnimationFrame(() => startTick(el));
-    };
-    const setVisible = (el, entered) => {
       const state = animations.get(el);
+      if (!state) return;
+      applyParallaxOffset(el);
+      state.frame = requestAnimationFrame(() => startTick(el));
+    };
+    /**
+     * @param {Element} el
+     * @param {{ frame: number | null }} state
+     * @param {boolean} entered
+     */
+    const setVisible = (el, state, entered) => {
       el.classList.toggle("parallax-active", entered);
       if (state.frame !== null) cancelAnimationFrame(state.frame);
       state.frame = entered ? requestAnimationFrame(() => startTick(el)) : null;
@@ -42,7 +49,8 @@ const init = () => {
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          setVisible(entry.target, entry.isIntersecting);
+          const state = animations.get(entry.target);
+          if (state) setVisible(entry.target, state, entry.isIntersecting);
         }
       },
       { rootMargin: "50px 0px" },
@@ -52,13 +60,23 @@ const init = () => {
     }
   };
 
+  /**
+   * @param {Element} el
+   * @param {Element} parent
+   */
   const cloneAsHidden = (el, parent) => {
     const clone = el.cloneNode(true);
+    if (!(clone instanceof Element)) return;
     clone.setAttribute("aria-hidden", "true");
     if (clone.tagName === "A") clone.setAttribute("tabindex", "-1");
     parent.appendChild(clone);
   };
 
+  /**
+   * @param {Element} track
+   * @param {Element[]} originals
+   * @param {number} minWidth
+   */
   const fillTrack = (track, originals, minWidth) => {
     while (track.scrollWidth < minWidth) {
       for (const child of originals) cloneAsHidden(child, track);
@@ -70,7 +88,11 @@ const init = () => {
       document.querySelectorAll(`${SCOPE} .marquee-images`),
     ).flatMap((container) => {
       const track = container.querySelector(".marquee-images__track");
-      return track && track.children.length > 0 ? [{ container, track }] : [];
+      return container instanceof HTMLElement &&
+        track &&
+        track.children.length > 0
+        ? [{ container, track }]
+        : [];
     });
     for (const { container, track } of marquees) {
       fillTrack(track, [...track.children], container.offsetWidth);
@@ -83,11 +105,11 @@ const init = () => {
   const initVideoFacades = () => {
     for (const button of document.querySelectorAll(`${SCOPE} .video-facade`)) {
       button.addEventListener("click", () => {
+        const template = button.querySelector("template");
+        if (!template) return;
         const wrapper = document.createElement("div");
         wrapper.className = "video-wrapper";
-        wrapper.appendChild(
-          button.querySelector("template").content.cloneNode(true),
-        );
+        wrapper.appendChild(template.content.cloneNode(true));
         button.replaceWith(wrapper);
       });
     }
@@ -114,23 +136,23 @@ const init = () => {
   const initVideoBackgrounds = () => {
     const players = Array.from(
       document.querySelectorAll(`${SCOPE} [data-youtube-video]`),
-      (container) => ({
-        iframe: container.querySelector("iframe"),
-        thumbnail: container.querySelector(".video-background__thumbnail"),
-      }),
-    );
+    ).flatMap((container) => {
+      const iframe = container.querySelector("iframe");
+      const thumbnail = container.querySelector(".video-background__thumbnail");
+      return iframe ? [{ iframe, thumbnail }] : [];
+    });
     if (players.length === 0) return;
 
     window.addEventListener("message", (event) => {
       if (!isPlayingMessage(event.data)) return;
       players
         .find((player) => player.iframe.contentWindow === event.source)
-        ?.thumbnail.classList.add("is-hidden");
+        ?.thumbnail?.classList.add("is-hidden");
     });
 
     for (const player of players) {
       const subscribe = () =>
-        player.iframe.contentWindow.postMessage(
+        player.iframe.contentWindow?.postMessage(
           '{"event":"listening","id":"1","channel":"widget"}',
           "*",
         );
@@ -143,7 +165,7 @@ const init = () => {
   for (const anchor of document.querySelectorAll(`${SCOPE} a[href^="#"]`)) {
     anchor.addEventListener("click", (e) => {
       const href = anchor.getAttribute("href");
-      if (href === "#") return;
+      if (!href || href === "#") return;
 
       const target = document.querySelector(href);
       if (target) {

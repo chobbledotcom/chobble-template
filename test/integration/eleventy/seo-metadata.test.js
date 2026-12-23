@@ -24,6 +24,19 @@ describe("generated SEO metadata", () => {
     // The breadcrumb schema is emitted only when breadcrumbs are shown, which
     // a site's own config may turn off.
     config: { placeholder_images: false, show_breadcrumbs: true },
+    dataFiles: [
+      {
+        filename: "meta.json",
+        data: {
+          organization: {
+            legalName: "A & B Ltd",
+            founders: [{ name: "Ada" }],
+            address: { addressLocality: "York" },
+            contactPoint: [{ telephone: "+441234", contactType: "Sales" }],
+          },
+        },
+      },
+    ],
     files: [
       {
         path: "pages/normal.md",
@@ -81,6 +94,13 @@ describe("generated SEO metadata", () => {
         },
       },
       {
+        path: "pages/script-example.md",
+        frontmatter: {
+          name: "HTML example",
+          meta_description: "Write </script> to close the element.",
+        },
+      },
+      {
         path: "pages/private.md",
         frontmatter: {
           name: "Private Page",
@@ -90,6 +110,26 @@ describe("generated SEO metadata", () => {
         },
       },
     ],
+  });
+
+  test("keeps literal HTML in a single, parseable JSON-LD script", async () => {
+    const schema = await getSchema(getSite(), "/script-example/index.html");
+    expect(getGraphItem(schema, "WebPage").description).toBe(
+      "Write </script> to close the element.",
+    );
+  });
+
+  test("publishes typed organization details from the site's metadata", async () => {
+    const schema = await getSchema(getSite(), "/normal/index.html");
+    expect(getGraphItem(schema, "Organization")).toMatchObject({
+      "@id": `${SITE_URL}#organization`,
+      legalName: "A & B Ltd",
+      founders: [{ "@type": "Person", name: "Ada" }],
+      address: { "@type": "PostalAddress", addressLocality: "York" },
+      contactPoint: [
+        { "@type": "ContactPoint", telephone: "+441234", contactType: "Sales" },
+      ],
+    });
   });
 
   test("renders FAQ, breadcrumb, and global JSON-LD", async () => {

@@ -7,8 +7,8 @@
 
 /**
  * Wrap tables in scrollable containers
- * @param {*} document
- * @param {object} _config - Unused, included for consistent transform signature
+ * @param {import("#lib/types").HappyDOMDocument} document
+ * @param {object} [_config] - Unused, included for consistent transform signature
  */
 const wrapTables = (document, _config) => {
   for (const table of document.querySelectorAll("table")) {
@@ -19,7 +19,7 @@ const wrapTables = (document, _config) => {
 
     const wrapper = document.createElement("div");
     wrapper.className = "scrollable-table";
-    table.parentNode.insertBefore(wrapper, table);
+    table.parentNode?.insertBefore(wrapper, table);
     wrapper.appendChild(table);
   }
 };

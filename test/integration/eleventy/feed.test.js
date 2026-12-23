@@ -33,7 +33,7 @@ describe("feed", () => {
             blocks: [
               {
                 type: "markdown",
-                content: "Check out [our homepage](/) for more info.",
+                content: "Check out [our homepage](/) from {{ page.url }}.",
               },
             ],
           },
@@ -104,11 +104,10 @@ describe("feed", () => {
       expect(feed.includes("Newer Post")).toBe(true);
     });
 
-    test("Feed entries have content with absolute URLs", () => {
-      const feed = getFeed();
-      expect(feed.includes('<content type="html">')).toBe(true);
-      // Links in content should be absolute (transformed by htmlBase plugin)
-      expect(feed.includes('href="https://')).toBe(true);
+    test("renders article blocks with the post URL, not the feed URL", () => {
+      expect(getFeed()).toContain(
+        '<a href="https://test.invalid/">our homepage</a> from /news/older/.',
+      );
     });
 
     test("Feed entries are ordered with most recent first", () => {
@@ -167,6 +166,9 @@ describe("feed", () => {
       expect(
         getFeed().includes('<feed xmlns="http://www.w3.org/2005/Atom"'),
       ).toBe(true);
+      expect(getFeed()).toMatch(
+        /<updated>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ<\/updated>/,
+      );
       // With no posts, there should be no entries
       expect(!getFeed().includes("<entry>")).toBe(true);
     });

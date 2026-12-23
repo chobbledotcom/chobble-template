@@ -2,7 +2,6 @@ import { statSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   extractLqipFromMetadata,
-  getEleventyImg,
   LQIP_WIDTH,
   removeLqip,
   shouldGenerateLqip,
@@ -10,13 +9,6 @@ import {
 import { fs, path, withTempDirAsync, withTempFile } from "#test/test-utils.js";
 
 describe("image-lqip", () => {
-  describe("getEleventyImg", () => {
-    test("returns the eleventy-img module", async () => {
-      const mod = await getEleventyImg();
-      expect(mod).toBeDefined();
-    });
-  });
-
   describe("extractLqipFromMetadata", () => {
     test("returns null when webp key is absent", async () => {
       const result = await extractLqipFromMetadata({});

@@ -88,6 +88,55 @@ describe("filterItems", () => {
     expect(result).toEqual([]);
   });
 
+  test.each([
+    {
+      label: "own accessor (getter) properties like engine collection items",
+      items: [
+        {
+          get url() {
+            return "/product/alpha/";
+          },
+          data: { title: "Page /product/alpha/" },
+        },
+        {
+          get url() {
+            return "/about/";
+          },
+          data: { title: "Page /about/" },
+        },
+      ],
+      expected: ["/product/alpha/"],
+    },
+    {
+      label: "inherited prototype properties",
+      items: [
+        Object.assign(
+          Object.create({
+            get url() {
+              return this.path;
+            },
+          }),
+          { path: "/product/one/" },
+        ),
+        Object.assign(
+          Object.create({
+            get url() {
+              return this.path;
+            },
+          }),
+          { path: "/news/post/" },
+        ),
+      ],
+      expected: ["/product/one/"],
+    },
+  ])("resolves $label", ({ items, expected }) => {
+    const result = filterItems(items, {
+      property: "url",
+      includes: "/product/",
+    });
+    expect(result.map((item) => item.url)).toEqual(expected);
+  });
+
   describe("array-valued property", () => {
     const withCats = (url, categories) => ({ url, data: { categories } });
     const filterByCategory = (items, op) =>

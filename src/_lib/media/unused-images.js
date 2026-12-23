@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { globSync } from "tinyglobby";
+import { BLOCK_EXAMPLES } from "#utils/block-schema.js";
 import { log } from "#utils/console.js";
-import { filter, map, notMemberOf, pipe, pluralize } from "#utils/fp/array.js";
+import { pluralize } from "#utils/fp/array.js";
 
 const IMAGE_PATTERN = /\.(jpg|jpeg|png|gif|webp|svg)$/i;
 
@@ -16,83 +18,61 @@ const IMAGE_PATTERN = /\.(jpg|jpeg|png|gif|webp|svg)$/i;
 const IMAGE_REF_PATTERN =
   /\/?images\/[^\s)'"]+|[^\s/'"(]+\.(?:jpg|jpeg|png|gif|webp|svg)/gi;
 
-/**
- * Source files that author image references: content files, templates and
- * includes, and the site data carrying the logo. Other data files
- * (alt-tags.json) describe images without using them and stay out of scope.
- */
-const SOURCE_FILE_PATTERN = "**/*.{md,html,liquid}";
-const SITE_DATA_FILE = "_data/site.json";
+// Site data supplies the logo. Descriptions in alt-tags.json aren't usage.
+const SOURCES = ["**/*.{md,html,liquid}", "_data/site.json"];
 
-// Extract used images from a source file's raw text (exported for testing)
-/**
- * @param {string} inputDir
- * @param {string[]} imageFiles
- * @param {string} file
- */
-export const extractUsedImages = (inputDir, imageFiles, file) => {
-  const raw = fs.readFileSync(path.join(inputDir, file), "utf8");
-
-  const referencedImages = Array.from(
-    raw.matchAll(IMAGE_REF_PATTERN),
-    (match) => match[0],
-  );
-
-  return pipe(
-    map((reference) => reference.split("/").pop()),
-    filter((name) => imageFiles.includes(name)),
-  )(referencedImages);
-};
-
-// Report unused images to console (exported for reuse)
-/** @param {string[]} unusedImages */
-export const reportUnusedImages = (unusedImages) => {
-  if (unusedImages.length === 0) {
-    log("\n✅ All images in /src/images/ are being used!");
-    return;
-  }
-
-  log("\n📸 Unused Images Report:");
-  log("========================");
-  for (const image of unusedImages) {
-    log(`❌ ${image}`);
-  }
-  const formatUnused = pluralize("unused image");
-  log(`\nFound ${formatUnused(unusedImages.length)} in /src/images/`);
-};
+/** @param {string} source */
+const imageNames = (source) =>
+  Array.from(source.matchAll(IMAGE_REF_PATTERN), ([ref]) => path.basename(ref));
 
 /** @param {import("#lib/types").UserConfig} eleventyConfig */
 export const configureUnusedImages = (eleventyConfig) => {
-  eleventyConfig.on(
-    "eleventy.after",
-    /** @param {{ dir: { input: string } }} event */
-    async ({ dir }) => {
-      const imagesDir = path.join(dir.input, "images");
-
-      if (!fs.existsSync(imagesDir)) {
-        log("No images directory found.");
-        return;
+  /** @param {string} input */
+  const usedImages = (input) => {
+    const files = globSync(SOURCES, { cwd: input });
+    const names = files.flatMap((file) => {
+      const source = fs.readFileSync(path.join(input, file), "utf8");
+      // The gallery gets its blocks from the schema, not the page's YAML.
+      if (
+        source.includes("block_gallery") &&
+        parseFrontMatter(source).data.block_gallery
+      ) {
+        const examples = imageNames(JSON.stringify(BLOCK_EXAMPLES));
+        return imageNames(source).concat(examples);
       }
+      return imageNames(source);
+    });
+    return new Set(names);
+  };
 
-      const imageFiles = fs
-        .readdirSync(imagesDir)
-        .filter((file) => IMAGE_PATTERN.test(file));
+  /** @param {{ dir: { input: string } }} event */
+  const checkImages = ({ dir: { input } }) => {
+    const imagesDir = path.join(input, "images");
+    if (!fs.existsSync(imagesDir)) {
+      log("No images directory found.");
+      return;
+    }
 
-      if (imageFiles.length === 0) {
-        log("No images found in /src/images/");
-        return;
-      }
+    const images = fs
+      .readdirSync(imagesDir)
+      .filter((file) => IMAGE_PATTERN.test(file));
+    if (!images.length) {
+      log("No images found in /src/images/");
+      return;
+    }
 
-      const hasSiteData = fs.existsSync(path.join(dir.input, SITE_DATA_FILE));
-      const sourceFiles = [
-        ...globSync(SOURCE_FILE_PATTERN, { cwd: dir.input }),
-        ...(hasSiteData ? [SITE_DATA_FILE] : []),
-      ];
-      const usedImages = sourceFiles.flatMap((file) =>
-        extractUsedImages(dir.input, imageFiles, file),
-      );
+    const used = usedImages(input);
+    const unused = images.filter((name) => !used.has(name));
+    if (!unused.length) {
+      log("\n✅ All images in /src/images/ are being used!");
+      return;
+    }
 
-      reportUnusedImages(imageFiles.filter(notMemberOf(usedImages)));
-    },
-  );
+    log("\n📸 Unused Images Report:");
+    log("========================");
+    log(`❌ ${unused.join("\n❌ ")}`);
+    log(`\nFound ${pluralize("unused image")(unused.length)} in /src/images/`);
+  };
+
+  eleventyConfig.on("eleventy.after", checkImages);
 };

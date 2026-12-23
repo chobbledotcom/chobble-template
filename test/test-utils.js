@@ -7,8 +7,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import matter from "gray-matter";
-import { expect, vi } from "vitest";
+import { stringifyFrontMatter } from "@chobble/engine/front-matter";
+import { vi } from "vitest";
 import { ROOT_DIR, SRC_DIR } from "#lib/paths.js";
 
 // Test fixture helpers for creating Eleventy-style collection items
@@ -48,7 +48,6 @@ const data =
     toData(defaults)(...fields)(rows);
 
 import {
-  expectArrayProp,
   expectAsyncThrows,
   expectDataArray,
   expectErrorsInclude,
@@ -56,7 +55,6 @@ import {
   expectProp,
 } from "#test/test-utils/assertions.js";
 import {
-  ALWAYS_SKIP,
   createExtractor,
   extractFunctions,
   findFiles as getFilesRaw,
@@ -65,23 +63,18 @@ import {
 import {
   captureConsole,
   captureConsoleLogAsync,
-  createConsoleCapture,
-  mockFetch,
   mockTemplateConfig,
   withMockFetch,
 } from "#test/test-utils/mocking.js";
 // Import for internal use and re-export
 import {
-  bracket,
   bracketAsync,
   cleanupTempDir,
   createTempDir,
   createTempFile,
   withChdirAsync,
   withMockedCwd,
-  withMockedCwdAsync,
   withMockedProcessExit,
-  withSubDir,
   withSubDirAsync,
   withTempDir,
   withTempDirAsync,
@@ -166,22 +159,6 @@ const SCRIPT_JS_FILES = memoizedFiles(/^(scripts\/|bin\/).*\.js$/);
 // SRC_JS_FILES and TEST_FILES instead.
 const ALL_JS_FILES = memoizedFiles(/^(src\/|test\/|scripts\/|bin\/).*\.js$/);
 
-// ============================================
-// Object Utilities (for test infrastructure)
-// ============================================
-// SCSS Compilation (for testing SCSS behavior)
-// ============================================
-
-/**
- * Compile SCSS through the registered Eleventy extension (test utility).
- */
-const compileScss = async (inputContent, inputPath) => {
-  const { configureScss } = await import("#build/scss.js");
-  const config = createMockEleventyConfig();
-  configureScss(config);
-  return await config.extensions.scss.compile(inputContent, inputPath)({});
-};
-
 // HTML wrapper for creating complete documents in transform tests
 const wrapHtml = (body) => `<html><body>${body}</body></html>`;
 
@@ -205,7 +182,7 @@ const popupSlideAlts = (dialog) =>
   [...dialog.querySelectorAll(".popup-slide img")].map((img) => img.alt);
 
 // ============================================
-// Curried Factory Functions for Mock Config
+// Mock config
 // ============================================
 
 const createMapMethod = (propName) =>
@@ -214,41 +191,18 @@ const createMapMethod = (propName) =>
     this[propName][name] = value;
   };
 
-const createArrayMethod = (propName) =>
-  function (item) {
-    this[propName] = this[propName] || [];
-    this[propName].push(item);
+/** Optionally apply a synchronous configurator before returning the mock. */
+const createMockEleventyConfig = (configure) => {
+  const config = {
+    addCollection: createMapMethod("collections"),
+    addFilter: createMapMethod("filters"),
+    addShortcode: createMapMethod("shortcodes"),
+    on: createMapMethod("eventHandlers"),
+    pathPrefix: "/",
   };
-
-const createMockEleventyConfig = () => ({
-  htmlTransformer: {
-    addPosthtmlPlugin(extensions, plugin, options) {
-      this.plugins = this.plugins || {};
-      this.plugins[extensions] = { plugin, options };
-    },
-  },
-  addPlugin: function (plugin, config) {
-    this.pluginCalls = this.pluginCalls || [];
-    this.pluginCalls.push({ plugin, config });
-  },
-  addCollection: createMapMethod("collections"),
-  addFilter: createMapMethod("filters"),
-  addAsyncFilter: createMapMethod("asyncFilters"),
-  addShortcode: createMapMethod("shortcodes"),
-  addAsyncShortcode: createMapMethod("asyncShortcodes"),
-  addPairedShortcode: createMapMethod("pairedShortcodes"),
-  addExtension: createMapMethod("extensions"),
-  addTransform: createMapMethod("transforms"),
-  addGlobalData: createMapMethod("globalData"),
-  on: createMapMethod("eventHandlers"),
-  addTemplateFormats: createArrayMethod("templateFormats"),
-  addWatchTarget: createArrayMethod("watchTargets"),
-  addPassthroughCopy: createArrayMethod("passthroughCopies"),
-  resolvePlugin: () => () => {
-    // no-op: stub for plugin resolution
-  },
-  pathPrefix: "/",
-});
+  configure?.(config);
+  return config;
+};
 
 // ============================================
 // Test Fixture Factories
@@ -273,7 +227,7 @@ const item = (name, options = {}) => ({
  */
 
 const createFrontmatter = (frontmatterData, content = "") =>
-  matter.stringify(content, frontmatterData);
+  stringifyFrontMatter(content, frontmatterData);
 
 // ============================================
 // Eleventy-specific assertion helpers
@@ -291,28 +245,6 @@ const collectionApi = (items) => ({
 });
 
 // ============================================
-// Curried Config Mock Factories
-// ============================================
-
-/** Configure mock and return { mockConfig, filters, asyncFilters, collections, ... } */
-const withConfiguredMock = (configureFn) => () => {
-  const mockConfig = createMockEleventyConfig();
-  configureFn(mockConfig);
-  return {
-    mockConfig,
-    filters: mockConfig.filters || {},
-    asyncFilters: mockConfig.asyncFilters || {},
-    collections: mockConfig.collections || {},
-    shortcodes: mockConfig.shortcodes || {},
-    asyncShortcodes: mockConfig.asyncShortcodes || {},
-  };
-};
-
-// ============================================
-// Module mocking with auto-restore
-// ============================================
-
-// ============================================
 // Exports
 // ============================================
 
@@ -328,10 +260,7 @@ export {
 
 export {
   ALL_JS_FILES,
-  // Code analysis
-  ALWAYS_SKIP,
   // Resource management
-  bracket,
   bracketAsync,
   captureCliFailure,
   // Mocking
@@ -340,8 +269,6 @@ export {
   cleanupTempDir,
   // Collection API mocks
   collectionApi,
-  compileScss,
-  createConsoleCapture,
   createExtractor,
   createFrontmatter,
   // Temp file management
@@ -352,9 +279,7 @@ export {
   // Data transforms
   data,
   everyEntry,
-  expect,
   // Assertions
-  expectArrayProp,
   expectAsyncThrows,
   expectDataArray,
   expectErrorsInclude,
@@ -371,7 +296,6 @@ export {
   // Fixture factories
   item,
   mockExitThrow,
-  mockFetch,
   mockTemplateConfig,
   noop,
   path,
@@ -384,14 +308,10 @@ export {
   srcDir,
   TEST_FILES,
   toData,
-  // Curried config mock factories
   withChdirAsync,
-  withConfiguredMock,
   withMockedCwd,
-  withMockedCwdAsync,
   withMockedProcessExit,
   withMockFetch,
-  withSubDir,
   withSubDirAsync,
   withTempDir,
   withTempDirAsync,

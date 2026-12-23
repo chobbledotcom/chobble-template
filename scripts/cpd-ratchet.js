@@ -19,7 +19,9 @@ import { join } from "node:path";
 import { ROOT_DIR } from "#lib/paths.js";
 import { loadCpdDuplicates, runJscpd } from "#scripts/cpd.js";
 import { runIfMain } from "#scripts/lib/is-main-module.js";
-import { printRatchetPassed } from "#scripts/lib/ratchet.js";
+
+/** @param {string} message */
+const printRatchetPassed = (message) => console.log(`\n✅ ${message}`);
 
 const RATCHET_OUTPUT_DIR = join(ROOT_DIR, ".jscpd-report", "ratchet");
 const RATCHET_REPORT = join(RATCHET_OUTPUT_DIR, "jscpd-report.json");
