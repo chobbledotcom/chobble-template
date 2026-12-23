@@ -51,6 +51,7 @@ export async function preparePages({ collections, directories, stylesheet }, ent
 		const { data, template, inputPath } = entry;
 		data.collections = incremental ? graph.observeCollections(entry, published) : published;
 		entry.pages = await generate(inputPath, template.getTemplates(data, deferred));
+		for (const page of entry.pages) index.addPublished(page);
 		const member = data.eleventyExcludeFromCollections !== true;
 		// A changed consumer may read any member's body, even if the
 		// member's own layout and output don't need rebuilding.

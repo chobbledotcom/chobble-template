@@ -1729,4 +1729,38 @@ eleventyComputed:
       /must stay inside/,
     );
   });
+
+  test("keeps navigation hasSearch true for an excluded-but-published /search/ page and false when unpublished", () => {
+    withTempDir("excluded-search", (dir) => {
+      const navConfig = `import { navigationLinks } from "#collections/navigation.js";
+        export default config => {
+          config.addCollection("navigationLinks", navigationLinks);
+          return { dir: { input: "src" } };
+        };`;
+      fs.mkdirSync(path.join(dir, "src"));
+      createTempFile(
+        dir,
+        "src/search.liquid",
+        "---\npermalink: /search/\neleventyExcludeFromCollections: true\n---\nSearch",
+      );
+      createTempFile(
+        dir,
+        "src/index.liquid",
+        "{{ collections.navigationLinks.hasSearch }}|{{ collections.all.size }}",
+      );
+      buildWithConfig(dir, navConfig);
+      expect(readIndex(dir)).toBe("true|1");
+      expect(
+        fs.readFileSync(path.join(dir, "_site/search/index.html"), "utf8"),
+      ).toBe("Search");
+
+      createTempFile(
+        dir,
+        "src/search.liquid",
+        "---\npermalink: false\neleventyExcludeFromCollections: true\n---\nSearch",
+      );
+      buildWithConfig(dir, navConfig);
+      expect(readIndex(dir)).toBe("false|1");
+    });
+  });
 });

@@ -69,4 +69,19 @@ describe("navigationLinks", () => {
       ),
     ).toThrow('Duplicate navigation key "Help" in language "en"');
   });
+
+  test("detects published search pages even when excluded from collections", () => {
+    expect(
+      collections.navigationLinks({
+        getAll: () => [menuItemPage("Home", { key: "Home" })],
+        hasPublishedUrl: (url) => url === "/search/",
+      }).hasSearch,
+    ).toBe(true);
+    expect(
+      collections.navigationLinks({
+        getAll: () => [menuItemPage("Home", { key: "Home" })],
+        hasPublishedUrl: () => false,
+      }).hasSearch,
+    ).toBe(false);
+  });
 });

@@ -9,6 +9,7 @@ function byDateAndPath(a, b) {
 export default class TemplateCollection {
 	#items = [];
 	#byTag = new Map();
+	#publishedUrls = new Set();
 
 	add(page) {
 		this.#items.push(page);
@@ -16,6 +17,16 @@ export default class TemplateCollection {
 			if (!this.#byTag.has(name)) this.#byTag.set(name, []);
 			this.#byTag.get(name).push(page);
 		}
+	}
+
+	addPublished(page) {
+		if (page.outputPath !== false && typeof page.url === "string") {
+			this.#publishedUrls.add(page.url);
+		}
+	}
+
+	hasPublishedUrl(url) {
+		return this.#publishedUrls.has(url);
 	}
 
 	getAll() {

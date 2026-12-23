@@ -2,7 +2,7 @@ import { menuForLanguage } from "#utils/navigation-utils.js";
 
 /** @typedef {import("#lib/types").EleventyCollectionItem & {data: {pageLanguage: {code: string}}}} NavigationPage */
 
-/** @param {{ getAll(): NavigationPage[] }} collection */
+/** @param {{ getAll(): NavigationPage[], hasPublishedUrl?: (url: string) => boolean }} collection */
 export const navigationLinks = (collection) => {
   const pages = collection.getAll();
   const links = pages.flatMap(({ data, url: pageUrl }) => {
@@ -27,8 +27,9 @@ export const navigationLinks = (collection) => {
     ];
   });
   const languages = Map.groupBy(links, (link) => link.language);
+  const hasSearch = collection.hasPublishedUrl?.("/search/");
   return {
-    hasSearch: pages.some((page) => page.url === "/search/"),
+    hasSearch: hasSearch ?? pages.some((page) => page.url === "/search/"),
     menus: Object.fromEntries(Array.from(languages, menuForLanguage)),
   };
 };
