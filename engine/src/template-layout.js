@@ -1,8 +1,8 @@
-import { statSync } from "node:fs";
 import { mergeData } from "#engine/data/merge.js";
 
 import TemplateContent from "#engine/template-content.js";
-import { findLayout } from "#engine/template-file-slug.js";
+import { findLayout, walkLayoutChain } from "#engine/template-file-slug.js";
+import { getOrCreate, isExistingFile } from "#engine/util/helpers.js";
 
 /**
  * @typedef {import("#engine/template-config.js").RuntimeConfig} RuntimeConfig
@@ -16,9 +16,7 @@ import { findLayout } from "#engine/template-file-slug.js";
  */
 function resolveLayout(key, config) {
   const path = config.directories.getLayoutPath(key);
-  const file = findLayout(path, (name) =>
-    Boolean(statSync(name, { throwIfNoEntry: false })?.isFile()),
-  );
+  const file = findLayout(path, isExistingFile);
   if (file) return file;
   throw new Error(`Layout "${key}" does not exist at ${path}.`);
 }
@@ -34,15 +32,11 @@ const rawEnd = "ENDRAW]]>";
  * @returns {TemplateContent}
  */
 function layoutFor(key, renderers) {
-  const { layouts } = renderers;
-  const existing = layouts.get(key);
-  if (existing) return existing;
-  const created = new TemplateContent(
-    resolveLayout(key, renderers.config),
-    renderers,
+  return getOrCreate(
+    renderers.layouts,
+    key,
+    () => new TemplateContent(resolveLayout(key, renderers.config), renderers),
   );
-  layouts.set(key, created);
-  return created;
 }
 
 // Detect cycles by resolved path: "base" and "base.html" can name the same file.
@@ -55,31 +49,27 @@ export function layoutChain(key, renderers) {
   const first = layoutFor(key, renderers);
   if (first.chain) return first.chain;
 
-  const seen = new Set();
-  /** @type {TemplateContent[]} */
-  const layouts = [];
-  /** @type {Record<string, unknown>[]} */
-  const headers = [];
-  /** @type {TemplateContent | undefined} */
-  let layout = first;
-  while (layout) {
-    if (seen.has(layout.inputPath)) {
+  const layouts = walkLayoutChain(
+    key,
+    (current) => {
+      const layout = layoutFor(current, renderers);
+      return {
+        id: layout.inputPath,
+        nextKey: layout.frontMatter.layout,
+        value: layout,
+      };
+    },
+    (entry, origin) => {
       throw new Error(
-        `Your layouts have a circular reference, starting at ${key}! The layout at ${layout.inputPath} was specified twice in this layout chain.`,
+        `Your layouts have a circular reference, starting at ${origin}! The layout at ${entry.id} was specified twice in this layout chain.`,
       );
-    }
-    seen.add(layout.inputPath);
-    layouts.push(layout);
-    /** @type {Record<string, unknown>} */
-    const header = layout.frontMatter;
-    headers.push(header);
-    layout =
-      typeof header.layout === "string" && header.layout
-        ? layoutFor(header.layout, renderers)
-        : undefined;
-  }
+    },
+  );
   // Merge parent-first, render child-first.
-  const data = mergeData({}, ...headers.reverse());
+  const data = mergeData(
+    {},
+    ...layouts.map((layout) => layout.frontMatter).reverse(),
+  );
   delete data.layout;
   first.chain = { layouts, data };
   return first.chain;

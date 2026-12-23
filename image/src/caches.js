@@ -24,7 +24,8 @@ export const resetCaches = () => {
   state.jobs.clear();
   state.inputs.clear();
   state.checked.clear();
-  for (const remote of state.fetchedThisBuild) state.refreshedRemotes.add(remote);
+  for (const remote of state.fetchedThisBuild)
+    state.refreshedRemotes.add(remote);
   state.fetchedThisBuild.clear();
   state.memoryHits = 0;
   state.diskHits = 0;
@@ -43,7 +44,10 @@ export const recordInput = (input) => {
 /** @param {AssetCache | undefined} assetCache */
 export const canReuseRemoteOutputs = (assetCache) => {
   if (!assetCache) return true;
-  if (assetCache.wasLastFetchCacheHit() || state.refreshedRemotes.has(assetCache)) {
+  if (
+    assetCache.wasLastFetchCacheHit() ||
+    state.refreshedRemotes.has(assetCache)
+  ) {
     return true;
   }
   state.fetchedThisBuild.add(assetCache);

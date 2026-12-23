@@ -31,12 +31,12 @@ export function dataPath(data, key) {
   return isDirect(data, key) ? [key] : pathParts(key);
 }
 
-/** @param {Record<string, any>} data @param {string | string[]} key */
+/** @param {unknown} data @param {string | string[]} key @returns {unknown} */
 export function getData(data, key) {
   let current = data;
   for (const part of dataPath(current, key)) {
-    if (current == null) return;
-    current = current[part];
+    if (current == null || typeof current !== "object") return;
+    current = Reflect.get(current, part);
   }
   return current;
 }
@@ -51,12 +51,12 @@ function checkKey(key) {
 // The cascade shares arrays between inputs, and pagination shares object
 // branches too. Only copy ancestors of writes. The page object itself is
 // private and must stay live for URL getters after collection indexing.
-/** @param {Record<string, any>} data @param {string | string[]} key @param {unknown} value */
+/** @param {Record<string, unknown>} data @param {string | string[]} key @param {unknown} value */
 export function setPageData(data, key, value) {
   setData(data, key, value, true);
 }
 
-/** @param {Record<string, any>} existing @param {string} nextPart @param {boolean} isolate */
+/** @param {unknown} existing @param {string} nextPart @param {boolean} isolate @returns {object} */
 function resolveBranchValue(existing, nextPart, isolate) {
   if (existing === null || typeof existing !== "object") {
     return /^(0|[1-9]\d*)$/.test(nextPart) ? [] : {};
@@ -65,23 +65,26 @@ function resolveBranchValue(existing, nextPart, isolate) {
   return Array.isArray(existing) ? existing.slice() : { ...existing };
 }
 
-/** @param {Record<string, any>} target @param {string} part @param {string} nextPart @param {boolean} isolate */
+/** @param {object} target @param {string} part @param {string} nextPart @param {boolean} isolate @returns {object} */
 function ensureChildBranch(target, part, nextPart, isolate) {
-  const existing = Object.hasOwn(target, part) ? target[part] : undefined;
+  const existing = Object.hasOwn(target, part)
+    ? Reflect.get(target, part)
+    : undefined;
   const child = resolveBranchValue(existing, nextPart, isolate);
-  if (child !== existing) target[part] = child;
+  if (child !== existing) Reflect.set(target, part, child);
   return child;
 }
 
-/** @param {Record<string, any>} data @param {string | string[]} key @param {unknown} value */
+/** @param {Record<string, unknown>} data @param {string | string[]} key @param {unknown} value */
 export function setData(data, key, value, isolate = false) {
   const parts = dataPath(data, key);
   for (const part of parts) checkKey(part);
+  /** @type {object} */
   let current = data;
   for (let i = 0; i < parts.length - 1; i++) {
     const part = parts[i];
     const shouldIsolate = isolate && (i !== 0 || part !== "page");
     current = ensureChildBranch(current, part, parts[i + 1], shouldIsolate);
   }
-  current[parts[parts.length - 1]] = value;
+  Reflect.set(current, parts[parts.length - 1], value);
 }

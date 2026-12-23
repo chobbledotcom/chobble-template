@@ -1,3 +1,5 @@
+import { getOrCreate } from "#engine/util/helpers.js";
+
 // Keep both directions: builds visit inputs, edits invalidate consumers.
 /**
  * @typedef {{ inputs: Set<string>, consumers: Set<string> }} DependencyNode
@@ -6,12 +8,10 @@
 export class DependencyMap extends Map {
   /** @param {string} key */
   ensure(key) {
-    let node = this.get(key);
-    if (!node) {
-      node = { inputs: new Set(), consumers: new Set() };
-      this.set(key, node);
-    }
-    return node;
+    return getOrCreate(this, key, () => ({
+      inputs: new Set(),
+      consumers: new Set(),
+    }));
   }
 
   /**

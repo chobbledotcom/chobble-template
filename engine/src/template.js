@@ -4,8 +4,8 @@ import { resolveComputed } from "#engine/data/computed-data.js";
 import { dataPath, getData } from "#engine/data/data-path.js";
 import { isPlainObject, mergeData } from "#engine/data/merge.js";
 import {
-  BuildError,
   TemplateContentPrematureUseError,
+  withBuildError,
 } from "#engine/errors.js";
 import { paginate, paginationOf } from "#engine/pagination.js";
 import TemplateContent from "#engine/template-content.js";
@@ -59,14 +59,10 @@ class Template extends TemplateContent {
 
   /** @param {string} key */
   getLayout(key) {
-    try {
-      return layoutChain(key, this.renderers);
-    } catch (e) {
-      throw new BuildError(
-        `Problem creating an Eleventy Layout for the "${this.inputPath}" template file.`,
-        e,
-      );
-    }
+    return withBuildError(
+      `Problem creating an Eleventy Layout for the "${this.inputPath}" template file.`,
+      () => layoutChain(key, this.renderers),
+    );
   }
 
   /** @param {Record<string, unknown>} data */

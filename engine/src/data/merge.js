@@ -27,7 +27,7 @@ function mergePlainObject(dest, source) {
   return dest;
 }
 
-/** @param {any} target @param {unknown} source @returns {any} */
+/** @param {unknown} target @param {unknown} source @returns {unknown} */
 function mergeValue(target, source) {
   if (Array.isArray(target) && Array.isArray(source)) {
     return target.concat(source);
@@ -49,13 +49,15 @@ function resolveTargetOverrides(target) {
   }
 }
 
-/** @param {Record<string, unknown>} target @param {...object} sources */
+/** @param {Record<string, unknown>} target @param {...unknown} sources @returns {Record<string, unknown>} */
 export function mergeData(target, ...sources) {
   // JSON defaults can be the initial target rather than one of the sources.
   resolveTargetOverrides(target);
   let result = target;
   for (const source of sources) {
-    if (source) result = mergeValue(result, source);
+    if (!source) continue;
+    const merged = mergeValue(result, source);
+    if (isPlainObject(merged)) result = merged;
   }
   return result;
 }

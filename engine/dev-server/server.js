@@ -9,7 +9,11 @@ import mime from "mime";
 import parseRange from "range-parser";
 import WebSocket, { WebSocketServer } from "ws";
 import { injectReload, reloadAsset } from "#dev-server/server/reload.js";
-import { dirContains } from "#engine/util/path-normalizer.js";
+import { readErrorField } from "#engine/errors.js";
+import {
+  dirContains,
+  normalizePathPrefix,
+} from "#engine/util/path-normalizer.js";
 
 /**
  * @typedef {import("node:http").IncomingMessage} IncomingMessage
@@ -18,23 +22,6 @@ import { dirContains } from "#engine/util/path-normalizer.js";
  * @typedef {{ file: string, size: number }} ResolvedFile
  * @typedef {{ redirect: true }} RedirectResult
  */
-
-/** @param {unknown} error */
-function errorCode(error) {
-  return error && typeof error === "object" && "code" in error
-    ? error.code
-    : undefined;
-}
-
-/** @param {unknown} error */
-function errorPort(error) {
-  return error &&
-    typeof error === "object" &&
-    "port" in error &&
-    typeof error.port === "number"
-    ? error.port
-    : undefined;
-}
 
 /** @param {string} file */
 function contentType(file) {
@@ -60,7 +47,7 @@ async function lookup(root, file) {
     const info = await stat(target);
     if (info.isFile()) return { file: target, size: info.size };
   } catch (error) {
-    const code = errorCode(error);
+    const code = readErrorField(error, "code");
     if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
   }
 }
@@ -183,7 +170,8 @@ export default class DevServer {
 
   #http = createServer((req, res) => {
     this.#handle(req, res).catch((error) => {
-      if (errorCode(error) === "ERR_STREAM_PREMATURE_CLOSE") return;
+      const code = readErrorField(error, "code");
+      if (code === "ERR_STREAM_PREMATURE_CLOSE") return;
       this.#report(
         error instanceof Error ? error : new Error(String(error)),
         req.url,
@@ -211,7 +199,7 @@ export default class DevServer {
     { pathPrefix = "/", liveReload = true, logger = console } = {},
   ) {
     this.dir = dir;
-    this.prefix = path.posix.join("/", pathPrefix, "/");
+    this.prefix = normalizePathPrefix(pathPrefix);
     this.logger = logger;
     this.liveReload = liveReload;
   }
@@ -326,12 +314,12 @@ export default class DevServer {
         await once(this.#http, "listening");
         return port;
       } catch (error) {
-        const busyPort = errorPort(error);
+        const busyPort = readErrorField(error, "port");
         if (
           !this.liveReload ||
-          errorCode(error) !== "EADDRINUSE" ||
+          readErrorField(error, "code") !== "EADDRINUSE" ||
           attempt === 10 ||
-          busyPort === undefined ||
+          typeof busyPort !== "number" ||
           busyPort === 65535
         ) {
           throw error;

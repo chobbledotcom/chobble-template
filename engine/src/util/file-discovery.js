@@ -1,13 +1,15 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import nodePath, { posix as path } from "node:path";
 import picomatch from "picomatch";
 import { isDynamicPattern } from "tinyglobby";
 import { isTemplate } from "#engine/template-file-slug.js";
 import { compileGlobs, findFiles } from "#engine/util/glob-matcher.js";
+import { isExistingDir } from "#engine/util/helpers.js";
 import {
   dirContains,
   fileKey,
   normalizeSeparators,
+  resolveChildDir,
   stripDotSlash,
   toDir,
 } from "#engine/util/path-normalizer.js";
@@ -20,12 +22,7 @@ export function passthroughRule(source, projectRoot = ".") {
   const input = path.normalize(normalizeSeparators(raw));
   const dynamic = isDynamicPattern(input);
   const directory =
-    !dynamic &&
-    Boolean(
-      statSync(nodePath.resolve(projectRoot, input), {
-        throwIfNoEntry: false,
-      })?.isDirectory(),
-    );
+    !dynamic && isExistingDir(nodePath.resolve(projectRoot, input));
   const glob = directory ? path.join(input, "**") : input;
   const root = fileKey((dynamic ? picomatch.scan(input).base : input) || ".");
   return { input, dynamic, directory, glob, root };
@@ -107,7 +104,7 @@ const resolveDir = (projectRoot, input, value, resolved, fallback) => {
   }
   return resolved
     ? toDir(target)
-    : toDir(path.join(input, normalizeSeparators(target)));
+    : resolveChildDir(input, normalizeSeparators(target));
 };
 
 /** @param {string} projectRoot @param {string} inputDir @param {string} input @param {DiscoveryDirs} directories @param {boolean} resolvedDirs */
@@ -145,7 +142,7 @@ function resolveDiscoveryDirs(
         "_layouts",
       )
     : hasDefaultLayouts
-      ? toDir(path.join(input, "_layouts"))
+      ? resolveChildDir(input, "_layouts")
       : undefined;
   return { output, data, includes, layouts };
 }

@@ -4,6 +4,7 @@ import {
 } from "#engine/data/computed-data-proxy.js";
 import { dataPath, setPageData } from "#engine/data/data-path.js";
 import { causes } from "#engine/errors.js";
+import { getOrCreate } from "#engine/util/helpers.js";
 
 /**
  * @typedef {string[] | "collections"} DependencyKey
@@ -25,12 +26,7 @@ function nextNode(root, node, part, key) {
     node.descendants.add(key);
   }
   if (!node.children) node.children = new Map();
-  let child = node.children.get(part);
-  if (!child) {
-    child = {};
-    node.children.set(part, child);
-  }
-  return child;
+  return getOrCreate(node.children, part, () => ({}));
 }
 
 /**

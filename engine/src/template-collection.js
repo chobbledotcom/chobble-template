@@ -1,4 +1,5 @@
 import { getIncludedCollectionNames } from "#engine/data/collection-names.js";
+import { getOrCreate } from "#engine/util/helpers.js";
 
 /**
  * @typedef {import("#engine/template.js").TemplatePage} TemplatePage
@@ -26,12 +27,7 @@ export default class TemplateCollection {
   add(page) {
     this.#items.push(page);
     for (const name of getIncludedCollectionNames(page.data)) {
-      let bucket = this.#byTag.get(name);
-      if (!bucket) {
-        bucket = [];
-        this.#byTag.set(name, bucket);
-      }
-      bucket.push(page);
+      getOrCreate(this.#byTag, name, () => []).push(page);
     }
   }
 

@@ -2,22 +2,24 @@ import { debuglog } from "node:util";
 import PQueue from "p-queue";
 
 import BuildLogger from "#image/build-logger.js";
-import Image from "#image/image.js";
+import { cacheCounts, resetCaches } from "#image/caches.js";
 import DirectoryManager from "#image/directory-manager.js";
 import { getDefaults } from "#image/global-options.js";
-import { cacheCounts, resetCaches } from "#image/caches.js";
+import Image from "#image/image.js";
 
 const debug = debuglog("chobble:image");
 
-let buildLogger = new BuildLogger();
-let directoryManager = new DirectoryManager();
+const buildLogger = new BuildLogger();
+const directoryManager = new DirectoryManager();
 
 /* Queue */
-let processingQueue = new PQueue({
-  concurrency: getDefaults().concurrency
+const processingQueue = new PQueue({
+  concurrency: getDefaults().concurrency,
 });
 processingQueue.on("active", () => {
-  debug( `Concurrency: ${processingQueue.concurrency}, Size: ${processingQueue.size}, Pending: ${processingQueue.pending}` );
+  debug(
+    `Concurrency: ${processingQueue.concurrency}, Size: ${processingQueue.size}, Pending: ${processingQueue.pending}`,
+  );
 });
 
 /**
@@ -25,7 +27,7 @@ processingQueue.on("active", () => {
  */
 export function setupLogger(eleventyConfig) {
   const logger = eleventyConfig?.logger;
-  if(typeof logger?.logWithOptions !== "function") {
+  if (typeof logger?.logWithOptions !== "function") {
     return;
   }
 
@@ -46,7 +48,11 @@ export function setupLogger(eleventyConfig) {
  * @param {import("./types/index.d.ts").ImageOptions} [opts]
  */
 export default function queueImage(src, opts = {}) {
-  return Image.create(src, opts).queue(processingQueue, buildLogger, directoryManager);
+  return Image.create(src, opts).queue(
+    processingQueue,
+    buildLogger,
+    directoryManager,
+  );
 }
 
 export { generateHTML } from "#image/generate-html.js";

@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { normalizePageTags } from "#engine/data/collection-names.js";
 import { mergeData } from "#engine/data/merge.js";
 import { layoutKey, templateFileInfo } from "#engine/template-file-slug.js";
-import { readPositionalArgs } from "#engine/util/liquid-value.js";
+import { hasLiquid, readPositionalArgs } from "#engine/util/liquid-value.js";
 import { dirContains, fileKey } from "#engine/util/path-normalizer.js";
 
 test("dated and nested index slugs retain their parent route", () => {
@@ -121,6 +121,12 @@ test("readPositionalArgs reads comma- and space-separated shortcode args", () =>
   expect(readShortcodeArgs('"a" "b"')).toEqual(["a", "b"]);
   expect(readShortcodeArgs("")).toEqual([]);
   expect(readShortcodeArgs("   ")).toEqual([]);
+});
+
+test("hasLiquid detects Liquid expressions and tags", () => {
+  expect(hasLiquid("plain text")).toBe(false);
+  expect(hasLiquid("Hello {{ name }}")).toBe(true);
+  expect(hasLiquid("{% if ok %}yes{% endif %}")).toBe(true);
 });
 
 test("layoutKey respects override:layout before front matter, local, and global", () => {

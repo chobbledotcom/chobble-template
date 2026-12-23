@@ -12,6 +12,7 @@ import {
   findLayout,
   isTemplate,
   layoutKey,
+  walkLayoutChain,
 } from "#engine/template-file-slug.js";
 import { discoverProjectFiles } from "#engine/util/file-discovery.js";
 import { normalizeSeparators } from "#engine/util/path-normalizer.js";
@@ -100,21 +101,6 @@ const directoryFields = (layers, defaults, root, dir) => {
     defaults?.[dir],
     layers[`${dir}/${base}`],
   );
-};
-
-/** @param {Record<string, Header | undefined>} layouts @param {unknown} key
- * @param {string} layoutPrefix @param {Header[]} [parents] @returns {Header[]} */
-const layoutChain = (layouts, key, layoutPrefix, parents = []) => {
-  if (typeof key !== "string" || !key) return parents;
-  const name = findLayout(path.posix.join(layoutPrefix, key), (file) =>
-    Object.hasOwn(layouts, file),
-  );
-  const header = name && layouts[name];
-  if (!header || parents.includes(header)) return parents;
-  return layoutChain(layouts, header.layout, layoutPrefix, [
-    header,
-    ...parents,
-  ]);
 };
 
 /** @param {Record<string, string>} modules @param {"json" | "js"} extension */
@@ -235,13 +221,17 @@ export const describeCollections = (index, defaults) => {
     if (name !== (dir ? path.posix.basename(dir) : index.root))
       mergeData(local, layers[path.posix.join(dir, name)]);
     const layout = layoutKey(page, local, global);
-    const data = mergeData(
-      {},
-      global,
-      ...layoutChain(index.layouts, layout, index.layoutPrefix),
-      local,
-      page,
-    );
+    const parents = walkLayoutChain(layout, (current) => {
+      const name = findLayout(
+        path.posix.join(index.layoutPrefix, current),
+        (file) => Object.hasOwn(index.layouts, file),
+      );
+      const header = name && index.layouts[name];
+      return header
+        ? { id: name, nextKey: header.layout, value: header }
+        : undefined;
+    }).reverse();
+    const data = mergeData({}, global, ...parents, local, page);
     return Array.from(getIncludedCollectionNames(data));
   });
   const tagNames = frozenSet(["all", ...moduleTags, ...pageTags]);

@@ -5,7 +5,6 @@
       "**/*.js",
       "**/*.mjs",
       "!_site",
-      "!image",
       "!coverage",
       "!result",
       "!test/temp-*",

@@ -1,5 +1,6 @@
 import { posix as path } from "node:path";
 import { rewriteUrls } from "#engine/util/html-urls.js";
+import { normalizePathPrefix } from "#engine/util/path-normalizer.js";
 
 /**
  * @param {string} url
@@ -32,7 +33,7 @@ function absoluteUrl(value, base, prefix) {
 
 /** @param {import("#engine/user-config.js").default} config */
 export function configureUrls(config) {
-  const root = path.join("/", config.pathPrefix, "/");
+  const root = normalizePathPrefix(config.pathPrefix);
   /** @param {string} url */
   const prefix = (url) => urlFilter(url, root);
   config.addFilter("url", prefix);

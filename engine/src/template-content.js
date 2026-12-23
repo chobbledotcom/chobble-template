@@ -4,13 +4,12 @@ import { debuglog } from "node:util";
 import TemplateData from "#engine/data/template-data.js";
 import { createLiquid } from "#engine/engines/liquid.js";
 import { renderMarkdown } from "#engine/engines/markdown.js";
-import { BuildError } from "#engine/errors.js";
+import { withBuildError, withBuildErrorAsync } from "#engine/errors.js";
 import { parseFrontMatter } from "#engine/front-matter.js";
+import { getOrCreate } from "#engine/util/helpers.js";
+import { hasLiquid } from "#engine/util/liquid-value.js";
 
 const debug = debuglog("chobble:content");
-
-/** @param {string} text */
-const hasLiquid = (text) => text.includes("{%") || text.includes("{{");
 
 /**
  * @typedef {{
@@ -49,15 +48,13 @@ class TemplateContent {
       source = readFileSync(this.inputPath, "utf8");
       templateCache.set(this.inputPath, source);
     }
-    try {
-      this.#source = parseFrontMatter(source);
-      return TemplateData.cleanupData(this.#source.data, this.inputPath);
-    } catch (error) {
-      throw new BuildError(
-        `Having trouble reading front matter from template ${this.inputPath}`,
-        error,
-      );
-    }
+    return withBuildError(
+      `Having trouble reading front matter from template ${this.inputPath}`,
+      () => {
+        this.#source = parseFrontMatter(source);
+        return TemplateData.cleanupData(this.#source.data, this.inputPath);
+      },
+    );
   }
 
   // Cache only Liquid parsing, not its result. A body and a computed field
@@ -70,39 +67,32 @@ class TemplateContent {
   async #renderLiquid(source, data) {
     if (!this.#compiled) this.#compiled = new Map();
     const compiled = this.#compiled;
-    let parsed = compiled.get(source);
     if (!this.renderers.liquid) {
       this.renderers.liquid = createLiquid(this.config);
     }
     const liquid = this.renderers.liquid;
-    if (!parsed) {
-      try {
-        parsed = liquid.parse(source, this.inputPath);
-        compiled.set(source, parsed);
-      } catch (error) {
-        throw new BuildError(
-          `Having trouble compiling template ${this.inputPath}`,
-          error,
-        );
-      }
-    }
-    try {
-      return await liquid.render(parsed, data, {
-        globals: {
-          page: data.page,
-          // Setting up a context isn't itself a collection dependency.
-          get collections() {
-            return data.collections;
+    const parsed = getOrCreate(compiled, source, () =>
+      withBuildError(
+        `Having trouble compiling template ${this.inputPath}`,
+        () => liquid.parse(source, this.inputPath),
+      ),
+    );
+    return withBuildErrorAsync(
+      () => {
+        debug("Having trouble rendering %s: %O", this.inputPath, source);
+        return `Having trouble rendering template ${this.inputPath}`;
+      },
+      () =>
+        liquid.render(parsed, data, {
+          globals: {
+            page: data.page,
+            // Setting up a context isn't itself a collection dependency.
+            get collections() {
+              return data.collections;
+            },
           },
-        },
-      });
-    } catch (error) {
-      debug("Having trouble rendering %s: %O", this.inputPath, source);
-      throw new BuildError(
-        `Having trouble rendering template ${this.inputPath}`,
-        error,
-      );
-    }
+        }),
+    );
   }
 
   /**

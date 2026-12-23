@@ -1,4 +1,4 @@
-import { BuildError } from "#engine/errors.js";
+import { withBuildErrorAsync } from "#engine/errors.js";
 import { configureUrls } from "#engine/filters/url.js";
 import { outputLocations } from "#engine/template-permalink.js";
 import UserConfig from "#engine/user-config.js";
@@ -26,20 +26,20 @@ export const CONFIG_FILE = "./.eleventy.js";
  */
 export async function loadConfig(options, logger) {
   const config = new UserConfig(new ProjectDirectories(options), logger);
-  try {
-    const configure = await importProjectModule(CONFIG_FILE);
-    if (typeof configure !== "function") {
-      throw new TypeError("Expected a default export function in .eleventy.js");
-    }
-    const site = await configure(config);
-    if (site?.dir) config.directories.apply(site.dir);
-    if (site?.pathPrefix !== undefined) config.pathPrefix = site.pathPrefix;
-  } catch (error) {
-    throw new BuildError(
-      `Error in your Eleventy config file '${CONFIG_FILE}'.`,
-      error,
-    );
-  }
+  await withBuildErrorAsync(
+    `Error in your Eleventy config file '${CONFIG_FILE}'.`,
+    async () => {
+      const configure = await importProjectModule(CONFIG_FILE);
+      if (typeof configure !== "function") {
+        throw new TypeError(
+          "Expected a default export function in .eleventy.js",
+        );
+      }
+      const site = await configure(config);
+      if (site?.dir) config.directories.apply(site.dir);
+      if (site?.pathPrefix !== undefined) config.pathPrefix = site.pathPrefix;
+    },
+  );
 
   Object.freeze(config.directories);
   if (config.stylesheet) {

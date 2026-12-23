@@ -26,6 +26,38 @@ export function findLayout(path, exists) {
   }
 }
 
+/**
+ * Walk a layout chain from child to parent, stopping when `readEntry` returns
+ * undefined or a cycle is detected.
+ * @template T
+ * @param {unknown} startKey
+ * @param {(key: string) => { id: string, nextKey: unknown, value: T } | undefined} readEntry
+ * @param {(entry: { id: string, nextKey: unknown, value: T }, startKey: string) => void} [onCycle]
+ * @param {Set<string>} [seen]
+ * @param {string} [origin]
+ * @returns {T[]}
+ */
+export function walkLayoutChain(
+  startKey,
+  readEntry,
+  onCycle,
+  seen = new Set(),
+  origin = typeof startKey === "string" ? startKey : "",
+) {
+  if (typeof startKey !== "string" || !startKey) return [];
+  const entry = readEntry(startKey);
+  if (!entry) return [];
+  if (seen.has(entry.id)) {
+    onCycle?.(entry, origin);
+    return [];
+  }
+  seen.add(entry.id);
+  return [
+    entry.value,
+    ...walkLayoutChain(entry.nextKey, readEntry, onCycle, seen, origin),
+  ];
+}
+
 /** @param {string} slug */
 const stripDate = (slug) => slug.replace(/^.*?\d{4}-\d{2}-\d{2}-/, "");
 

@@ -3,8 +3,9 @@ import { posix as path } from "node:path";
 import { normalizeDataTags } from "#engine/data/collection-names.js";
 import { getData, setData } from "#engine/data/data-path.js";
 import { isPlainObject, mergeData } from "#engine/data/merge.js";
-import { BuildError } from "#engine/errors.js";
+import { BuildError, withBuildError } from "#engine/errors.js";
 import { CONFIG_FILE } from "#engine/template-config.js";
+import { getOrCreate } from "#engine/util/helpers.js";
 import { fileKey } from "#engine/util/path-normalizer.js";
 import { importProjectModule } from "#engine/util/project-modules.js";
 import { checkReservedData } from "#engine/util/reserved-data.js";
@@ -45,11 +46,9 @@ class TemplateData {
 
   /** @param {string} file */
   #loadJson(file) {
-    try {
-      return JSON.parse(readFileSync(file, "utf8").trim());
-    } catch (error) {
-      throw new BuildError(`Having trouble parsing data file ${file}`, error);
-    }
+    return withBuildError(`Having trouble parsing data file ${file}`, () =>
+      JSON.parse(readFileSync(file, "utf8").trim()),
+    );
   }
 
   /**
@@ -151,14 +150,9 @@ class TemplateData {
    * @returns {Promise<Record<string, unknown>>}
    */
   #localFile(file) {
-    let pending = this.#localData.get(file);
-    if (!pending) {
-      pending = this.#loadModule(file).then((data) =>
-        this.#normalizeLocal(data, file),
-      );
-      this.#localData.set(file, pending);
-    }
-    return pending;
+    return getOrCreate(this.#localData, file, () =>
+      this.#loadModule(file).then((data) => this.#normalizeLocal(data, file)),
+    );
   }
 
   /** @param {string} templatePath */

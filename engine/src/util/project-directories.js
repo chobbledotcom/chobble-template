@@ -1,6 +1,10 @@
-import { statSync } from "node:fs";
 import path from "node:path";
-import { fileKey, toDir } from "#engine/util/path-normalizer.js";
+import { isExistingDir } from "#engine/util/helpers.js";
+import {
+  fileKey,
+  resolveChildDir,
+  toDir,
+} from "#engine/util/path-normalizer.js";
 
 /** @param {string} file */
 const relative = (file) =>
@@ -32,7 +36,7 @@ export default class ProjectDirectories {
     layouts = undefined,
   }) {
     if (input) {
-      if (!statSync(input, { throwIfNoEntry: false })?.isDirectory()) {
+      if (!isExistingDir(input)) {
         throw new Error(
           `Expected an existing input directory, got "${input}".`,
         );
@@ -42,11 +46,10 @@ export default class ProjectDirectories {
     if (output !== undefined) this.output = toDir(relative(output));
     // These paths are input-relative. An empty string means the input itself;
     // omitting layouts makes layout lookup use the includes directory.
-    /** @param {string | undefined} dir */
-    const child = (dir) => toDir(path.join(this.input, dir || ""));
-    this.data = child(data);
-    this.includes = child(includes);
-    this.layouts = layouts === undefined ? undefined : child(layouts);
+    this.data = resolveChildDir(this.input, data);
+    this.includes = resolveChildDir(this.input, includes);
+    this.layouts =
+      layouts === undefined ? undefined : resolveChildDir(this.input, layouts);
   }
 
   /** @param {string} filePath */

@@ -1,9 +1,14 @@
 import { extname, relative } from "node:path";
 import { debuglog } from "node:util";
-import { BuildError, pendingContentPage } from "#engine/errors.js";
+import {
+  BuildError,
+  pendingContentPage,
+  withBuildErrorAsync,
+} from "#engine/errors.js";
 import { paginationOf } from "#engine/pagination.js";
 import TemplateCollection from "#engine/template-collection.js";
 import { assertOutputPath } from "#engine/template-permalink.js";
+import { getOrCreate } from "#engine/util/helpers.js";
 import { fileKey } from "#engine/util/path-normalizer.js";
 
 const debug = debuglog("chobble:collections");
@@ -33,15 +38,11 @@ const EXTENSIONLESS_URL_ALLOWLIST = [
  * @param {Promise<T>} result
  * @returns {Promise<T>}
  */
-async function generate(inputPath, result) {
-  try {
-    return await result;
-  } catch (cause) {
-    throw new BuildError(
-      `Error generating template page(s) for ${inputPath}.`,
-      cause,
-    );
-  }
+function generate(inputPath, result) {
+  return withBuildErrorAsync(
+    `Error generating template page(s) for ${inputPath}.`,
+    () => result,
+  );
 }
 
 /**
@@ -129,13 +130,13 @@ export async function preparePages(
 
   /** @param {string} name */
   async function publish(name) {
-    try {
-      published[name] = Object.hasOwn(collections, name)
-        ? await collections[name](index)
-        : index.getFilteredByTag(name);
-    } catch (cause) {
-      throw new BuildError(`Error building collection "${name}".`, cause);
-    }
+    published[name] = await withBuildErrorAsync(
+      `Error building collection "${name}".`,
+      async () =>
+        Object.hasOwn(collections, name)
+          ? collections[name](index)
+          : index.getFilteredByTag(name),
+    );
     const value = published[name];
     debug(
       "Collection: collections.%s size: %o",
@@ -173,12 +174,7 @@ async function renderPageBody(page, waiting) {
   } catch (error) {
     const dependency = pendingContentPage(error);
     if (!dependency) throw error;
-    let readers = waiting.get(dependency);
-    if (!readers) {
-      readers = [];
-      waiting.set(dependency, readers);
-    }
-    readers.push(page);
+    getOrCreate(waiting, dependency, () => []).push(page);
     return false;
   }
 }

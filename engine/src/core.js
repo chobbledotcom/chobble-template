@@ -1,12 +1,19 @@
-import { posix as path } from "node:path";
 import { styleText } from "node:util";
-import { BuildError, formatError } from "#engine/errors.js";
+import {
+  BuildError,
+  formatError,
+  withBuildErrorAsync,
+} from "#engine/errors.js";
 import { Files } from "#engine/files.js";
 import { reloadEvent } from "#engine/serve.js";
 import { CONFIG_FILE, loadConfig } from "#engine/template-config.js";
 import { writeSite } from "#engine/template-writer.js";
 import ConsoleLogger, { reportFatal } from "#engine/util/console-logger.js";
-import { fileKey, stripDotSlash } from "#engine/util/path-normalizer.js";
+import {
+  fileKey,
+  normalizePathPrefix,
+  stripDotSlash,
+} from "#engine/util/path-normalizer.js";
 import { WatchedModules } from "#engine/util/project-modules.js";
 import pkg from "#engine-pkg" with { type: "json" };
 
@@ -75,11 +82,9 @@ export default class Core {
     else if (!changes.length) this.config.templateCache.clear();
     const config = this.#requireConfig();
     if (reset || !this.files || !changes.length) this.files = new Files(config);
-    try {
-      await config.emit("eleventy.before");
-    } catch (cause) {
-      throw new BuildError("Error running eleventy.before", cause);
-    }
+    await withBuildErrorAsync("Error running eleventy.before", () =>
+      config.emit("eleventy.before"),
+    );
     const result = await writeSite(
       config,
       this.files,
@@ -218,7 +223,7 @@ export default class Core {
     const { directories, pathPrefix } = config;
     if (
       server.dir !== directories.output ||
-      server.prefix !== path.join("/", pathPrefix, "/")
+      server.prefix !== normalizePathPrefix(pathPrefix)
     ) {
       await server.close();
       if (!this.#closing) await this.serve(this.#port);

@@ -1,4 +1,5 @@
 import { BuildError } from "#engine/errors.js";
+import { getOrCreate } from "#engine/util/helpers.js";
 
 /**
  * @typedef {import("#engine/template-config.js").RuntimeStylesheet} RuntimeStylesheet
@@ -65,12 +66,7 @@ export default class UserConfig {
    * @param {HookCallback} callback
    */
   on(name, callback) {
-    let hooks = this.#hooks.get(name);
-    if (!hooks) {
-      hooks = [];
-      this.#hooks.set(name, hooks);
-    }
-    hooks.push(callback);
+    getOrCreate(this.#hooks, name, () => []).push(callback);
   }
 
   /**

@@ -30,3 +30,15 @@ export function toDir(dir) {
   const normalized = fileKey(posix.normalize(normalizeSeparators(dir)));
   return normalized.endsWith("/") ? normalized : `${normalized}/`;
 }
+
+/** @param {string} [prefix] */
+export const normalizePathPrefix = (prefix = "/") =>
+  posix.join("/", prefix, "/");
+
+/**
+ * Resolve a child directory relative to an already-normalized base directory.
+ * @param {string} baseDir
+ * @param {string | undefined} child
+ */
+export const resolveChildDir = (baseDir, child) =>
+  toDir(posix.join(baseDir, child ?? ""));

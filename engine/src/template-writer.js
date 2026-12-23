@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import TemplateData from "#engine/data/template-data.js";
-import { BuildError } from "#engine/errors.js";
+import { BuildError, withBuildErrorAsync } from "#engine/errors.js";
 import Template from "#engine/template.js";
 import { preparePages } from "#engine/template-map.js";
 import { writeOutputFile } from "#engine/template-permalink.js";
@@ -21,16 +21,14 @@ async function writeStylesheet({ inputPath, outputPath, compile }, outputDir) {
   if (!inputPath || typeof outputPath !== "string") {
     throw new BuildError("Stylesheet paths are not resolved.");
   }
-  try {
-    const css = await compile(readFileSync(inputPath, "utf8"), inputPath);
-    writeOutputFile(outputPath, outputDir, inputPath, css);
-    return 1;
-  } catch (error) {
-    throw new BuildError(
-      `Having trouble building stylesheet ${inputPath}`,
-      error,
-    );
-  }
+  return withBuildErrorAsync(
+    `Having trouble building stylesheet ${inputPath}`,
+    async () => {
+      const css = await compile(readFileSync(inputPath, "utf8"), inputPath);
+      writeOutputFile(outputPath, outputDir, inputPath, css);
+      return 1;
+    },
+  );
 }
 
 /**
@@ -65,14 +63,10 @@ async function render(config, files, paths, changes, incremental) {
       /** @type {TemplateEntry} */
       const entry = { inputPath, template, data: {}, pages: [] };
       entries.set(inputPath, entry);
-      try {
-        entry.data = await template.getData(templateData);
-      } catch (error) {
-        throw new BuildError(
-          `Having trouble reading data for "${inputPath}"`,
-          error,
-        );
-      }
+      entry.data = await withBuildErrorAsync(
+        `Having trouble reading data for "${inputPath}"`,
+        () => template.getData(templateData),
+      );
     }),
   );
   const graph = new TemplateDepGraph(entries.values(), config.collections);
@@ -91,17 +85,17 @@ async function render(config, files, paths, changes, incremental) {
     ? entries.values().filter(({ inputPath }) => selected.has(inputPath))
     : entries.values();
   const counts = await Promise.all(
-    outputs.map(async ({ template, pages, inputPath }) => {
-      try {
-        return await template.writePages(pages);
-      } catch (error) {
-        const destinations = pages.map((page) => page.outputPath).join('", "');
-        throw new BuildError(
-          `Having trouble writing to "${destinations}" from "${inputPath}"`,
-          error,
-        );
-      }
-    }),
+    outputs.map(({ template, pages, inputPath }) =>
+      withBuildErrorAsync(
+        () => {
+          const destinations = pages
+            .map((page) => page.outputPath)
+            .join('", "');
+          return `Having trouble writing to "${destinations}" from "${inputPath}"`;
+        },
+        () => template.writePages(pages),
+      ),
+    ),
   );
   return {
     graph,

@@ -1,5 +1,8 @@
 import { isPlainObject } from "#engine/data/merge.js";
 
+/** @param {string} text */
+export const hasLiquid = (text) => text.includes("{{") || text.includes("{%");
+
 /**
  * Recursively transform string leaves inside arrays and plain objects.
  * @param {unknown} value

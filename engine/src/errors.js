@@ -4,6 +4,7 @@ const debug = debuglog("chobble:errors");
 
 /**
  * @typedef {{ message?: unknown, name?: unknown, stack?: unknown, cause?: unknown, originalError?: unknown }} ErrorLike
+ * @typedef {{ enabled: boolean, (msg: string, ...args: unknown[]): void }} DebugLog
  */
 
 export class BuildError extends Error {
@@ -47,6 +48,52 @@ export function* causes(error) {
   }
 }
 
+/**
+ * Safely read a property from an unknown error value.
+ * @param {unknown} error
+ * @param {PropertyKey} key
+ * @returns {unknown}
+ */
+export function readErrorField(error, key) {
+  return error && typeof error === "object" && key in error
+    ? Reflect.get(error, key)
+    : undefined;
+}
+
+/**
+ * @param {string | (() => string)} message
+ * @param {unknown} cause
+ */
+const wrapBuildError = (message, cause) =>
+  new BuildError(typeof message === "function" ? message() : message, cause);
+
+/**
+ * @template T
+ * @param {string | (() => string)} message
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function withBuildError(message, fn) {
+  try {
+    return fn();
+  } catch (cause) {
+    throw wrapBuildError(message, cause);
+  }
+}
+
+/**
+ * @template T
+ * @param {string | (() => string)} message
+ * @param {() => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export const withBuildErrorAsync = (message, fn) =>
+  withBuildError(message, () =>
+    fn().catch((cause) => {
+      throw wrapBuildError(message, cause);
+    }),
+  );
+
 /** @param {unknown} error */
 export function pendingContentPage(error) {
   for (const cause of causes(error)) {
@@ -77,13 +124,15 @@ function formatCauseLine(cause, previous) {
   return { message, line: `${message}${label}` };
 }
 
-/** @param {unknown} root */
-function rootStackFrames(root) {
+/**
+ * @param {unknown} root
+ * @param {DebugLog} log
+ */
+function rootStackFrames(root, log) {
   // Don't repeat the error text in the stack or print internal frames for
   // actionable input errors such as conflicting permalinks.
-  if (debug.enabled || root instanceof BuildError || !root) return;
-  const stack =
-    typeof root === "object" && "stack" in root ? root.stack : undefined;
+  if (log.enabled || root instanceof BuildError || !root) return;
+  const stack = readErrorField(root, "stack");
   if (typeof stack !== "string") return;
   const frames = stack.indexOf("\n    at ");
   return frames === -1 ? undefined : stack.slice(frames + 1);
@@ -92,18 +141,19 @@ function rootStackFrames(root) {
 /**
  * @param {unknown} cause
  * @param {string} message
+ * @param {DebugLog} log
  */
-function logDebugCause(cause, message) {
-  if (!debug.enabled) return;
-  const stack =
-    cause && typeof cause === "object" && "stack" in cause
-      ? cause.stack
-      : undefined;
-  debug("%s", stack ?? message);
+function logDebugCause(cause, message, log) {
+  if (!log.enabled) return;
+  const stack = readErrorField(cause, "stack");
+  log("%s", stack ?? message);
 }
 
-/** @param {unknown} error */
-function collectCauseLines(error) {
+/**
+ * @param {unknown} error
+ * @param {DebugLog} log
+ */
+function collectCauseLines(error, log) {
   /** @type {string[]} */
   const lines = [];
   /** @type {string | undefined} */
@@ -113,17 +163,20 @@ function collectCauseLines(error) {
   for (const cause of causes(error)) {
     const { message, line } = formatCauseLine(cause, previous);
     if (line) lines.push(line);
-    logDebugCause(cause, message);
+    logDebugCause(cause, message, log);
     previous = message;
     root = cause;
   }
   return { lines, root };
 }
 
-/** @param {unknown} error */
-export function formatError(error) {
-  const { lines, root } = collectCauseLines(error);
-  const frames = rootStackFrames(root);
+/**
+ * @param {unknown} error
+ * @param {DebugLog} [log]
+ */
+export function formatError(error, log = debug) {
+  const { lines, root } = collectCauseLines(error, log);
+  const frames = rootStackFrames(root, log);
   if (frames) lines.push(frames);
   return lines.length ? lines.join("\n") : String(error);
 }

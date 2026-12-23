@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { posix as path } from "node:path";
-import { BuildError } from "#engine/errors.js";
+import { BuildError, withBuildErrorAsync } from "#engine/errors.js";
 import { passthroughRule } from "#engine/util/file-discovery.js";
 import { compileGlobs, findFiles } from "#engine/util/glob-matcher.js";
+import { getOrCreate } from "#engine/util/helpers.js";
 import { dirContains } from "#engine/util/path-normalizer.js";
 
 /**
@@ -67,15 +68,15 @@ function destination(file, rule, dirs) {
  */
 async function copyEntry(source, output, directories) {
   const parent = path.dirname(output);
-  try {
-    if (!directories.has(parent)) {
-      directories.set(parent, mkdir(parent, { recursive: true }));
-    }
-    await directories.get(parent);
-    await copyFile(source, output);
-  } catch (error) {
-    throw new BuildError(`Could not copy ${source} to ${output}`, error);
-  }
+  await withBuildErrorAsync(
+    `Could not copy ${source} to ${output}`,
+    async () => {
+      await getOrCreate(directories, parent, () =>
+        mkdir(parent, { recursive: true }),
+      );
+      await copyFile(source, output);
+    },
+  );
 }
 
 // Share one iterator so even a large media directory only has a bounded
