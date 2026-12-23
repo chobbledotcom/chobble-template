@@ -123,6 +123,74 @@ Live`,
   { assets: { ".eleventyignore": "src/drafts/\n" } },
 );
 
+contract(
+  "blank YAML values, omitted keys, empty lists and populated lists align on size, first and last",
+  {
+    "src/pages/nulls.md": `---
+blank_list:
+empty_list: []
+populated: [alpha, beta]
+---
+B:{{ blank_list.size }}|{{ blank_list.first }}|{{ blank_list.last }}|{% if blank_list.size > 0 %}yes{% else %}no{% endif %}
+O:{{ gallery.size }}|{{ gallery.first }}|{{ gallery.last }}|{% if gallery.size > 0 %}yes{% else %}no{% endif %}
+E:{{ empty_list.size }}|{{ empty_list.first }}|{{ empty_list.last }}|{% if empty_list.size > 0 %}yes{% else %}no{% endif %}
+P:{{ populated.size }}|{{ populated.first }}|{{ populated.last }}|{% if populated.size > 0 %}{{ populated.first | upcase }}{% endif %}`,
+  },
+  {
+    "pages/nulls/index.html":
+      "<p>B:|||no\nO:|||no\nE:0|||no\nP:2|alpha|beta|ALPHA</p>\n",
+  },
+);
+
+contract(
+  "strip_html, truncate, cycle and render preserve runtime behavior and isolated scope",
+  {
+    "src/_includes/hashtag-text.html":
+      "[{{ text | strip_html | truncate: 8, '..' }}]",
+    "src/pages/tags.md": `---
+entries: ["<b>Hello World</b>", "<i>Second Item</i>"]
+single: "<em>Solo Value</em>"
+---
+{% assign text = "CallerOnly" %}
+{% include 'hashtag-text.html' %}
+{% render 'hashtag-text.html', text: single %}
+{% render 'hashtag-text.html' with single as text %}
+{% render 'hashtag-text.html' for entries as text %}
+{% for entry in entries %}{% cycle 'row': 'odd', 'even' %}:{{ entry | strip_html | truncate: 8 }};{% endfor %}`,
+  },
+  {
+    "pages/tags/index.html":
+      "<p>[Caller..]\n[Solo V..]\n[Solo V..]\n[Hello ..][Second..]\nodd:Hello...;even:Secon...;</p>\n",
+  },
+);
+
+contract(
+  "render rejects unpassed caller locals and cycle diagnoses typos",
+  {
+    "src/_includes/hashtag-text.html": "[{{ text }}]",
+    "src/pages/isolated.md": `---
+entry: { title: Ok }
+---
+{% assign text = "Hidden" %}
+⟦'text'⟧{% render 'hashtag-text.html' %}
+{% cycle entry.title, entry.⟦'titel'⟧titel %}`,
+  },
+  {
+    "pages/isolated/index.html": "<p>[]\nOk</p>\n",
+  },
+);
+
+contract(
+  "unsupported Liquid tags fail explicitly rather than being skipped",
+  {
+    "src/pages/unsupported.md":
+      "⟦Unsupported Liquid tag: increment⟧{% increment counter %}",
+  },
+  {
+    "pages/unsupported/index.html": "<p>0</p>\n",
+  },
+);
+
 test("siteTargets watches project and input ignore files for watch invalidation", async () => {
   await withTempDirAsync("targets-watch-ignores", async (dir) => {
     const src = path.join(dir, "src");

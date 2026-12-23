@@ -69,6 +69,8 @@ export type Filters = {
   // non-empty input like "/" can produce an empty array and no last element.
   split(value: unknown, separator: string): string[];
   strip(value: Scalar, chars?: string): string;
+  strip_html(value: Scalar): string;
+  truncate(value: Scalar, length?: number, ellipsis?: string): string;
   upcase(value: Scalar): string;
 
   // Liquid rendering and column selection preserve each block's fields.

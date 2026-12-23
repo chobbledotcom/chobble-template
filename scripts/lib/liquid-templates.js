@@ -22,18 +22,19 @@ declare const $empty: unknown, $blank: unknown;
 declare function $isBlank(value: unknown): value is null | undefined | false | { readonly __blank: unique symbol };
 declare const $continue: number;
 declare const $forloop: { first: boolean; last: boolean; length: number; index: number; index0: number; rindex: number; rindex0: number };
-declare function $size(value: string | readonly unknown[] | undefined): number;
-declare function $size<T extends object>(value: T | undefined): "size" extends keyof T ? T["size"] : number;
-declare function $hasEntries<T extends object | string>(value: T | undefined): value is T & {
+declare function $size(value: string | readonly unknown[] | null | undefined): number;
+declare function $size<T extends object>(value: T | null | undefined): "size" extends keyof T ? T["size"] : number;
+declare function $hasEntries<T extends object | string>(value: T | null | undefined): value is T & {
   0: T extends readonly unknown[] | string ? T[0] : unknown;
 };
 declare function $initial<S, K extends string>(scope: S, key: K): K extends keyof S ? S[K] : undefined;
 declare function $edge<T>(value: readonly [T, ...unknown[]], key: "first"): T;
 declare function $edge<T>(value: readonly [...unknown[], T], key: "last"): T;
-declare function $edge<T extends readonly unknown[]>(value: T | undefined, key: "first"): T[0] | undefined;
-declare function $edge<T extends readonly unknown[]>(value: T | undefined, key: "last"):
+declare function $edge<T extends readonly unknown[]>(value: T | null | undefined, key: "first"): T[0] | undefined;
+declare function $edge<T extends readonly unknown[]>(value: T | null | undefined, key: "last"):
   (T extends readonly [...unknown[], infer Last] ? Last : T[number]) | undefined;
 declare function $edge<T, K extends keyof T>(value: T, key: K): T[K];
+declare function $edge<T, K extends keyof T>(value: T | null | undefined, key: K): T[K] | undefined;
 declare function $contains(value: unknown, needle: unknown): boolean;
 declare function $range(from: number, to: number): number[];
 declare function $lookup<T, K extends keyof NonNullable<T> | null | undefined>(object: T, key: K):
@@ -44,11 +45,15 @@ type Entry<T> = T extends readonly unknown[] ? ArrayEntry<T> :
   T extends object ? { [K in keyof T]-?: [K, T[K]] }[keyof T] : never;
 declare function $each<T extends object | string | null | undefined>(value: T): Entry<T>[];
 type Args<K extends keyof Inputs> = Inputs[K] & Pick<typeof $scope, "site">;
-type Calls<I extends keyof Inputs> = {
-  literal<K extends I>(path: K, args: Args<NoInfer<K>>): void;
-  dynamic<K extends string>(path: K, args: string extends K ? object : K extends I ? Args<K> : never): void;
+type Calls<I extends keyof Inputs, Inherit extends boolean = true> = {
+  literal<K extends I>(path: K, args: Inherit extends true ? Args<NoInfer<K>> : Inputs[NoInfer<K>]): void;
+  dynamic<K extends string>(
+    path: K,
+    args: string extends K ? object : K extends I ? (Inherit extends true ? Args<K> : Inputs[K]) : never,
+  ): void;
 };
 declare const $include: Calls<keyof Inputs>, $embedded: Calls<Embedded>;
+declare const $render: Calls<keyof Inputs, false>, $embeddedRender: Calls<Embedded, false>;
 `;
 
 // Shortcodes use the engine's positional (optionally comma-separated) syntax,
@@ -108,23 +113,70 @@ const includePath = (token, paths) => {
   return name;
 };
 
-/** IncludeTag drops the key positions. Reuse LiquidJS's tokenizer on the
- * original argument range so even a misspelled parameter is underlined.
- * @param {TagToken} token @param {Context} context @returns {Part} */
-const include = (token, context) => {
-  const { locals } = context;
-  const end = token.contentRange[1];
-  const input = new L.Tokenizer(token.input, undefined, token.file, [
-    end - token.args.length,
-    end,
-  ]);
-  const file = input.readValueOrThrow();
-  const call = token.file ? "$include" : "$embedded";
-  const literal = L.TypeGuards.isQuotedToken(file);
-  const path = literal
-    ? span(file, JSON.stringify(includePath(file, context.paths)))
-    : operand(file, locals);
-  const params = input
+/** @param {L.Tokenizer} input */
+const readAlias = (input) => {
+  const beforeAs = input.p;
+  if (input.readIdentifier().content === "as") return input.readIdentifier();
+  input.p = beforeAs;
+};
+
+/** @param {L.Token} keyword @param {L.Token | undefined} alias @param {string | undefined} literalPath */
+const bindingTarget = (keyword, alias, literalPath) => {
+  if (alias) return span(alias, member(alias.getText()));
+  if (keyword.getText() === "with" && literalPath) return member(literalPath);
+  throw new L.ParseError(
+    new Error(`render ${keyword.getText()} requires an 'as' alias`),
+    keyword,
+  );
+};
+
+/** @param {L.Tokenizer} input @param {string | undefined} literalPath @param {Locals} locals @returns {Part | undefined} */
+const readRenderBinding = (input, literalPath, locals) => {
+  input.skipBlank();
+  const begin = input.p;
+  const keyword = input.readIdentifier();
+  const kind = keyword.content;
+  input.skipBlank();
+  const value =
+    (kind === "with" || kind === "for") && input.peek() !== ":"
+      ? input.readValue()
+      : undefined;
+  if (!value) {
+    input.p = begin;
+    return;
+  }
+  const alias = readAlias(input);
+  input.skipBlank();
+  if (input.peek() === ",") input.advance();
+  const expr =
+    kind === "for"
+      ? ["$each(", operand(value, locals), ")[0]"]
+      : operand(value, locals);
+  return [bindingTarget(keyword, alias, literalPath), ":", expr, ","];
+};
+
+/** @param {L.Tokenizer} input @param {string | undefined} literalPath @param {Locals} locals */
+const renderBindings = (input, literalPath, locals) => {
+  const parts = [];
+  for (
+    let next = readRenderBinding(input, literalPath, locals);
+    next;
+    next = readRenderBinding(input, literalPath, locals)
+  ) {
+    parts.push(next);
+  }
+  return parts;
+};
+
+/** @param {boolean} isolated @param {string | undefined} file */
+const partialCallee = (isolated, file) => {
+  if (isolated) return file ? "$render" : "$embeddedRender";
+  return file ? "$include" : "$embedded";
+};
+
+/** @param {L.Tokenizer} input @param {Locals} locals */
+const readPartialHashes = (input, locals) =>
+  input
     .readHashes()
     .map(({ name, value }) => [
       span(name, member(name.content)),
@@ -132,11 +184,36 @@ const include = (token, context) => {
       value ? operand(value, locals) : "true",
       ",",
     ]);
+
+/** IncludeTag and RenderTag drop key positions. Reuse LiquidJS's tokenizer on
+ * the original argument range so even a misspelled parameter is underlined.
+ * @param {TagToken} token @param {Context} context @param {boolean} isolated @returns {Part} */
+const partial = (token, context, isolated) => {
+  const { locals } = context;
+  const end = token.contentRange[1];
+  const input = new L.Tokenizer(token.input, undefined, token.file, [
+    end - token.args.length,
+    end,
+  ]);
+  const file = input.readValueOrThrow();
+  const literal = L.TypeGuards.isQuotedToken(file);
+  const literalPath = literal ? includePath(file, context.paths) : undefined;
+  const path = literal
+    ? span(file, JSON.stringify(literalPath))
+    : operand(file, locals);
+  const bindings = isolated ? renderBindings(input, literalPath, locals) : [];
+  const params = readPartialHashes(input, locals);
   input.skipBlank();
-  input.assert(input.end(), "Unsupported include argument");
-  const method = literal ? "literal" : "dynamic";
-  const args = [span(token, "{"), inherited(context), params, "}"];
-  return [`${call}.${method}(`, path, ",", args, ");\n"];
+  input.assert(input.end(), `Unsupported ${token.name} argument`);
+  const call = `${partialCallee(isolated, token.file)}.${literal ? "literal" : "dynamic"}(`;
+  const prefix = isolated ? "" : inherited(context);
+  return [
+    call,
+    path,
+    ",",
+    [span(token, "{"), prefix, bindings, params, "}"],
+    ");\n",
+  ];
 };
 
 /** @param {L.AssignTag | L.EchoTag} node */
@@ -252,32 +329,68 @@ const branches = (node, context) => [
     : "",
 ];
 
-/** @param {L.Tag} node @param {Context} context @returns {Part} */
-const tag = (node, context) => {
-  if (node instanceof L.BreakTag || node instanceof L.ContinueTag)
-    return `${node.name};\n`;
-  if (node instanceof L.LiquidTag) return project(node.templates, context);
-  if (node instanceof L.IfTag || node instanceof L.UnlessTag)
-    return branches(node, context);
-  if (node instanceof L.CaseTag) return cases(node, context);
-  if (node instanceof L.ForTag) return loop(node, context);
-  throw new L.ParseError(
-    new Error(`Unsupported Liquid tag: ${node.name}`),
-    node.token,
-  );
-};
+/** @param {L.CycleTag} node @param {Context} context @returns {Part} */
+const cycle = (node, { locals }) =>
+  Array.from(node.arguments(), (arg) => [
+    arg instanceof L.Value ? expression(arg, locals) : operand(arg, locals),
+    ";\n",
+  ]);
+
+/** @type {Array<[Function, (node: any, context: Context) => Part]>} */
+const handlers = [
+  [
+    L.Output,
+    (/** @type {L.Output} */ node, { locals }) => [
+      expression(node.value, locals),
+      ";\n",
+    ],
+  ],
+  [
+    L.EchoTag,
+    (/** @type {L.EchoTag} */ node, { locals }) => [
+      expression(assignedValue(node), locals),
+      ";\n",
+    ],
+  ],
+  [L.AssignTag, assign],
+  [L.CaptureTag, assign],
+  [L.CycleTag, cycle],
+  [
+    Shortcode,
+    (/** @type {Shortcode} */ node, context) => shortcode(node.token, context),
+  ],
+  [
+    L.IncludeTag,
+    (/** @type {L.IncludeTag} */ node, context) =>
+      partial(node.token, context, false),
+  ],
+  [
+    L.RenderTag,
+    (/** @type {L.RenderTag} */ node, context) =>
+      partial(node.token, context, true),
+  ],
+  [L.BreakTag, (/** @type {L.BreakTag} */ node) => `${node.name};\n`],
+  [L.ContinueTag, (/** @type {L.ContinueTag} */ node) => `${node.name};\n`],
+  [
+    L.LiquidTag,
+    (/** @type {L.LiquidTag} */ node, context) =>
+      project(node.templates, context),
+  ],
+  [L.IfTag, branches],
+  [L.UnlessTag, branches],
+  [L.CaseTag, cases],
+  [L.ForTag, loop],
+];
 
 /** @param {Template} node @param {Context} context @returns {Part} */
 const statement = (node, context) => {
-  if (node instanceof L.Output)
-    return [expression(node.value, context.locals), ";\n"];
-  if (node instanceof L.EchoTag)
-    return [expression(assignedValue(node), context.locals), ";\n"];
-  if (node instanceof L.AssignTag || node instanceof L.CaptureTag)
-    return assign(node, context);
-  if (node instanceof Shortcode) return shortcode(node.token, context);
-  if (node instanceof L.IncludeTag) return include(node.token, context);
-  if (node instanceof L.Tag) return tag(node, context);
+  const match = handlers.find(([Kind]) => node instanceof Kind);
+  if (match) return match[1](node, context);
+  if (node instanceof L.Tag)
+    throw new L.ParseError(
+      new Error(`Unsupported Liquid tag: ${node.name}`),
+      node.token,
+    );
   return ""; // HTML text
 };
 
