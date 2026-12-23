@@ -9,19 +9,20 @@ import {
   withTempDirAsync,
 } from "#test/test-utils.js";
 
-const validateTemplateCollections = (dir) => {
+const validateTemplateCollections = (dir, configure) => {
   const config = createMockEleventyConfig();
+  if (configure) configure(config, dir);
   configureCollectionValidation(config, dir);
   return config.eventHandlers["eleventy.before"]();
 };
 
-const checkFiles = (files) =>
+const checkFiles = (files, configure) =>
   withTempDirAsync("collection-validation", async (dir) => {
     for (const [name, content] of Object.entries(files)) {
       fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
       createTempFile(dir, name, content);
     }
-    await validateTemplateCollections(dir);
+    await validateTemplateCollections(dir, configure);
   });
 
 describe("configureCollectionValidation", () => {
@@ -155,6 +156,50 @@ describe("configureCollectionValidation", () => {
     });
     await expect(result).rejects.toThrow(
       "found:\n  - index.html:1 → collections.hidden\n\nRegister",
+    );
+  });
+
+  test("ignored drafts neither provide tags nor produce errors for unbuilt templates", async () => {
+    await expect(
+      checkFiles({
+        ".gitignore": "# ignored drafts\n!keep\ndrafts/\n*.skip.html\n",
+        "drafts/secret.md": "---\ntags: secret\n---\nSecret",
+        "drafts/broken.html": "{{ collections.neverBuilt }}",
+        "nested/note.skip.html": "{{ collections.alsoSkipped }}",
+        "pages/index.html": "{{ collections.secret }}",
+      }),
+    ).rejects.toThrow(
+      "found:\n  - pages/index.html:1 → collections.secret\n\nRegister",
+    );
+  });
+
+  test("honors configured passthrough exclusions and custom layouts directory", async () => {
+    await expect(
+      checkFiles(
+        {
+          "_templates/article.html":
+            "---\ntags: customLayout\n---\n{{ content }}",
+          "static/raw.html":
+            "---\ntags: staticOnly\n---\n{{ collections.ignored }}",
+          "post.md": "---\nlayout: article\n---\nHello",
+          "index.html":
+            "{{ collections.customLayout }} {{ collections.staticOnly }}",
+        },
+        (config, dir) => {
+          config.directories = {
+            input: dir,
+            output: path.join(dir, "_site"),
+            data: path.join(dir, "_data"),
+            includes: path.join(dir, "_includes"),
+            layouts: path.join(dir, "_templates"),
+          };
+          config.passthroughCopies = {
+            [path.join(dir, "static")]: true,
+          };
+        },
+      ),
+    ).rejects.toThrow(
+      "found:\n  - index.html:1 → collections.staticOnly\n\nRegister",
     );
   });
 

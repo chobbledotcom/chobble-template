@@ -2,6 +2,8 @@ export type Target = "Image" | "Thumbnail" | "Download" | "Snippet" | "Include" 
 export type Targets = Record<Target, string> & {
   embedded: string;
   paths: ReadonlySet<string>;
+  inputPrefix: string;
+  excluded: string[];
 };
 
 export type Span = {

@@ -160,6 +160,37 @@ test("configured global and directory layouts take precedence over data files wi
   expect(status, output).toBe(0);
 }, 15000);
 
+test("ignored drafts neither supply targets nor fail type checking and watch ignore files", async () => {
+  const { status, output } = checkMappedFiles(
+    {
+      "src/drafts/wip.md": "---\ntags: secret\n---\n{{ site.nonexistent }}",
+      "src/static/raw.html":
+        "---\ntags: staticTag\n---\n{{ site.nonexistent }}",
+      "src/pages/live.md": `---
+blocks:
+  - { type: items, collection: secret }
+  - { type: items, collection: staticTag }
+  - type: downloads
+    items: [{ file: /static/raw.html, label: Raw }]
+---`,
+    },
+    { checkJs: false },
+    {
+      ".eleventy.js": `export default config => {
+        config.passthroughCopies = { "src/static": true };
+        return { dir: { input: "src", layouts: "_layouts" } };
+      };`,
+      ".gitignore": "drafts/\n",
+    },
+  );
+  expect(status).not.toBe(0);
+  expect(output).not.toContain("wip.md");
+  expect(output).not.toContain("raw.html");
+  expect(output).toContain("live.md(3,");
+  expect(output).toContain("live.md(4,");
+  expect(output).not.toContain("live.md(6,");
+}, 15000);
+
 let errors = null;
 beforeAll(() => {
   const result = checkReferences({

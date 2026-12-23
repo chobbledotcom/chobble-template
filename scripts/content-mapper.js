@@ -16,10 +16,14 @@ connection.onRequest("initialize", () => ({
 connection.onRequest(
   "openProject",
   async (/** @type {Project & { configFileName: string }} */ request) => {
-    const { snapshot, watchedFiles, targets } = await liquidProject(
+    const { snapshot, watchedFiles, targets, isExcluded } = await liquidProject(
       request.configFileName,
     );
-    scopes.set(request.projectHandle, { ...JSON.parse(snapshot), targets });
+    scopes.set(request.projectHandle, {
+      ...JSON.parse(snapshot),
+      targets,
+      isExcluded,
+    });
     return {
       configIdentity: createHash("sha256")
         .update(snapshot)

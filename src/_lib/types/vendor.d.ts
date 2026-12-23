@@ -4,3 +4,20 @@
  */
 
 declare module "markdown-it";
+
+declare module "picomatch" {
+  interface PicomatchOptions {
+    dot?: boolean;
+    nocase?: boolean;
+    posix?: boolean;
+  }
+  interface Picomatch {
+    (
+      glob: string | readonly string[],
+      options?: PicomatchOptions,
+    ): (input: string) => boolean;
+    scan(input: string): { base: string };
+  }
+  const picomatch: Picomatch;
+  export default picomatch;
+}

@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { LiquidError } from "liquidjs";
 import { YAMLError } from "yaml";
+import { compileGlobs } from "#engine/Util/GlobMatcher.js";
 import { ROOT_DIR } from "#lib/paths.js";
 import { liquidContent } from "#scripts/lib/liquid-content.js";
 import { flatten } from "#scripts/lib/liquid-expressions.js";
@@ -20,6 +21,7 @@ export const liquidProject = async (configFileName) => {
   return {
     snapshot: execFileSync(process.execPath, [script], { encoding: "utf8" }),
     targets,
+    isExcluded: compileGlobs(targets.excluded),
     watchedFiles: [
       ...watchedFiles,
       script,
@@ -29,7 +31,7 @@ export const liquidProject = async (configFileName) => {
   };
 };
 
-/** @typedef {{ shared: string, targets: import("#scripts/lib/liquid-parts.js").Targets, blocks: Record<string, string>, authored: Record<string, string> }} Scopes */
+/** @typedef {{ shared: string, targets: import("#scripts/lib/liquid-parts.js").Targets, isExcluded: (file: string) => boolean, blocks: Record<string, string>, authored: Record<string, string> }} Scopes */
 
 /**
  * @typedef {Awaited<ReturnType<typeof liquidContent>>} Page
@@ -102,7 +104,7 @@ const projectFile = async (file, scopes, page, block) => {
 export const transformLiquid = async (fileName, content, scopes) => {
   const path = relative(ROOT_DIR, fileName).replaceAll("\\", "/");
   const file = path.slice(path.indexOf("src/") + "src/".length);
-  if (/^(assets|files|images)\//.test(file))
+  if (scopes.isExcluded(`${scopes.targets.inputPrefix}${file}`))
     return flatten("export {};", scopes.targets);
   if (file.startsWith("_includes/")) {
     const name = file.slice("_includes/".length);

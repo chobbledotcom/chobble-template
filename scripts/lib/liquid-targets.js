@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { parseSync, Visitor } from "oxc-parser";
 import {
@@ -92,9 +92,9 @@ const rooted = (name) => [name, `./${name}`];
 
 /** Only the include block has a fixed caller. renderFile has none, and
  * processLiquidStrings uses just _includes with no default extension.
- * @param {string[]} files */
-const includeTargets = (files) => {
-  const includes = beneath(files, "_includes/");
+ * @param {string[]} files @param {string} includesPrefix */
+const includeTargets = (files, includesPrefix) => {
+  const includes = beneath(files, includesPrefix);
   const paths = files.flatMap(liquidNames);
   const roots = alternatives([
     ...includes.flatMap(liquidNames).flatMap(rooted),
@@ -102,7 +102,7 @@ const includeTargets = (files) => {
     ...paths.map((name) => `../${name}`),
   ]);
   const local = paths.map((name) => {
-    const path = posix.relative("_includes/design-system/blocks", name);
+    const path = posix.relative(`${includesPrefix}design-system/blocks`, name);
     return path.startsWith("../") ? path : `./${path}`;
   });
   return {
@@ -113,12 +113,22 @@ const includeTargets = (files) => {
   };
 };
 
-/** @param {string[]} files @param {string[]} sources @param {string[]} templates @returns {Omit<Targets, "Collection">} */
-const pathTargets = (files, sources, templates) => {
+/** @param {Awaited<ReturnType<typeof collectionSources>>} index @returns {Omit<Targets, "Collection">} */
+const pathTargets = ({
+  files,
+  sources,
+  layoutFiles,
+  includesPrefix,
+  layoutPrefix,
+  inputPrefix,
+  excluded,
+}) => {
   const pages = sources.filter((name) => name.endsWith(".md"));
   return {
     ...imageTargets(files),
-    ...includeTargets(files),
+    ...includeTargets(files, includesPrefix),
+    inputPrefix,
+    excluded,
     Download: alternatives(files.flatMap(filePaths)),
     Snippet: alternatives(snippetNames(pages)),
     Category: alternatives(
@@ -127,7 +137,7 @@ const pathTargets = (files, sources, templates) => {
         .map((name) => templateFileInfo(name, "").fileSlug),
     ),
     Item: alternatives(itemPaths(pages, sources)),
-    Layout: alternatives(beneath(templates, "_layouts/").flatMap(withStem)),
+    Layout: alternatives(beneath(layoutFiles, layoutPrefix).flatMap(withStem)),
   };
 };
 
@@ -223,24 +233,100 @@ const configuredFields = ({ config, modules }) => {
   return defaults;
 };
 
+/** @param {import("oxc-parser").ObjectPropertyKind} entry */
+const literalEntry = (entry) => {
+  if (entry.type !== "Property" || entry.computed) return [];
+  const key = literalName(entry.key);
+  if (key === undefined) return [];
+  const { value } = entry;
+  return [
+    [
+      key,
+      value.type === "Literal" && typeof value.value === "string"
+        ? value.value
+        : true,
+    ],
+  ];
+};
+
+/** @param {import("oxc-parser").ObjectExpression} object */
+const stringMap = (object) =>
+  Object.fromEntries(object.properties.flatMap(literalEntry));
+
+/** @param {import("oxc-parser").ObjectExpression} object */
+const dirEntries = (object) =>
+  Object.fromEntries(
+    Object.entries(stringMap(object)).filter(
+      ([, value]) => typeof value === "string",
+    ),
+  );
+
+/** @param {import("oxc-parser").Expression | null | undefined} node */
+const returnedDir = (node) => {
+  if (node?.type !== "ObjectExpression") return;
+  const dirProp = node.properties.find(
+    (entry) =>
+      entry.type === "Property" &&
+      !entry.computed &&
+      literalName(entry.key) === "dir" &&
+      entry.value.type === "ObjectExpression",
+  );
+  return dirProp?.type === "Property" &&
+    dirProp.value.type === "ObjectExpression"
+    ? dirEntries(dirProp.value)
+    : undefined;
+};
+
+/** @param {string} src */
+const discoveryConfig = (src) => {
+  const file = collectionConfigPath(src);
+  if (!existsSync(file))
+    return {
+      directories: {},
+      passthroughCopies: {
+        "src/assets": true,
+        "src/files": true,
+        "src/images": true,
+      },
+    };
+  const result = { directories: {}, passthroughCopies: {} };
+  new Visitor({
+    AssignmentExpression({ left, right }) {
+      if (
+        left.type === "MemberExpression" &&
+        !left.computed &&
+        left.property.type === "Identifier" &&
+        left.property.name === "passthroughCopies" &&
+        right.type === "ObjectExpression"
+      )
+        result.passthroughCopies = stringMap(right);
+    },
+    ReturnStatement({ argument }) {
+      const dirs = returnedDir(argument);
+      if (dirs) result.directories = dirs;
+    },
+  }).visit(parseSync(".eleventy.js", readFileSync(file, "utf8")).program);
+  return result;
+};
+
 /** Keep site files out of the module cache: a new project after a rename
  * must have a different config identity, even for unchanged referring pages.
  * @param {string} src */
 export const siteTargets = async (src) => {
-  const index = await collectionSources(src);
-  const { files, sources, templates } = index;
+  const index = await collectionSources(src, discoveryConfig(src));
   const collections = existsSync(src)
     ? buildRegisteredNames(index, configuredFields(index))
     : [];
   const targets = {
-    ...pathTargets(files, sources, templates),
+    ...pathTargets(index),
     Collection: alternatives(collections),
   };
   return {
     targets,
     watchedFiles: [
       collectionConfigPath(src),
-      ...files.map((file) => join(src, file)),
+      ...index.ignoreFiles,
+      ...index.files.map((file) => join(src, file)),
     ],
   };
 };

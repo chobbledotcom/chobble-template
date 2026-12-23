@@ -1,9 +1,11 @@
-import { test } from "vitest";
+import { expect, test } from "vitest";
+import { siteTargets } from "#scripts/lib/liquid-targets.js";
 import { checkLiquidContract } from "#test/test-utils/liquid-contract.js";
+import { path, withTempDirAsync } from "#test/test-utils.js";
 
 // Each project starts tsc, the mapper and the engine in child processes.
-const contract = (name, files, expected) =>
-  test(name, () => checkLiquidContract({ files, expected }), 15000);
+const contract = (name, files, expected, extra) =>
+  test(name, () => checkLiquidContract({ files, expected, ...extra }), 15000);
 
 contract(
   "computed writes preserve sibling fields and existing array entries",
@@ -106,3 +108,32 @@ contract(
   { "src/index.md": "⟦Missing closing⟧---\nname: Hello\n" },
   /Missing closing --- for front matter/,
 );
+
+contract(
+  "ignored drafts neither build, register tags, nor trigger mapper diagnostics",
+  {
+    "src/drafts/wip.md": "---\ntags: secret\n---\n{{ site.nonexistent }}",
+    "src/pages/live.md": `---
+blocks:
+  - { type: items, collection: ⟦secret⟧secret }
+---
+Live`,
+  },
+  { "pages/live/index.html": "<p>Live</p>\n" },
+  { assets: { ".eleventyignore": "src/drafts/\n" } },
+);
+
+test("siteTargets watches project and input ignore files for watch invalidation", async () => {
+  await withTempDirAsync("targets-watch-ignores", async (dir) => {
+    const src = path.join(dir, "src");
+    const { watchedFiles } = await siteTargets(src);
+    expect(watchedFiles).toEqual(
+      expect.arrayContaining([
+        path.join(dir, ".eleventy.js"),
+        path.join(dir, ".gitignore"),
+        path.join(dir, ".eleventyignore"),
+        path.join(src, ".eleventyignore"),
+      ]),
+    );
+  });
+});

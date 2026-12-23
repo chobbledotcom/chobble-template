@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseFrontMatter } from "@chobble/engine/front-matter";
-import { globSync } from "tinyglobby";
 import {
   getIncludedCollectionNames,
   normalizePageTags,
@@ -9,6 +8,8 @@ import {
 } from "#engine/Data/CollectionNames.js";
 import { mergeData } from "#engine/Data/Merge.js";
 import { findLayout, isTemplate, layoutKey } from "#engine/TemplateFileSlug.js";
+import { discoverProjectFiles } from "#engine/Util/FileDiscovery.js";
+import { normalizeSeparators } from "#engine/Util/PathNormalizer.js";
 import { SRC_DIR } from "#lib/paths.js";
 import { frozenSet } from "#utils/fp/set.js";
 
@@ -98,15 +99,18 @@ const directoryFields = (layers, defaults, root, dir) => {
 };
 
 /** @param {Record<string, Header | undefined>} layouts @param {unknown} key
- * @param {Header[]} [parents] @returns {Header[]} */
-const layoutChain = (layouts, key, parents = []) => {
+ * @param {string} layoutPrefix @param {Header[]} [parents] @returns {Header[]} */
+const layoutChain = (layouts, key, layoutPrefix, parents = []) => {
   if (typeof key !== "string" || !key) return parents;
-  const name = findLayout(path.posix.join("_layouts", key), (file) =>
+  const name = findLayout(path.posix.join(layoutPrefix, key), (file) =>
     Object.hasOwn(layouts, file),
   );
   const header = name && layouts[name];
   if (!header || parents.includes(header)) return parents;
-  return layoutChain(layouts, header.layout, [header, ...parents]);
+  return layoutChain(layouts, header.layout, layoutPrefix, [
+    header,
+    ...parents,
+  ]);
 };
 
 /** @param {Record<string, string>} modules @param {"json" | "js"} extension */
@@ -129,40 +133,53 @@ const globalFields = (modules, extension) => {
 
 /** Only active layouts publish tags. Merge parents first so the page's
  * own overrides and exclusions have the same precedence as in the engine.
- * @param {string} srcDir */
-export const collectionSources = async (srcDir) => {
-  const files = globSync("**", {
-    cwd: srcDir,
-    onlyFiles: true,
-    dot: true,
-  }).sort();
-  const templates = files.filter(isTemplate);
-  const sources = templates.filter(
-    (name) => !/^(?:_data|_includes|_layouts|assets|files|images)\//.test(name),
-  );
-  const names = templates.filter((file) => file.startsWith("_layouts/"));
-  const headers = await readHeaders(srcDir, names);
-  const pages = await readHeaders(srcDir, sources);
+ * @param {string} srcDir
+ * @param {{ projectRoot?: string, directories?: Record<string, string | undefined>, resolvedDirs?: boolean, passthroughCopies?: Record<string, unknown> }} [options] */
+export const collectionSources = async (srcDir, options = {}) => {
+  const inputDir = path.resolve(srcDir);
+  const parent = path.dirname(inputDir);
+  const projectRoot = options.projectRoot
+    ? path.resolve(options.projectRoot)
+    : path.basename(inputDir) === "src" ||
+        fs.existsSync(path.join(parent, ".eleventy.js"))
+      ? parent
+      : inputDir;
+  const discovered = await discoverProjectFiles({
+    ...options,
+    projectRoot,
+    inputDir,
+  });
+  const [headers, pages] = await Promise.all([
+    readHeaders(inputDir, discovered.layoutFiles),
+    readHeaders(inputDir, discovered.sources),
+  ]);
   const layouts = Object.fromEntries(
-    names.map((name, i) => [name, headers[i]]),
+    discovered.layoutFiles.map((name, i) => [name, headers[i]]),
   );
   const modules = Object.fromEntries(
-    files
-      .filter((name) => /\.js(?:on)?$/.test(name))
-      .map((file) => [file, fs.readFileSync(path.join(srcDir, file), "utf8")]),
+    discovered.modules.map((file) => [
+      file,
+      fs.readFileSync(path.join(inputDir, file), "utf8"),
+    ]),
   );
-  const root = path.basename(srcDir);
-  const file = collectionConfigPath(srcDir);
-  const config = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const configFile = path.join(projectRoot, ".eleventy.js");
   return {
-    files,
-    templates,
-    sources,
+    ...discovered,
+    inputDir,
+    templates: Array.from(
+      new Set([
+        ...discovered.sources,
+        ...discovered.layoutFiles,
+        ...discovered.includeFiles.filter(isTemplate),
+      ]),
+    ),
     layouts,
     pages,
     modules,
-    root,
-    config,
+    root: path.basename(inputDir),
+    config: fs.existsSync(configFile)
+      ? fs.readFileSync(configFile, "utf8")
+      : "",
   };
 };
 
@@ -213,7 +230,7 @@ export const buildRegisteredNames = (index, defaults) => {
     const data = mergeData(
       {},
       global,
-      ...layoutChain(index.layouts, layout),
+      ...layoutChain(index.layouts, layout, index.layoutPrefix),
       local,
       page,
     );
@@ -236,14 +253,27 @@ export const configureCollectionValidation = (
   srcDir = SRC_DIR,
 ) => {
   eleventyConfig.on("eleventy.before", async () => {
-    const index = await collectionSources(srcDir);
+    const rawInput = eleventyConfig.directories?.input;
+    const relativeEngineDirs = Boolean(rawInput && !path.isAbsolute(rawInput));
+    const inputDir = rawInput ? path.resolve(rawInput) : srcDir;
+    const index = await collectionSources(inputDir, {
+      projectRoot: relativeEngineDirs ? process.cwd() : undefined,
+      directories: eleventyConfig.directories,
+      resolvedDirs: relativeEngineDirs,
+      passthroughCopies: eleventyConfig.passthroughCopies,
+    });
     const registeredNames = buildRegisteredNames(index, eleventyConfig);
     const files = index.templates.filter((name) =>
       TEMPLATE_EXTENSIONS.has(path.extname(name)),
     );
-    const violations = files.flatMap((file) =>
-      fs
-        .readFileSync(path.join(srcDir, file), "utf-8")
+    const displayBase = path.resolve(srcDir);
+    const violations = files.flatMap((file) => {
+      const fullPath = path.join(index.inputDir, file);
+      const displayPath = normalizeSeparators(
+        path.relative(displayBase, fullPath),
+      );
+      return fs
+        .readFileSync(fullPath, "utf-8")
         .split("\n")
         .flatMap((line, i) =>
           [
@@ -252,10 +282,10 @@ export const configureCollectionValidation = (
           ].flatMap((name) =>
             registeredNames.has(name) || IGNORED_PROPERTIES.has(name)
               ? []
-              : [`  - ${file}:${i + 1} → collections.${name}`],
+              : [`  - ${displayPath}:${i + 1} → collections.${name}`],
           ),
-        ),
-    );
+        );
+    });
 
     if (violations.length > 0) {
       throw new Error(

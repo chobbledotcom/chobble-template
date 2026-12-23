@@ -1,22 +1,16 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { posix as path } from "node:path";
 import { BuildError } from "./Errors.js";
-import { dirContains, fileKey, normalizeSeparators } from "./Util/PathNormalizer.js";
-import picomatch from "picomatch";
-import { isDynamicPattern } from "tinyglobby";
+import { passthroughRule } from "./Util/FileDiscovery.js";
+import { dirContains } from "./Util/PathNormalizer.js";
 import { compileGlobs, findFiles } from "./Util/GlobMatcher.js";
 
 function copyRule(source, target) {
 	if (target !== true && typeof target !== "string") {
 		throw new BuildError(`Expected an output path for passthrough copy '${source}'.`);
 	}
-	const input = path.normalize(normalizeSeparators(source));
-	const dynamic = isDynamicPattern(input);
-	const directory = !dynamic && statSync(input, { throwIfNoEntry: false })?.isDirectory();
-	const glob = directory ? path.join(input, "**") : input;
-	const root = fileKey((dynamic ? picomatch.scan(input).base : input) || ".");
-	return { input, target, dynamic, directory, glob, root };
+	return { ...passthroughRule(source), target };
 }
 
 function destination(file, rule, dirs) {

@@ -66,7 +66,12 @@ const renderedFiles = (dir) => {
 
 // One strict compiler run and one engine build per project. A diagnostic
 // can correspond to silent blank output, not necessarily a failed build.
-export const checkLiquidContract = ({ files, expected }) =>
+export const checkLiquidContract = ({
+  files,
+  expected,
+  assets = {},
+  eleventyConfig = config,
+}) =>
   withTempDir("liquid-contract", (dir) => {
     const inputs = Object.entries(files).map(fixture);
     const sources = Object.fromEntries(
@@ -76,7 +81,7 @@ export const checkLiquidContract = ({ files, expected }) =>
       dir,
       sources,
       { checkJs: false },
-      { ".eleventy.js": config },
+      { ".eleventy.js": eleventyConfig, ...assets },
     );
     checkDiagnostics(
       dir,
