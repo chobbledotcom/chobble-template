@@ -16,19 +16,18 @@ function byDateAndPath(a, b) {
 }
 
 export default class TemplateCollection {
-  /** @type {TemplatePage[]} */
-  #items = [];
-  /** @type {Map<string, TemplatePage[]>} */
+  /** @type {Set<TemplatePage>} */
+  #items = new Set();
+  /** @type {Map<string, Set<TemplatePage>>} */
   #byTag = new Map();
   /** @type {Set<string>} */
   #publishedUrls = new Set();
 
   /** @param {TemplatePage} page */
   add(page) {
-    this.#items = [...this.#items, page];
+    this.#items.add(page);
     for (const name of getIncludedCollectionNames(page.data)) {
-      const bucket = getOrCreate(this.#byTag, name, () => []);
-      this.#byTag.set(name, [...bucket, page]);
+      getOrCreate(this.#byTag, name, () => new Set()).add(page);
     }
   }
 
@@ -45,13 +44,13 @@ export default class TemplateCollection {
   }
 
   getAll() {
-    return this.#items.slice();
+    return Array.from(this.#items);
   }
 
   /** @param {string} tag */
   getFilteredByTag(tag) {
     // Callbacks may sort their result in place. Never expose the index.
     const items = tag ? this.#byTag.get(tag) : this.#items;
-    return items ? items.toSorted(byDateAndPath) : [];
+    return items ? Array.from(items).toSorted(byDateAndPath) : [];
   }
 }

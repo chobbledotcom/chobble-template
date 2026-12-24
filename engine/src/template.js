@@ -60,8 +60,8 @@ const debug = debuglog("chobble:template");
 
 /** @type {() => Map<string[], unknown>} */
 const emptyComputedMap = () => new Map();
-/** @type {() => TemplatePage[]} */
-const emptyPages = () => [];
+/** @type {() => Set<TemplatePage>} */
+const emptyPages = () => new Set();
 /** @type {() => Locations | undefined} */
 const noLocations = () => undefined;
 /** @param {unknown} value @returns {object} */
@@ -291,12 +291,12 @@ class Template extends TemplateContent {
   async getTemplates(data, deferred) {
     const variants =
       "pagination" in data ? paginate(data, this.inputPath) : [data];
-    let pages = emptyPages();
+    const pages = emptyPages();
     for (const variant of variants) {
       await this.#compute(variant, deferred);
-      pages = [...pages, this.#createPageObject(variant)];
+      pages.add(this.#createPageObject(variant));
     }
-    return pages;
+    return Array.from(pages);
   }
 
   /**

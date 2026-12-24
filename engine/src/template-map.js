@@ -46,7 +46,16 @@ const emptyPublished = () => ({});
 const emptyDeferred = () => [];
 /** @type {() => TemplatePage[]} */
 const emptyTemplatePages = () => [];
-/** @type {() => Map<object, TemplatePage[]>} */
+/** @type {() => Set<TemplatePage>} */
+const emptyOrderedPages = () => new Set();
+/**
+ * @param {Set<TemplatePage>} target
+ * @param {Iterable<TemplatePage>} pages
+ */
+const addPages = (target, pages) => {
+  for (const page of pages) target.add(page);
+};
+/** @type {() => Map<object, Set<TemplatePage>>} */
 const emptyWaitingMap = () => new Map();
 /** @type {() => Map<string, string>} */
 const emptyOwnerMap = () => new Map();
@@ -130,7 +139,7 @@ export async function preparePages(
   const index = new TemplateCollection();
   const published = emptyPublished();
   const deferred = emptyDeferred();
-  let ordered = emptyTemplatePages();
+  const ordered = emptyOrderedPages();
   const context = { graph, index, published, deferred, selected, incremental };
   let refreshAll = false;
 
@@ -158,19 +167,19 @@ export async function preparePages(
     }
     const result = await prepareEntry(entry, context);
     if (result.refreshAll) refreshAll = true;
-    ordered = [...ordered, ...result.pages];
+    addPages(ordered, result.pages);
   }
   if (refreshAll) await publishCollection("all");
   await Promise.all(
     deferred.map(({ inputPath, finish }) => generate(inputPath, finish())),
   );
   validateOutputs(entries, stylesheet, directories.output);
-  await renderBodies(ordered);
+  await renderBodies(Array.from(ordered));
 }
 
 /**
  * @param {TemplatePage} page
- * @param {Map<object, TemplatePage[]>} waiting
+ * @param {Map<object, Set<TemplatePage>>} waiting
  */
 async function renderPageBody(page, waiting) {
   try {
@@ -180,14 +189,13 @@ async function renderPageBody(page, waiting) {
   } catch (error) {
     const dependency = pendingContentPage(error);
     if (!dependency) throw error;
-    const readers = getOrCreate(waiting, dependency, emptyTemplatePages);
-    waiting.set(dependency, [...readers, page]);
+    getOrCreate(waiting, dependency, emptyOrderedPages).add(page);
     return false;
   }
 }
 
 /**
- * @param {Map<object, TemplatePage[]>} waiting
+ * @param {Map<object, Set<TemplatePage>>} waiting
  * @param {TemplatePage} page
  * @returns {TemplatePage[]}
  */
@@ -195,7 +203,7 @@ function takeReaders(waiting, page) {
   const readers = waiting.get(page);
   if (!readers) return [];
   waiting.delete(page);
-  return readers;
+  return Array.from(readers);
 }
 
 /** @param {TemplatePage[]} initial */

@@ -8,11 +8,12 @@ import { Parser } from "htmlparser2";
  * @typedef {{ type: "EndTag", tagName: string }} EndTagToken
  * @typedef {{ type: "Doctype", name: string }} DoctypeToken
  * @typedef {CharsToken | CommentToken | StartTagToken | EndTagToken | DoctypeToken} HtmlToken
+ * @typedef {{ tagName: string, attributes: Set<HtmlAttribute> }} PendingTag
  */
 
-/** @type {() => HtmlToken[]} */
-const emptyTokens = () => [];
-/** @type {() => StartTagToken | undefined} */
+/** @type {() => Set<HtmlToken>} */
+const emptyTokens = () => new Set();
+/** @type {() => PendingTag | undefined} */
 const noCurrentTag = () => undefined;
 
 /**
@@ -22,49 +23,43 @@ const noCurrentTag = () => undefined;
  * @returns {HtmlToken[]}
  */
 export function tokenizeHtml(html) {
-  let tokens = emptyTokens();
+  const tokens = emptyTokens();
   let currentTag = noCurrentTag();
 
   const parser = new Parser(
     {
       onprocessinginstruction(name, data) {
         if (name.toLowerCase() === "!doctype") {
-          tokens = [
-            ...tokens,
-            { type: "Doctype", name: data.slice(name.length).trim() },
-          ];
+          tokens.add({
+            type: "Doctype",
+            name: data.slice(name.length).trim(),
+          });
         }
       },
       oncomment(chars) {
-        tokens = [...tokens, { type: "Comment", chars }];
+        tokens.add({ type: "Comment", chars });
       },
       ontext(chars) {
-        tokens = [...tokens, { type: "Chars", chars }];
+        tokens.add({ type: "Chars", chars });
       },
       onopentagname(tagName) {
-        currentTag = {
-          type: "StartTag",
-          tagName,
-          attributes: [],
-          selfClosing: false,
-        };
+        currentTag = { tagName, attributes: new Set() };
       },
       onattribute(name, value, quote) {
-        if (currentTag) {
-          currentTag.attributes = [
-            ...currentTag.attributes,
-            [name, value, Boolean(quote)],
-          ];
-        }
+        currentTag?.attributes.add([name, value, Boolean(quote)]);
       },
       onopentag() {
         if (!currentTag) return;
-        currentTag.selfClosing = html[parser.endIndex - 1] === "/";
-        tokens = [...tokens, currentTag];
+        tokens.add({
+          type: "StartTag",
+          tagName: currentTag.tagName,
+          attributes: Array.from(currentTag.attributes),
+          selfClosing: html[parser.endIndex - 1] === "/",
+        });
         currentTag = undefined;
       },
       onclosetag(tagName, isImplied) {
-        if (!isImplied) tokens = [...tokens, { type: "EndTag", tagName }];
+        if (!isImplied) tokens.add({ type: "EndTag", tagName });
       },
     },
     {
@@ -75,5 +70,5 @@ export function tokenizeHtml(html) {
     },
   );
   parser.end(html);
-  return tokens;
+  return Array.from(tokens);
 }
