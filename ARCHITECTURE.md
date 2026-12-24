@@ -150,7 +150,7 @@ arbitrary Eleventy projects. In order:
    including `hreflang` targets, against the routes that were actually
    written.
 
-`npm run serve` starts the local engine with `@chobble/dev-server` and
+`npm run serve` starts the local engine with `@chobble/engine/dev-server` and
 incremental rebuilds. Screenshots and Lighthouse use the same server with
 live reload disabled. Pagefind runs after the initial build succeeds.
 Build failures propagate directly from the engine, without parsing CLI logs.
