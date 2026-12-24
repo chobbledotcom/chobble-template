@@ -21,7 +21,7 @@ import {
   combineFileLists,
   createCodeChecker,
 } from "#test/code-scanner.js";
-import { SCRIPT_JS_FILES, SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES, SCRIPT_JS_FILES } from "#test/test-utils.js";
 
 const THIS_FILE = "test/unit/code-quality/or-fallbacks.test.js";
 
@@ -54,7 +54,7 @@ const DETAILS_EXTRACTOR = /\|\|\s*(\[\]|\{\}|""|null\b|0\b)/;
 const { find, analyze } = createCodeChecker({
   patterns: OR_FALLBACK_PATTERNS,
   files: () =>
-    combineFileLists([SRC_JS_FILES(), SCRIPT_JS_FILES()]).filter((file) => {
+    combineFileLists([RUNTIME_JS_FILES(), SCRIPT_JS_FILES()]).filter((file) => {
       // Skip allowed directories
       if (ALLOWED_DIRS.some((dir) => file.startsWith(dir))) return false;
       // Skip allowed file patterns

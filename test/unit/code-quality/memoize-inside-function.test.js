@@ -23,7 +23,7 @@ import {
   isCommentLine,
   readSource,
 } from "#test/code-scanner.js";
-import { SCRIPT_JS_FILES, SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES, SCRIPT_JS_FILES } from "#test/test-utils.js";
 
 // Pattern to match memoize() calls
 const MEMOIZE_PATTERN = /\bmemoize\s*\(/;
@@ -99,7 +99,7 @@ const secondViolation = () => {
 
   test("No memoize() calls inside functions in source files", () => {
     const violations = combineFileLists([
-      SRC_JS_FILES(),
+      RUNTIME_JS_FILES(),
       SCRIPT_JS_FILES(),
     ]).flatMap((file) =>
       findMemoizeInsideFunction(readSource(file)).map((v) => ({

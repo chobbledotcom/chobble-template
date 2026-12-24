@@ -78,5 +78,11 @@ describe("html-tokenizer", () => {
       });
       expect(result).toBe('<a href="test.html">Link</a>');
     });
+
+    test("tokenizes large documents in linear time", () => {
+      const html = '<p><a href="/">Hello</a></p>'.repeat(5000);
+      const result = transformHtml(html, (token) => token);
+      expect(result).toBe(html);
+    });
   });
 });

@@ -6,9 +6,10 @@ import { isScalar, parseDocument } from "yaml";
 import {
   normalizePageTags,
   validPageTags,
-} from "#engine/Data/CollectionNames.js";
-import { dataPath, getData, setPageData } from "#engine/Data/DataPath.js";
-import { isPlainObject, mergeData } from "#engine/Data/Merge.js";
+} from "#engine/data/collection-names.js";
+import { dataPath, getData, setPageData } from "#engine/data/data-path.js";
+import { isPlainObject, mergeData } from "#engine/data/merge.js";
+import { hasLiquid } from "#engine/util/liquid-value.js";
 import {
   checkBlocks,
   checkPageReferences,
@@ -21,9 +22,6 @@ import { scalarOffset } from "#scripts/lib/liquid-scalar.js";
  * @typedef {Record<string, unknown>} Fields
  * @typedef {import("#scripts/lib/liquid-blocks.js").Locations} Locations
  */
-
-/** @param {string} content */
-const hasLiquid = (content) => content.includes("{{") || content.includes("{%");
 
 /** @param {unknown} node @returns {node is import("yaml").Scalar<string>} */
 const isText = (node) => isScalar(node) && typeof node.value === "string";

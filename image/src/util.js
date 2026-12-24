@@ -22,31 +22,19 @@ export const addLeadingDotSlash = (filePath) => {
     : `./${normalized}`;
 };
 
-export default class Util {
-  /*
-   * Does not mutate, returns new Object.
-   */
-  /** @param {Record<string, unknown>} unordered */
-  static getSortedObject(unordered) {
-    let keys = Object.keys(unordered).sort();
-    /** @type {Record<string, unknown>} */
-    let obj = {};
-    for(let key of keys) {
-      obj[key] = unordered[key];
-    }
-    return obj;
-  }
+/*
+ * Does not mutate, returns new Object.
+ */
+/** @param {Record<string, unknown>} unordered */
+export const getSortedObject = (unordered) =>
+  Object.fromEntries(
+    Object.keys(unordered)
+      .sort()
+      .map((key) => [key, unordered[key]]),
+  );
 
-  /** @param {string} url */
-  static isRemoteUrl(url) {
-    try {
-      const validUrl = new URL(url);
-
-      return validUrl.protocol === "https:" || validUrl.protocol === "http:";
-    // eslint-disable-next-line no-unused-vars
-    } catch(e) {
-      // invalid url OR local path
-      return false;
-    }
-  }
-}
+/** @param {string} url */
+export const isRemoteUrl = (url) => {
+  const parsed = URL.parse(url);
+  return parsed?.protocol === "https:" || parsed?.protocol === "http:";
+};

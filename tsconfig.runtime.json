@@ -17,7 +17,21 @@
     ],
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "strict": true
+    "strict": true,
+    "paths": {
+      "#engine/*": [
+        "./engine/src/*"
+      ],
+      "#dev-server/*": [
+        "./engine/dev-server/*"
+      ],
+      "#engine-pkg": [
+        "./engine/package.json"
+      ],
+      "#image/*": [
+        "./image/src/*"
+      ]
+    }
   },
   "include": [
     "engine/cli.js",

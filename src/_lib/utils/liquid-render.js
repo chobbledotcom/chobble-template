@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { Liquid } from "liquidjs";
-import { mapLiquidValue } from "#engine/Util/LiquidValue.js";
+import { hasLiquid, mapLiquidValue } from "#engine/util/liquid-value.js";
 import { SRC_DIR } from "#lib/paths.js";
 
 const INCLUDES_DIR = join(SRC_DIR, "_includes");
@@ -22,7 +22,7 @@ const processLiquidStrings = (blocks, context) =>
     Promise.all(
       blocks.map((block) =>
         mapLiquidValue(block, (value) =>
-          value.includes("{{") || value.includes("{%")
+          hasLiquid(value)
             ? liquid.parseAndRender(value, context)
             : Promise.resolve(value),
         ),

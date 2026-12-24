@@ -1,11 +1,11 @@
 import { parseFrontMatter } from "@chobble/engine/front-matter";
 import { Tokenizer } from "liquidjs";
 import { describe, expect, test } from "vitest";
-import { normalizePageTags } from "#engine/Data/CollectionNames.js";
-import { mergeData } from "#engine/Data/Merge.js";
-import { layoutKey, templateFileInfo } from "#engine/TemplateFileSlug.js";
-import { readPositionalArgs } from "#engine/Util/LiquidValue.js";
-import { dirContains, fileKey } from "#engine/Util/PathNormalizer.js";
+import { normalizePageTags } from "#engine/data/collection-names.js";
+import { mergeData } from "#engine/data/merge.js";
+import { layoutKey, templateFileInfo } from "#engine/template-file-slug.js";
+import { hasLiquid, readPositionalArgs } from "#engine/util/liquid-value.js";
+import { dirContains, fileKey } from "#engine/util/path-normalizer.js";
 
 test("dated and nested index slugs retain their parent route", () => {
   expect(
@@ -121,6 +121,12 @@ test("readPositionalArgs reads comma- and space-separated shortcode args", () =>
   expect(readShortcodeArgs('"a" "b"')).toEqual(["a", "b"]);
   expect(readShortcodeArgs("")).toEqual([]);
   expect(readShortcodeArgs("   ")).toEqual([]);
+});
+
+test("hasLiquid detects Liquid expressions and tags", () => {
+  expect(hasLiquid("plain text")).toBe(false);
+  expect(hasLiquid("Hello {{ name }}")).toBe(true);
+  expect(hasLiquid("{% if ok %}yes{% endif %}")).toBe(true);
 });
 
 test("layoutKey respects override:layout before front matter, local, and global", () => {

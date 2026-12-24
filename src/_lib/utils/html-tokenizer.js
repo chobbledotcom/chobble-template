@@ -2,13 +2,13 @@
  * HTML tokenizer utilities.
  *
  * Provides functions for tokenizing HTML and generating HTML from tokens.
- * Uses #engine/Util/HtmlTokenizer.js (powered by htmlparser2) for parsing.
+ * Uses #engine/util/html-tokenizer.js (powered by htmlparser2) for parsing.
  *
  * @typedef {import('#lib/types').HtmlAttribute} HtmlAttribute
  * @typedef {import('#lib/types').HtmlToken} HtmlToken
  * @typedef {import('#lib/types').TokenTransformFn} TokenTransformFn
  */
-import { tokenizeHtml } from "#engine/Util/HtmlTokenizer.js";
+import { tokenizeHtml } from "#engine/util/html-tokenizer.js";
 
 /**
  * Tokenize HTML, transform each token, and regenerate HTML.

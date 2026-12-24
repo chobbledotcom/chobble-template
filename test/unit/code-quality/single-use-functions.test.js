@@ -187,6 +187,8 @@ const analyzeSingleUseFunctions = (
 ) => {
   // Organisation-style rule: kept to runtime src/ and test/ code - the
   // generic fp utilities and the shared test infrastructure are exempt.
+  // engine/ and image/ extract private top-level helpers to stay under
+  // Biome's noExcessiveCognitiveComplexity <= 7 limit, just like scripts/.
   const exemptDirs = ["src/_lib/utils/fp/", "test/test-utils/"];
   const allFiles = files.filter(
     (file) => !exemptDirs.some((dir) => file.startsWith(dir)),

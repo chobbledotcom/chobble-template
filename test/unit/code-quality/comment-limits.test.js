@@ -5,7 +5,7 @@ import {
   combineFileLists,
   toLines,
 } from "#test/code-scanner.js";
-import { SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES } from "#test/test-utils.js";
 
 /**
  * Comment limits scanner
@@ -304,7 +304,7 @@ const b = 2;
 
   test("No excessive inline comments in src/ files", () => {
     const violations = analyzeFiles(
-      combineFileLists([SRC_JS_FILES()], [THIS_FILE]),
+      combineFileLists([RUNTIME_JS_FILES()], [THIS_FILE]),
       (source, relativePath) =>
         findExcessiveComments(source).map((v) => ({
           ...v,

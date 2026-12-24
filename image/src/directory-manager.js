@@ -14,7 +14,7 @@ export default class DirectoryManager {
 
   /** @param {string} dir */
   create(dir) {
-    if(this.isCreated(dir)) {
+    if (this.isCreated(dir)) {
       return;
     }
 
@@ -25,7 +25,7 @@ export default class DirectoryManager {
 
   /** @param {string} filepath */
   createFromFile(filepath) {
-    let dir = path.dirname(filepath);
+    const dir = path.dirname(filepath);
     this.create(dir);
   }
 }

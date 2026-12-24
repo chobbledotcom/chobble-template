@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { LiquidError } from "liquidjs";
 import { YAMLError } from "yaml";
-import { compileGlobs } from "#engine/Util/GlobMatcher.js";
+import { compileGlobs } from "#engine/util/glob-matcher.js";
 import { ROOT_DIR } from "#lib/paths.js";
 import { liquidContent } from "#scripts/lib/liquid-content.js";
 import { flatten } from "#scripts/lib/liquid-expressions.js";

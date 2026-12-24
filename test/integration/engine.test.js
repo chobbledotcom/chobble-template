@@ -4,12 +4,12 @@ import {
   stringifyFrontMatter,
 } from "@chobble/engine/front-matter";
 import { describe, expect, test } from "vitest";
-import { resolveComputed } from "#engine/Data/ComputedData.js";
+import { resolveComputed } from "#engine/data/computed-data.js";
 import {
   defaultPermalink,
   outputLocations,
-} from "#engine/TemplatePermalink.js";
-import { fromISOtoDateUTC } from "#engine/Util/DateParse.js";
+} from "#engine/template-permalink.js";
+import { parseIsoDate } from "#engine/util/date-parse.js";
 import { useSharedSite } from "#test/test-site-factory.js";
 import { runEngine } from "#test/test-utils/run-engine.js";
 import { createTempFile, fs, path, withTempDir } from "#test/test-utils.js";
@@ -754,29 +754,37 @@ test.each([
     `writeFileSync(".eleventy.js", 'export default config => { config.globalData = { layout: "missing", title: "Reloaded" }; };');`,
     "Reloaded",
   ],
-])("fixing only the invalid page also publishes %s", (_, edit, expected) => {
-  withTempDir("watch-recovery", (dir) => {
-    createTempFile(dir, ".eleventy.js", "export default () => {};");
-    createTempFile(dir, "index.liquid", "Original");
-    createTempFile(dir, "other.liquid", "---\nlayout: false\n---\n{{ title }}");
+])(
+  "fixing only the invalid page also publishes %s",
+  (_, edit, expected) => {
+    withTempDir("watch-recovery", (dir) => {
+      createTempFile(dir, ".eleventy.js", "export default () => {};");
+      createTempFile(dir, "index.liquid", "Original");
+      createTempFile(
+        dir,
+        "other.liquid",
+        "---\nlayout: false\n---\n{{ title }}",
+      );
 
-    const result = withReloadSocket(
-      dir,
-      `const failure = once(socket, "message");
+      const result = withReloadSocket(
+        dir,
+        `const failure = once(socket, "message");
        ${edit}
        const [event] = await failure;
        console.log(JSON.parse(event.data).type);
        const fixed = once(socket, "message");
        writeFileSync("index.liquid", "---\\nlayout: false\\n---\\nFixed");
        await fixed;`,
-    );
-    expect(result).toContain("eleventy.error");
-    expect(readIndex(dir)).toBe("Fixed");
-    expect(
-      fs.readFileSync(path.join(dir, "_site/other/index.html"), "utf8"),
-    ).toBe(expected);
-  });
-});
+      );
+      expect(result).toContain("eleventy.error");
+      expect(readIndex(dir)).toBe("Fixed");
+      expect(
+        fs.readFileSync(path.join(dir, "_site/other/index.html"), "utf8"),
+      ).toBe(expected);
+    });
+  },
+  5000,
+);
 
 const withIsolatedSite = (name, fn) =>
   withTempDir(name, (dir) => {
@@ -1165,7 +1173,7 @@ describe("page dates", () => {
     ["2024-12-31T23:45:00,123456-00:30", "2025-01-01T00:15:00.123Z"],
     ["0099-01-02", "0099-01-02T00:00:00.000Z"],
   ])("maps %s to UTC", (value, expected) => {
-    expect(fromISOtoDateUTC(value, "post.md").toISOString()).toBe(expected);
+    expect(parseIsoDate(value, "post.md").toISOString()).toBe(expected);
   });
 
   test.each([
@@ -1173,7 +1181,7 @@ describe("page dates", () => {
     "2024-04-31T23:30-02",
     "2024-03-01T25:00",
   ])("rejects %s rather than rolling it forward", (value) => {
-    expect(() => fromISOtoDateUTC(value, "post.md")).toThrow(/post\.md/);
+    expect(() => parseIsoDate(value, "post.md")).toThrow(/post\.md/);
   });
 });
 

@@ -5,7 +5,12 @@ import {
   createCodeChecker,
   expectNoStaleExceptions,
 } from "#test/code-scanner.js";
-import { ALL_JS_FILES, TEST_FILES } from "#test/test-utils.js";
+import {
+  ALL_JS_FILES,
+  ENGINE_JS_FILES,
+  IMAGE_JS_FILES,
+  TEST_FILES,
+} from "#test/test-utils.js";
 
 const THIS_FILE = "test/unit/code-quality/relative-paths.test.js";
 const IMPORT_PATH_REGEX = /from\s+["']([^"']+)["']/;
@@ -24,7 +29,7 @@ describe("relative-paths", () => {
       const pathMatch = line.match(IMPORT_PATH_REGEX);
       return { importPath: pathMatch ? pathMatch[1] : "unknown" };
     },
-    files: ALL_JS_FILES(),
+    files: [...ALL_JS_FILES(), ...ENGINE_JS_FILES(), ...IMAGE_JS_FILES()],
     excludeFiles: [THIS_FILE, ...DATA_JS_FILES],
   });
 
@@ -36,7 +41,7 @@ describe("relative-paths", () => {
     createCodeChecker({
       patterns: /(?:path\.)?(join|resolve)\s*\([^)]*["']\.\.["'/]/,
       // skipPatterns defaults to COMMENT_LINE_PATTERNS
-      files: ALL_JS_FILES(),
+      files: [...ALL_JS_FILES(), ...ENGINE_JS_FILES(), ...IMAGE_JS_FILES()],
       excludeFiles: [THIS_FILE, "src/_lib/paths.js"],
     });
 

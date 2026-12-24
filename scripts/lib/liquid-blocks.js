@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { isMap, isNode, isPair, isScalar, Scalar, visit } from "yaml";
-import { isPlainObject } from "#engine/Data/Merge.js";
+import { isPlainObject } from "#engine/data/merge.js";
 import { member } from "#scripts/lib/liquid-expressions.js";
 import { isPipeItem } from "#utils/block-schema/shared.js";
 import { normaliseSlug } from "#utils/slug-utils.js";

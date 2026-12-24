@@ -4,9 +4,9 @@ import {
   extractFunctions,
   fs,
   path,
+  RUNTIME_JS_FILES,
   rootDir,
   SCRIPT_JS_FILES,
-  SRC_JS_FILES,
 } from "#test/test-utils.js";
 import {
   filter,
@@ -239,7 +239,7 @@ describe("function-length", () => {
           ),
         )(functions);
       }),
-    )(combineFileLists([SRC_JS_FILES(), SCRIPT_JS_FILES()]));
+    )(combineFileLists([RUNTIME_JS_FILES(), SCRIPT_JS_FILES()]));
 
     if (violations.length > 0) {
       const sorted = violations.toSorted((a, b) => b.lineCount - a.lineCount);

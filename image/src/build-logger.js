@@ -1,5 +1,5 @@
 import path from "node:path";
-import Util, { addLeadingDotSlash } from "./util.js";
+import { addLeadingDotSlash, isRemoteUrl } from "#image/util.js";
 
 export default class BuildLogger {
   /** @type {import("../types/index.d.ts").LoggerHost | undefined} */
@@ -15,7 +15,7 @@ export default class BuildLogger {
    * @param {() => void} afterCallback
    */
   setupOnce(eleventyConfig, beforeCallback, afterCallback) {
-    if(this.hasAssigned) {
+    if (this.hasAssigned) {
       return;
     }
 
@@ -34,14 +34,14 @@ export default class BuildLogger {
 
   /** @param {string | Buffer} imageSource */
   getFriendlyImageSource(imageSource) {
-    if(Buffer.isBuffer(imageSource)) {
-      return `<Buffer>`;
+    if (Buffer.isBuffer(imageSource)) {
+      return "<Buffer>";
     }
 
-    if(Util.isRemoteUrl(imageSource)) {
+    if (isRemoteUrl(imageSource)) {
       return imageSource;
     }
-    if(path.isAbsolute(imageSource)) {
+    if (path.isAbsolute(imageSource)) {
       // convert back to relative url
       return addLeadingDotSlash(path.relative(path.resolve("."), imageSource));
     }
@@ -51,14 +51,14 @@ export default class BuildLogger {
 
   /** @param {string} message */
   log(message) {
-    if(typeof this.#eleventyConfig?.logger?.logWithOptions !== "function") {
+    if (typeof this.#eleventyConfig?.logger?.logWithOptions !== "function") {
       return;
     }
 
     this.#eleventyConfig.logger.logWithOptions({
       message,
       type: "log",
-      prefix: "[chobble/image]"
+      prefix: "[chobble/image]",
     });
   }
 }

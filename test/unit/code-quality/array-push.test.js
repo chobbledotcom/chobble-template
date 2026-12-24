@@ -4,7 +4,7 @@ import {
   assertNoViolations,
   createCodeChecker,
 } from "#test/code-scanner.js";
-import { SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES } from "#test/test-utils.js";
 import { frozenSet } from "#utils/fp/set.js";
 
 // Pattern to detect .push() calls - array mutation
@@ -53,7 +53,7 @@ arr. push(3);
     const { violations } = analyzeWithAllowlist({
       findFn: findArrayPush,
       allowlist: frozenSet([]),
-      files: SRC_JS_FILES,
+      files: RUNTIME_JS_FILES,
     });
 
     assertNoViolations(violations, {
