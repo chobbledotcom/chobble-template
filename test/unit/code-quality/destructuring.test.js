@@ -5,7 +5,7 @@ import {
   isCommentLine,
   scanLines,
 } from "#test/code-scanner.js";
-import { SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES } from "#test/test-utils.js";
 
 /**
  * Detect destructuring assignment patterns:
@@ -155,7 +155,7 @@ describe("destructuring", () => {
   test("no destructuring in source files", () => {
     const { violations } = analyzeWithAllowlist({
       findFn: findDestructuring,
-      files: SRC_JS_FILES,
+      files: RUNTIME_JS_FILES,
     });
     assertNoViolations(violations, {
       singular: "destructuring assignment",

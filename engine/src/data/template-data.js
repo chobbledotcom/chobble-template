@@ -18,6 +18,13 @@ const LOCAL_DATA_SUFFIX = ".11tydata.js";
  * @typedef {Array<string | Record<string, unknown>>} DirectoryLayers
  */
 
+/** @type {() => Record<string, unknown>} */
+const emptyRecord = () => ({});
+/** @type {() => Set<string>} */
+const emptyStringSet = () => new Set();
+/** @type {(layers: DirectoryLayers) => DirectoryLayers} */
+const asLayers = (layers) => layers;
+
 class TemplateData {
   // A new instance is created on every build, including watch rebuilds.
   /** @type {Promise<Record<string, unknown>> | undefined} */
@@ -79,20 +86,17 @@ class TemplateData {
   }
 
   async #loadGlobalData() {
-    const configured = this.config.globalData;
-    checkReservedData(configured, CONFIG_FILE);
+    checkReservedData(this.config.globalData, CONFIG_FILE);
     const files = await this.files.getGlobalDataFiles();
     // Matching modules (e.g. config.js) override their JSON defaults.
-    /** @type {Record<string, unknown>} */
-    const data = {};
-    /** @type {Set<string>} */
-    const defaults = new Set();
+    const data = emptyRecord();
+    const defaults = emptyStringSet();
     for (const ext of [".json", ".js"]) {
       for (const file of files) {
         await this.#applyGlobalFile(data, defaults, file, ext);
       }
     }
-    return mergeData(data, configured);
+    return mergeData(data, this.config.globalData);
   }
 
   getGlobalData() {
@@ -109,11 +113,11 @@ class TemplateData {
     if (cached) return cached;
 
     const parent = path.dirname(dir);
-    /** @type {DirectoryLayers} */
-    let layers =
+    let layers = asLayers(
       dir === this.inputDir || dir === parent
         ? []
-        : this.#layersForDirectory(parent);
+        : this.#layersForDirectory(parent),
+    );
     // A directory's own file can extend or override its configured defaults.
     const key = path.relative(this.inputDir, dir) || ".";
     const { directoryData } = this.config;
@@ -150,16 +154,15 @@ class TemplateData {
    * @returns {Promise<Record<string, unknown>>}
    */
   #localFile(file) {
-    return getOrCreate(this.#localData, file, () =>
-      this.#loadModule(file).then((data) => this.#normalizeLocal(data, file)),
+    return getOrCreate(this.#localData, file, async () =>
+      this.#normalizeLocal(await this.#loadModule(file), file),
     );
   }
 
   /** @param {string} templatePath */
   async getTemplateDirectoryData(templatePath) {
     const { dir, name } = path.parse(path.normalize(templatePath));
-    /** @type {Record<string, unknown>} */
-    const data = {};
+    const data = emptyRecord();
     for (const layer of this.#layersForDirectory(dir || ".")) {
       mergeData(
         data,

@@ -6,8 +6,16 @@
  * where the same function name appears in multiple files.
  */
 import { describe, expect, test } from "vitest";
-import { assertNoViolations, readSource } from "#test/code-scanner.js";
-import { ALL_JS_FILES } from "#test/test-utils.js";
+import {
+  assertNoViolations,
+  combineFileLists,
+  readSource,
+} from "#test/code-scanner.js";
+import {
+  ALL_JS_FILES,
+  ENGINE_JS_FILES,
+  IMAGE_JS_FILES,
+} from "#test/test-utils.js";
 import { frozenSet } from "#utils/fp/set.js";
 
 const THIS_FILE = "test/unit/code-quality/duplicate-methods.test.js";
@@ -78,7 +86,11 @@ const extractFunctionNames = (source) =>
  * Find all duplicate function names (appearing in 2+ different files).
  */
 const findDuplicateMethods = (
-  files = ALL_JS_FILES(),
+  files = combineFileLists([
+    ALL_JS_FILES(),
+    ENGINE_JS_FILES(),
+    IMAGE_JS_FILES(),
+  ]),
   loadSource = readSource,
 ) => {
   // Build location map: function name -> [{ file, line, name }]

@@ -10,6 +10,11 @@ import { Parser } from "htmlparser2";
  * @typedef {CharsToken | CommentToken | StartTagToken | EndTagToken | DoctypeToken} HtmlToken
  */
 
+/** @type {() => HtmlToken[]} */
+const emptyTokens = () => [];
+/** @type {() => StartTagToken | undefined} */
+const noCurrentTag = () => undefined;
+
 /**
  * Tokenize HTML into StartTag, EndTag, Chars, Comment, and Doctype tokens
  * using htmlparser2 with entities, tag case, and attribute case preserved.
@@ -17,26 +22,24 @@ import { Parser } from "htmlparser2";
  * @returns {HtmlToken[]}
  */
 export function tokenizeHtml(html) {
-  /** @type {HtmlToken[]} */
-  const tokens = [];
-  /** @type {StartTagToken | undefined} */
-  let currentTag;
+  let tokens = emptyTokens();
+  let currentTag = noCurrentTag();
 
   const parser = new Parser(
     {
       onprocessinginstruction(name, data) {
         if (name.toLowerCase() === "!doctype") {
-          tokens.push({
-            type: "Doctype",
-            name: data.slice(name.length).trim(),
-          });
+          tokens = [
+            ...tokens,
+            { type: "Doctype", name: data.slice(name.length).trim() },
+          ];
         }
       },
       oncomment(chars) {
-        tokens.push({ type: "Comment", chars });
+        tokens = [...tokens, { type: "Comment", chars }];
       },
       ontext(chars) {
-        tokens.push({ type: "Chars", chars });
+        tokens = [...tokens, { type: "Chars", chars }];
       },
       onopentagname(tagName) {
         currentTag = {
@@ -47,17 +50,21 @@ export function tokenizeHtml(html) {
         };
       },
       onattribute(name, value, quote) {
-        if (currentTag)
-          currentTag.attributes.push([name, value, Boolean(quote)]);
+        if (currentTag) {
+          currentTag.attributes = [
+            ...currentTag.attributes,
+            [name, value, Boolean(quote)],
+          ];
+        }
       },
       onopentag() {
         if (!currentTag) return;
         currentTag.selfClosing = html[parser.endIndex - 1] === "/";
-        tokens.push(currentTag);
+        tokens = [...tokens, currentTag];
         currentTag = undefined;
       },
       onclosetag(tagName, isImplied) {
-        if (!isImplied) tokens.push({ type: "EndTag", tagName });
+        if (!isImplied) tokens = [...tokens, { type: "EndTag", tagName }];
       },
     },
     {

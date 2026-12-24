@@ -52,16 +52,20 @@ function rewriteAttribute(name, value, rewrite) {
 const refresh = /^(\s*\d+\s*;\s*(?:url\s*=\s*)?)(["']?)(.+?)\2(\s*)$/i;
 
 /**
+ * @typedef {{ refresh?: boolean, content?: { value: string, quote: string | null | undefined, end: number } }} MetaState
+ */
+
+/** @type {() => { fields: string[] | undefined, meta: MetaState | undefined }} */
+const createHtmlUrlState = () => ({ fields: undefined, meta: undefined });
+
+/**
  * @param {string} html
  * @param {(url: string) => string} rewrite
  */
 export function rewriteUrls(html, rewrite) {
   let result = "";
   let cursor = 0;
-  /** @type {string[] | undefined} */
-  let fields;
-  /** @type {{ refresh?: boolean, content?: { value: string, quote: string | null | undefined, end: number } } | undefined} */
-  let meta;
+  const state = createHtmlUrlState();
 
   // With entity decoding off, endIndex points just past the original value.
   // Splice only changed values: scripts, SVG, entities and whitespace stay intact.
@@ -107,26 +111,32 @@ export function rewriteUrls(html, rewrite) {
   function handleMetaAttribute(current, name, value, quote, end) {
     recordMetaField(current, name, value, quote, end);
     if (!current.refresh || !current.content) return;
-    const { content } = current;
-    const next = content.value.replace(
+    const next = current.content.value.replace(
       refresh,
       (_, prefix, delimiter, url, trailing) =>
         prefix + delimiter + rewrite(url) + delimiter + trailing,
     );
-    replace(content.value, next, content.end, content.quote);
-    meta = undefined;
+    replace(
+      current.content.value,
+      next,
+      current.content.end,
+      current.content.quote,
+    );
+    state.meta = undefined;
   }
 
   const parser = new Parser(
     {
       onopentagname(name) {
-        fields = Object.hasOwn(attributes, name) ? attributes[name] : undefined;
-        meta = name === "meta" ? {} : undefined;
+        state.fields = Object.hasOwn(attributes, name)
+          ? attributes[name]
+          : undefined;
+        state.meta = name === "meta" ? {} : undefined;
       },
       onattribute(name, value, quote) {
-        if (meta) {
-          handleMetaAttribute(meta, name, value, quote, parser.endIndex);
-        } else if (value && fields?.includes(name)) {
+        if (state.meta) {
+          handleMetaAttribute(state.meta, name, value, quote, parser.endIndex);
+        } else if (value && state.fields?.includes(name)) {
           replace(
             value,
             rewriteAttribute(name, value, rewrite),

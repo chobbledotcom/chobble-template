@@ -18,6 +18,14 @@ import { WatchedModules } from "#engine/util/project-modules.js";
 import pkg from "#engine-pkg" with { type: "json" };
 
 /**
+ * Engine lifecycle controller for builds, watch mode, and preview serving.
+ * The file index and compiled functions cannot survive a change of directories.
+ * Site modules read ELEVENTY_RUN_MODE at import time.
+ * An add followed by a change still needs inserting into the file index.
+ * Watch rebuilds own a snapshot; edits arriving mid-build form the next batch.
+ * Newly resolved dependencies are watched even after a failed rebuild so
+ * fixing a throwing helper recovers on the next edit.
+ *
  * @typedef {import("#engine/template-config.js").RuntimeConfig} RuntimeConfig
  * @typedef {import("#engine/watch.js").WatchEvent} WatchEvent
  * @typedef {import("#dev-server/server.js").default} DevServerInstance
@@ -60,10 +68,9 @@ export default class Core {
     return this.config;
   }
 
-  // The file index and compiled functions cannot survive a change of directories.
   async #configure() {
-    // Site modules read the run mode at import time.
-    process.env.ELEVENTY_RUN_MODE = this.options.runMode ?? "build";
+    process.env.ELEVENTY_RUN_MODE =
+      this.options.runMode === undefined ? "build" : this.options.runMode;
     this.config = await loadConfig(this.options, this.#logger);
     this.#logger.isVerbose = !this.options.quietMode;
   }
@@ -159,7 +166,6 @@ export default class Core {
       event
     ];
     this.#logger.log(`File ${action}: ${stripDotSlash(file)}`);
-    // An add followed by a change still needs inserting into the file index.
     if (event !== "change" || !this.#pending.has(file))
       this.#pending.set(file, event);
     if (this.#building) return;
@@ -199,7 +205,6 @@ export default class Core {
   async #drain() {
     this.#building = true;
     try {
-      // A build owns a snapshot. Edits received while it runs form the next batch.
       while (this.#pending.size && !this.#closing) {
         if (!(await this.#runPendingBatch())) break;
       }
@@ -220,10 +225,9 @@ export default class Core {
     const server = this.#server;
     if (!server) return;
     const config = this.#requireConfig();
-    const { directories, pathPrefix } = config;
     if (
-      server.dir !== directories.output ||
-      server.prefix !== normalizePathPrefix(pathPrefix)
+      server.dir !== config.directories.output ||
+      server.prefix !== normalizePathPrefix(config.pathPrefix)
     ) {
       await server.close();
       if (!this.#closing) await this.serve(this.#port);
@@ -245,8 +249,6 @@ export default class Core {
   }
 
   #watchNewModules() {
-    // Watch newly resolved dependencies even when a rebuild fails so fixing
-    // a throwing helper recovers without touching another file.
     if (!this.#closing && this.#watcher && this.#modules) {
       this.#watcher.addModules(this.#modules.takeNewFiles());
     }

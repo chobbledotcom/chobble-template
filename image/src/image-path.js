@@ -21,5 +21,5 @@ export function getFilename(id, src, width, format, options = {}) {
  * @param {string} dir
  * @param {string} filename
  */
-export const convertFilePathToUrl = (dir, filename) =>
+export const filePathToUrl = (dir, filename) =>
   path.join(dir, filename).split(path.sep).join("/");

@@ -37,8 +37,7 @@ function removeExcludedCollections(names, exclude) {
 
 /** @param {Record<string, unknown>} data */
 export function getIncludedCollectionNames(data) {
-  const exclude = data.eleventyExcludeFromCollections;
-  if (exclude === true) return [];
+  if (data.eleventyExcludeFromCollections === true) return [];
   // Merging layout, directory and page data can repeat a tag. Index each
   // page just once, even if the author also supplied the implicit "all".
   const names = new Set(["all"]);
@@ -46,6 +45,6 @@ export function getIncludedCollectionNames(data) {
     const name = String(tag);
     if (name) names.add(name);
   }
-  removeExcludedCollections(names, exclude);
+  removeExcludedCollections(names, data.eleventyExcludeFromCollections);
   return names;
 }

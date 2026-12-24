@@ -10,6 +10,14 @@ import { getOrCreate } from "#engine/util/helpers.js";
  * @typedef {((details?: unknown) => unknown)} HookCallback
  */
 
+/** @param {unknown} callback @returns {RegistryCallback} */
+const asRegistryCallback = (callback) =>
+  /** @type {RegistryCallback} */ (callback);
+
+/** @param {unknown} registry @returns {Record<string, RegistryCallback>} */
+const asCollectionRegistry = (registry) =>
+  /** @type {Record<string, RegistryCallback>} */ (registry);
+
 /**
  * @param {Record<string, RegistryCallback>} registry
  * @param {string} name
@@ -20,7 +28,7 @@ function register(registry, name, callback, kind) {
   if (typeof callback !== "function") {
     throw new BuildError(`Invalid definition for "${name}" ${kind}.`);
   }
-  registry[name] = /** @type {RegistryCallback} */ (callback);
+  registry[name] = asRegistryCallback(callback);
 }
 
 // A configuration reload creates a new instance, including its hooks and caches.
@@ -66,7 +74,8 @@ export default class UserConfig {
    * @param {HookCallback} callback
    */
   on(name, callback) {
-    getOrCreate(this.#hooks, name, () => []).push(callback);
+    const hooks = getOrCreate(this.#hooks, name, () => []);
+    this.#hooks.set(name, [...hooks, callback]);
   }
 
   /**
@@ -77,9 +86,7 @@ export default class UserConfig {
     const hooks = this.#hooks.get(name);
     if (!hooks) return;
     // Hooks added during dispatch start with the next event.
-    const count = hooks.length;
-    for (let i = 0; i < count; i++) {
-      const hook = hooks[i];
+    for (const hook of hooks) {
       await hook(details);
     }
   }
@@ -111,7 +118,7 @@ export default class UserConfig {
       );
     }
     register(
-      /** @type {Record<string, RegistryCallback>} */ (this.collections),
+      asCollectionRegistry(this.collections),
       name,
       callback,
       "Collection",

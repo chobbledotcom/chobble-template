@@ -30,7 +30,7 @@ import {
   readSource,
   removeStrings,
 } from "#test/code-scanner.js";
-import { SCRIPT_JS_FILES, SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES, SCRIPT_JS_FILES } from "#test/test-utils.js";
 
 // Match .find( or .filter( — the array lookup methods that suggest linear scans
 const LOOKUP_PATTERN = /\.(?:find|filter)\s*\(/;
@@ -376,7 +376,7 @@ describe("nested-array-lookup", () => {
 
   test("No nested array lookups in source files", () => {
     const violations = combineFileLists([
-      SRC_JS_FILES(),
+      RUNTIME_JS_FILES(),
       SCRIPT_JS_FILES(),
     ]).flatMap((file) =>
       findNestedLookups(readSource(file)).map(toViolation(file)),

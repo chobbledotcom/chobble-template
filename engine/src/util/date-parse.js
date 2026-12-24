@@ -22,13 +22,13 @@ function hasValidTime(hour, minute, second, fraction, zoneHour) {
  * @param {string} value
  * @param {string} inputPath
  */
-export function fromISOtoDateUTC(value, inputPath) {
-  const invalid = () =>
+export function parseIsoDate(value, inputPath) {
+  const invalidDateError = () =>
     new Error(
       `Data cascade value for \`date\` (${value}) is invalid for ${inputPath}`,
     );
   const match = iso.exec(value);
-  if (!match) throw invalid();
+  if (!match) throw invalidDateError();
   const [
     ,
     year,
@@ -46,9 +46,11 @@ export function fromISOtoDateUTC(value, inputPath) {
   // Validate the calendar day before the offset can move it across midnight.
   // Parsing the date alone also avoids Date.UTC's 1900 adjustment for years 0–99.
   const date = new Date(`${year}-${month}-${day}`);
-  if (year === "-000000" || date.getUTCDate() !== Number(day)) throw invalid();
+  if (year === "-000000" || date.getUTCDate() !== Number(day))
+    throw invalidDateError();
   if (hour === undefined) return date;
-  if (!hasValidTime(hour, minute, second, fraction, zoneHour)) throw invalid();
+  if (!hasValidTime(hour, minute, second, fraction, zoneHour))
+    throw invalidDateError();
   const offset =
     (Number(zoneHour) * 60 + Number(zoneMinute)) * (sign === "-" ? -1 : 1);
   const milliseconds = fraction.slice(0, 3).padEnd(3, "0");
@@ -58,6 +60,6 @@ export function fromISOtoDateUTC(value, inputPath) {
     Number(second),
     Number(milliseconds),
   );
-  if (Number.isNaN(date.getTime())) throw invalid();
+  if (Number.isNaN(date.getTime())) throw invalidDateError();
   return date;
 }

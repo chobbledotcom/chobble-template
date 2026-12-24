@@ -81,11 +81,15 @@ async function copyEntry(source, output, directories) {
 
 // Share one iterator so even a large media directory only has a bounded
 // number of open files. Each destination directory is created once.
+/** @type {() => Map<string, Promise<string | undefined>>} */
+const emptyDirMap = () => new Map();
+/** @type {() => Map<string, string>} */
+const emptyPlanMap = () => new Map();
+
 /** @param {Map<string, string>} plan */
 async function writeFiles(plan) {
   const entries = plan.entries();
-  /** @type {Map<string, Promise<string | undefined>>} */
-  const directories = new Map();
+  const directories = emptyDirMap();
   const worker = async () => {
     for (const [output, source] of entries) {
       await copyEntry(source, output, directories);
@@ -117,8 +121,7 @@ export default class TemplatePassthrough {
       return rule.files;
     }
     if (!rule.matches) rule.matches = compileGlobs([rule.glob]);
-    const matches = rule.matches;
-    return changes.filter((file) => matches(file) && existsSync(file));
+    return changes.filter((file) => rule.matches?.(file) && existsSync(file));
   }
 
   /**
@@ -142,8 +145,7 @@ export default class TemplatePassthrough {
   /** @param {string[]} changes */
   async copyAll(changes) {
     // A favicon can be copied to two destinations. Detect collisions before writing either.
-    /** @type {Map<string, string>} */
-    const plan = new Map();
+    const plan = emptyPlanMap();
     if (!this.rules.length) return plan;
     const matches = await Promise.all(
       this.rules.map((rule) => this.#sources(rule, changes)),

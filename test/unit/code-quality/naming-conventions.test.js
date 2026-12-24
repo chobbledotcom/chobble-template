@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { combineFileLists, readSource } from "#test/code-scanner.js";
-import { SCRIPT_JS_FILES, SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES, SCRIPT_JS_FILES } from "#test/test-utils.js";
 import { unique } from "#utils/fp/array.js";
 import { frozenSet } from "#utils/fp/set.js";
 
@@ -11,6 +11,8 @@ const _PREFERRED_WORDS = 3;
 // External APIs we can't control (from libraries)
 const IGNORED_IDENTIFIERS = frozenSet([
   "disableJavaScriptFileLoading", // happy-dom settings
+  "addAllPagesToCollections", // Eleventy pagination option
+  "wasLastFetchCacheHit", // @11ty/eleventy-fetch API
 ]);
 
 /**
@@ -56,7 +58,7 @@ const extractCamelCaseIdentifiers = (source) => {
  * Returns an object with violations and their occurrence counts.
  */
 const analyzeNamingConventions = (
-  files = combineFileLists([SRC_JS_FILES(), SCRIPT_JS_FILES()]),
+  files = combineFileLists([RUNTIME_JS_FILES(), SCRIPT_JS_FILES()]),
   loadSource = readSource,
 ) => {
   // Identifier-file pairs for every too-long name in every source file

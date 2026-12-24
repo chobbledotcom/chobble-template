@@ -25,9 +25,10 @@ export default class TemplateCollection {
 
   /** @param {TemplatePage} page */
   add(page) {
-    this.#items.push(page);
+    this.#items = [...this.#items, page];
     for (const name of getIncludedCollectionNames(page.data)) {
-      getOrCreate(this.#byTag, name, () => []).push(page);
+      const bucket = getOrCreate(this.#byTag, name, () => []);
+      this.#byTag.set(name, [...bucket, page]);
     }
   }
 

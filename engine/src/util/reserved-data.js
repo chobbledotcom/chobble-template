@@ -64,9 +64,10 @@ function reservedPageKeys(page) {
  */
 export function checkReservedData(data, source) {
   if ("templateEngineOverride" in data) throwUnsupportedOverride(source);
-  const reserved = [];
-  if ("content" in data) reserved.push("content");
-  if ("collections" in data) reserved.push("collections");
-  if ("page" in data) reserved.push(...reservedPageKeys(data.page));
+  const reserved = [
+    ...("content" in data ? ["content"] : []),
+    ...("collections" in data ? ["collections"] : []),
+    ...("page" in data ? reservedPageKeys(data.page) : []),
+  ];
   if (reserved.length) throwReservedData(reserved.join(", "), source);
 }

@@ -5,16 +5,25 @@ import { paginationOf } from "#engine/pagination.js";
 import { DependencyMap } from "#engine/util/dependency-map.js";
 import { createReadProxy } from "#engine/util/read-proxy.js";
 
-// Template keys are the same ./paths used by discovery and watch events.
+/**
+ * Dependency graph for template evaluation order and incremental invalidation.
+ * Template keys match the ./paths used by discovery and watch events.
+ * Rebuilt from the current data cascade so leaving a tag drops stale edges.
+ * Dynamic collection reads (includes, computed fields, layouts) stay out of
+ * pagination ordering so a page can list its own tag.
+ * Custom collections can depend on any member, so select() refreshes their
+ * readers and downstream paginators, including consumers of tags a page left.
+ *
+ * @typedef {import("#engine/template-map.js").TemplateEntry} TemplateEntry
+ */
+
 const PREFIX = "collection:";
 const ALL = `${PREFIX}all`;
 const BASIC = "basic";
 const CONFIGURED = "configured";
 
-/**
- * @typedef {import("#engine/template-map.js").TemplateEntry} TemplateEntry
- * @typedef {{ key: string, inputs: SetIterator<string> }} WalkFrame
- */
+/** @type {() => Set<string>} */
+const createSeenSet = () => new Set();
 
 /** @param {unknown} key */
 function paginationSource(key) {
@@ -23,8 +32,6 @@ function paginationSource(key) {
   if (root === "collections") return name;
 }
 
-// Rebuild from the current data cascade. Keeping old publication edges would
-// cause a page that left a tag to keep invalidating its former consumers.
 export class TemplateDepGraph {
   #links = new DependencyMap();
   /** @type {Set<string>} */
@@ -44,7 +51,6 @@ export class TemplateDepGraph {
     if (!source) {
       links.link(BASIC, inputPath);
     } else {
-      // A callback can query any tag, not just the one sharing its name.
       if (custom) {
         links.link(inputPath, BASIC);
         links.link(CONFIGURED, inputPath);
@@ -107,63 +113,34 @@ export class TemplateDepGraph {
   }
 
   /**
-   * @param {WalkFrame[]} stack
-   * @param {Set<string>} seen
    * @param {string} key
-   */
-  #pushIfUnseen(stack, seen, key) {
-    if (seen.has(key)) return false;
-    seen.add(key);
-    const node = this.#links.get(key);
-    if (!node) return false;
-    stack.push({ key, inputs: node.inputs.values() });
-    return true;
-  }
-
-  /**
-   * @param {WalkFrame[]} stack
-   * @param {Set<string>} seen
-   * @param {Map<string, TemplateEntry>} entries
-   * @returns {string | TemplateEntry | undefined}
-   */
-  #stepFrame(stack, seen, entries) {
-    const frame = stack[stack.length - 1];
-    const input = frame.inputs.next();
-    if (!input.done) {
-      this.#pushIfUnseen(stack, seen, input.value);
-      return;
-    }
-    stack.pop();
-    const { key } = frame;
-    if (key === BASIC || key === CONFIGURED) return;
-    return key.startsWith(PREFIX) ? key.slice(PREFIX.length) : entries.get(key);
-  }
-
-  /**
-   * @param {string} start
    * @param {Set<string>} seen
    * @param {Map<string, TemplateEntry>} entries
    * @returns {Generator<string | TemplateEntry>}
    */
-  *#walkFrom(start, seen, entries) {
-    /** @type {WalkFrame[]} */
-    const stack = [];
-    if (!this.#pushIfUnseen(stack, seen, start)) return;
-    while (stack.length) {
-      const value = this.#stepFrame(stack, seen, entries);
-      if (value !== undefined) yield value;
+  *#walkFrom(key, seen, entries) {
+    if (seen.has(key)) return;
+    seen.add(key);
+    const node = this.#links.get(key);
+    if (!node) return;
+    for (const input of node.inputs) {
+      yield* this.#walkFrom(input, seen, entries);
     }
+    if (key === BASIC || key === CONFIGURED) return;
+    const value = key.startsWith(PREFIX)
+      ? key.slice(PREFIX.length)
+      : entries.get(key);
+    if (value !== undefined) yield value;
   }
 
   /**
+   * Start at final consumers, then cover any rootless cycles, finishing each
+   * input before its consumer in registration order.
    * @param {Map<string, TemplateEntry>} entries
    * @returns {Generator<string | TemplateEntry>}
    */
   *order(entries) {
-    /** @type {Set<string>} */
-    const seen = new Set();
-    // Start at final consumers, then cover any rootless cycles. Finish each
-    // input before its consumer, preserving registration order among siblings.
+    const seen = createSeenSet();
     for (const rootsOnly of [true, false]) {
       for (const [start, node] of this.#links) {
         if (rootsOnly && node.consumers.size) continue;
@@ -172,8 +149,6 @@ export class TemplateDepGraph {
     }
   }
 
-  // Includes, computed fields and layouts can choose a collection dynamically.
-  // Keep those reads out of pagination ordering: a page can list its own tag.
   /**
    * @param {TemplateEntry} entry
    * @param {Record<string, unknown>} collections
@@ -188,7 +163,7 @@ export class TemplateDepGraph {
     return createReadProxy(collections, {
       get(target, key) {
         record(key);
-        return target[/** @type {string} */ (key)];
+        return Reflect.get(target, key);
       },
       onRead: record,
       onOwnKeys: () => {
@@ -197,8 +172,6 @@ export class TemplateDepGraph {
     });
   }
 
-  // Custom collections can depend on any member. Refresh their readers and
-  // downstream paginators, including consumers of tags a changed page left.
   /**
    * @param {Iterable<string>} changed
    * @param {TemplateDepGraph | undefined} previous

@@ -41,4 +41,4 @@ export const normalizePathPrefix = (prefix = "/") =>
  * @param {string | undefined} child
  */
 export const resolveChildDir = (baseDir, child) =>
-  toDir(posix.join(baseDir, child ?? ""));
+  toDir(posix.join(baseDir, child === undefined ? "" : child));

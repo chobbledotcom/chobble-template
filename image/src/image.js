@@ -11,7 +11,7 @@ import {
   recordInput,
 } from "#image/caches.js";
 import { getDefaults } from "#image/global-options.js";
-import { convertFilePathToUrl, getFilename } from "#image/image-path.js";
+import { filePathToUrl, getFilename } from "#image/image-path.js";
 import {
   createHashSync,
   getSortedObject,
@@ -19,23 +19,51 @@ import {
   isRemoteUrl,
 } from "#image/util.js";
 
-const debug = debuglog("chobble:image");
-const debugAssets = debuglog("chobble:assets");
-
-/** @type {Record<import("../types/index.d.ts").ImageFormat, import("../types/index.d.ts").ImageSourceType>} */
-const MIME_TYPES = {
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-};
-
 /**
+ * Image resizing, format conversion, caching, and content hashing.
+ * Remote fetches inherit @11ty/eleventy-fetch defaults (v6+).
+ * In-memory cache keys de-dupe concurrent promises using input metadata rather
+ * than getHash(); output cache keys use getHash() over file content and Sharp options.
+ * Local files are re-read for hashing rather than cached to limit peak memory.
+ * SVGs have newlines stripped before hashing for cross-OS consistency (Issue #122).
+ * EXIF orientations 5–8 indicate ±90° rotation (flipped width/height).
+ *
  * @typedef {import("../types/index.d.ts").ImageFormat} ImageFormat
  * @typedef {import("../types/index.d.ts").ImageMetadata} ImageMetadata
  * @typedef {import("../types/index.d.ts").ImageOptions} ImageOptions
  * @typedef {import("../types/index.d.ts").ImageVariant} ImageVariant
  * @typedef {import("../types/index.d.ts").ResolvedImageOptions} ResolvedImageOptions
  * @typedef {Omit<ImageVariant, "size"> & { size?: number }} DraftVariant
+ * @typedef {import("sharp").Sharp & { options: { width: number, height: number } }} SharpWithOptions
  */
+
+const debug = debuglog("chobble:image");
+const debugAssets = debuglog("chobble:assets");
+
+/** @type {Record<ImageFormat, import("../types/index.d.ts").ImageSourceType>} */
+const MIME_TYPES = {
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
+
+/** @param {ImageOptions} options @returns {ResolvedImageOptions} */
+const resolveOptions = (options) => Object.assign({}, getDefaults(), options);
+
+/** @param {Record<string, unknown>} options @returns {Record<string, unknown>} */
+const resolveCacheOptions = (options) =>
+  Object.assign({ type: "buffer", duration: "1d" }, options);
+
+/** @param {import("sharp").Sharp} instance @returns {SharpWithOptions} */
+const asSharpWithOptions = (instance) =>
+  /** @type {SharpWithOptions} */ (instance);
+
+/**
+ * @param {import("p-queue").default} processingQueue
+ * @param {() => Promise<ImageMetadata>} task
+ * @returns {Promise<ImageMetadata>}
+ */
+const enqueueResize = (processingQueue, task) =>
+  /** @type {Promise<ImageMetadata>} */ (processingQueue.add(task));
 
 const HASH_OPTION_KEYS = [
   "sharpOptions",
@@ -48,11 +76,9 @@ const HASH_OPTION_KEYS = [
 
 /** @param {string} filePath */
 function readLocalHashSource(filePath) {
-  // Intentionally re-read rather than caching to keep peak memory low.
   const fileContents = fs.readFileSync(filePath);
   const fileContentsPrefix = fileContents.slice(0, 1).toString().trim();
   if (fileContentsPrefix && fileContentsPrefix[0] !== "<") return fileContents;
-  // Strip newlines on SVGs for cross-OS hash compatibility (Issue #122).
   const fileContentsStr = fileContents.toString();
   const firstFive = fileContentsStr.trim().slice(0, 5);
   return firstFive === "<svg " || firstFive === "<?xml"
@@ -84,14 +110,7 @@ function buildHashOptions(options) {
  * @returns {Partial<Record<ImageFormat, T[]>>}
  */
 function groupByFormat(files) {
-  /** @type {Partial<Record<ImageFormat, T[]>>} */
-  const byType = {};
-  for (const file of files) {
-    const bucket = byType[file.format];
-    if (bucket) bucket.push(file);
-    else byType[file.format] = [file];
-  }
-  return byType;
+  return Object.fromEntries(Map.groupBy(files, (file) => file.format));
 }
 
 export default class Image {
@@ -119,21 +138,10 @@ export default class Image {
 
     this.src = src;
     this.isRemoteUrl = typeof src === "string" && isRemoteUrl(src);
-
-    /** @type {ResolvedImageOptions} */
-    this.options = Object.assign({}, getDefaults(), options);
+    this.options = resolveOptions(options);
 
     if (this.isRemoteUrl && typeof src === "string") {
-      /** @type {Record<string, unknown>} */
-      this.cacheOptions = Object.assign(
-        {
-          type: "buffer",
-          duration: "1d",
-        },
-        this.options.cacheOptions,
-      );
-
-      // v6.0.0 this now inherits eleventy-fetch option defaults
+      this.cacheOptions = resolveCacheOptions(this.options.cacheOptions);
       this.assetCache = Fetch(src, this.cacheOptions);
     }
   }
@@ -142,9 +150,7 @@ export default class Image {
     return !this.isRemoteUrl && !Buffer.isBuffer(this.src);
   }
 
-  // In memory cache is up front, handles promise de-duping from input (this does not use getHash)
-  // Note: output cache is also in play below (uses getHash)
-  getInMemoryCacheKey() {
+  getMemoryCacheKey() {
     const opts = getSortedObject(this.options);
 
     opts.__originalSrc = this.src;
@@ -154,9 +160,8 @@ export default class Image {
     }
 
     return JSON.stringify(opts, (_key, value) => {
-      // allows `transform` functions to be truthy for in-memory key
       if (typeof value === "function") {
-        return `<fn>${value.name || ""}`;
+        return `<fn>${value.name ? value.name : ""}`;
       }
       return value;
     });
@@ -175,44 +180,24 @@ export default class Image {
     allowUpscale = false,
     minimumThreshold = 1,
   ) {
-    // replace any falsy values with the original width
     const resolved = widths.map((width) =>
       !width || width === "auto" ? originalWidth : width,
     );
-
-    // Convert strings to numbers, "400" (floats are not allowed in sharp)
     let valid = resolved.map((width) => Number.parseInt(String(width), 10));
-
-    // Replace any larger-than-original widths with the original width if upscaling is not allowed.
-    // This ensures that if a larger width has been requested, we're at least providing the closest
-    // non-upscaled image that we can.
     if (!allowUpscale) {
-      let lastWidthWasBigEnough = true; // first one is always valid
+      let lastWidthFits = true;
       valid = valid
         .sort((a, b) => a - b)
         .map((width) => {
           if (width > originalWidth) {
-            if (lastWidthWasBigEnough) {
-              return originalWidth;
-            }
-            return -1;
+            return lastWidthFits ? originalWidth : -1;
           }
-
-          lastWidthWasBigEnough =
-            originalWidth > Math.floor(width * minimumThreshold);
-
+          lastWidthFits = originalWidth > Math.floor(width * minimumThreshold);
           return width;
         })
         .filter((width) => width > 0);
     }
-
-    // Remove duplicates (e.g., if null happens to coincide with an explicit width
-    // or a user passes in multiple duplicate values, or multiple larger-than-original
-    // widths have resulted in the original width being included multiple times)
-    valid = [...new Set(valid)];
-
-    // sort ascending
-    return valid.sort((a, b) => a - b);
+    return [...new Set(valid)].sort((a, b) => a - b);
   }
 
   /**
@@ -222,27 +207,19 @@ export default class Image {
   #transformRawFiles(files = []) {
     const byType = groupByFormat(files);
     for (const list of Object.values(byType)) {
-      // sort by width, ascending (for `srcset`)
-      list.sort((a, b) => {
-        return a.width - b.width;
-      });
+      list.sort((a, b) => a.width - b.width);
     }
-
     return byType;
   }
 
   get rawInput() {
-    // internal cache
     if (!this.#input) {
       if (this.isRemoteUrl && this.assetCache) {
-        // fetch remote image Buffer
         this.#input = this.assetCache.queue();
       } else {
-        // this is a string
         this.#input = this.src;
       }
     }
-
     return this.#input;
   }
 
@@ -275,7 +252,7 @@ export default class Image {
       outputFormat,
       this.options,
     );
-    const url = convertFilePathToUrl(this.options.urlPath, outputFilename);
+    const url = filePathToUrl(this.options.urlPath, outputFilename);
 
     const statEntry = {
       format: outputFormat,
@@ -291,18 +268,13 @@ export default class Image {
     return statEntry;
   }
 
-  // https://jdhao.github.io/2019/07/31/image_rotation_exif_info/
-  // Orientations 5 to 8 mean image is rotated ±90º (width/height are flipped)
   /** @param {number | undefined} orientation */
   needsRotation(orientation) {
-    // Sharp's metadata API exposes undefined EXIF orientations >8 as 1 (normal) but check anyways
     return orientation !== undefined && orientation >= 5 && orientation <= 8;
   }
 
   /** @param {import("sharp").Metadata} metadata */
   getFullStats(metadata) {
-    /** @type {DraftVariant[]} */
-    const results = [];
     const outputFormats = new Set(this.options.formats);
     if (
       !outputFormats.size ||
@@ -310,43 +282,41 @@ export default class Image {
     ) {
       throw new Error("Expected WebP or JPEG output formats.");
     }
-
     if (this.needsRotation(metadata.orientation)) {
       [metadata.height, metadata.width] = [metadata.width, metadata.height];
     }
-
     const widths = Image.getValidWidths(
       metadata.width,
       this.options.widths,
       metadata.format === "svg" && this.options.svgAllowUpscale,
       this.options.minimumThreshold,
     );
-    for (const outputFormat of outputFormats) {
-      for (const width of widths) {
-        const height = Image.getAspectRatioHeight(metadata, width);
-        results.push(this.getStat(outputFormat, width, height));
-      }
-    }
-
+    const results = [...outputFormats].flatMap((outputFormat) =>
+      widths.map((width) =>
+        this.getStat(
+          outputFormat,
+          width,
+          Image.getAspectRatioHeight(metadata, width),
+        ),
+      ),
+    );
     return groupByFormat(results);
   }
 
   /**
-   * @param {import("sharp").Sharp & { options: { width: number, height: number } }} sharpInstance
+   * @param {SharpWithOptions} sharpInstance
    * @param {{ width: number, height: number }} stat
    */
   static getDimensionsFromSharp(sharpInstance, stat) {
-    const rawWidth = sharpInstance.options.width;
-    const rawHeight = sharpInstance.options.height;
-    const hasWidth = rawWidth > -1;
-    const hasHeight = rawHeight > -1;
+    const hasWidth = sharpInstance.options.width > -1;
+    const hasHeight = sharpInstance.options.height > -1;
     if (!hasWidth && !hasHeight) return {};
     const width = hasWidth
-      ? rawWidth
-      : Image.getAspectRatioWidth(stat, rawHeight);
+      ? sharpInstance.options.width
+      : Image.getAspectRatioWidth(stat, sharpInstance.options.height);
     const height = hasHeight
-      ? rawHeight
-      : Image.getAspectRatioHeight(stat, rawWidth);
+      ? sharpInstance.options.height
+      : Image.getAspectRatioHeight(stat, sharpInstance.options.width);
     return { width, height, resized: true };
   }
 
@@ -375,25 +345,22 @@ export default class Image {
    * @param {DraftVariant} stat
    */
   async #applyTransform(sharpInputImage, stat) {
-    const transform = this.options.transform;
-    if (!transform) {
+    if (!this.options.transform) {
       return { sharpInstance: undefined, stat, isTransformResize: false };
     }
-    if (typeof transform !== "function") {
+    if (typeof this.options.transform !== "function") {
       throw new Error(
-        `Expected \`function\` type in \`transform\` option. Received: ${transform}`,
+        `Expected \`function\` type in \`transform\` option. Received: ${this.options.transform}`,
       );
     }
     const sharpInstance = sharpInputImage.clone();
-    await transform(sharpInstance, {
+    await this.options.transform(sharpInstance, {
       width: stat.width,
       height: stat.height,
       format: stat.format,
     });
     const dims = Image.getDimensionsFromSharp(
-      /** @type {import("sharp").Sharp & { options: { width: number, height: number } }} */ (
-        sharpInstance
-      ),
+      asSharpWithOptions(sharpInstance),
       stat,
     );
     const nextStat =
@@ -460,7 +427,7 @@ export default class Image {
       : undefined;
     if (size !== undefined) return { ...stat, size };
 
-    const instance = sharpInstance ?? sharpInputImage.clone();
+    const instance = sharpInstance ? sharpInstance : sharpInputImage.clone();
     this.#configureSharpInstance(
       instance,
       stat,
@@ -509,7 +476,6 @@ export default class Image {
     return this.#transformRawFiles(await Promise.all(tasks));
   }
 
-  // returns raw Promise
   /**
    * @param {import("p-queue").default} processingQueue
    * @param {import("#image/build-logger.js").default} buildLogger
@@ -528,19 +494,16 @@ export default class Image {
     );
 
     this.#directoryManager = directoryManager;
-    this.#queuePromise = /** @type {Promise<ImageMetadata>} */ (
-      processingQueue.add(() => {
-        buildLogger.log(
-          `Processing ${buildLogger.getFriendlyImageSource(this.src)}`,
-        );
-        return this.resize();
-      })
-    );
+    this.#queuePromise = enqueueResize(processingQueue, () => {
+      buildLogger.log(
+        `Processing ${buildLogger.getFriendlyImageSource(this.src)}`,
+      );
+      return this.resize();
+    });
 
     return this.#queuePromise;
   }
 
-  // Factory to return from cache if available
   /**
    * @param {string | Buffer} src
    * @param {ImageOptions} [options]

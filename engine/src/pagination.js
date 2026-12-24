@@ -90,34 +90,49 @@ function copyPage(page) {
   return page && typeof page === "object" ? { ...page } : {};
 }
 
-// Paginate an array, keeping shared data (especially collections) out of the
-// per-page copies. Each page resolves its own permalink with the alias in scope.
 /**
+ * @param {Record<string, unknown>} data
+ * @param {PaginationOptions} options
+ * @param {unknown[]} pages
+ * @param {unknown} page
+ * @param {number} pageNumber
+ * @returns {Record<string, unknown>}
+ */
+const buildVariant = (data, options, pages, page, pageNumber) => ({
+  ...data,
+  page: copyPage(data.page),
+  pagination: {
+    ...options,
+    items: options.size === 1 ? [page] : page,
+    pages,
+    pageNumber,
+  },
+});
+
+/**
+ * Paginate an array, keeping shared data (especially collections) out of the
+ * per-page copies. Each page resolves its own permalink with the alias in scope.
  * @param {Record<string, unknown>} data
  * @param {string} inputPath
  * @returns {Generator<Record<string, unknown>>}
  */
 export function* paginate(data, inputPath) {
-  const options = data.pagination;
-  validatePagination(options, inputPath);
-  const { size, alias } = options;
-  const aliasPath = alias ? dataPath(data, alias) : null;
+  validatePagination(data.pagination, inputPath);
+  const aliasPath = data.pagination.alias
+    ? dataPath(data, data.pagination.alias)
+    : null;
   if (aliasPath) checkReservedPath(aliasPath, inputPath);
 
-  const items = getPaginationItems(data, options, inputPath);
-  const pages = buildPages(items, size);
+  const items = getPaginationItems(data, data.pagination, inputPath);
+  const pages = buildPages(items, data.pagination.size);
   for (const [pageNumber, page] of pages.entries()) {
-    /** @type {Record<string, unknown>} */
-    const variant = {
-      ...data,
-      page: copyPage(data.page),
-      pagination: {
-        ...options,
-        items: size === 1 ? [page] : page,
-        pages,
-        pageNumber,
-      },
-    };
+    const variant = buildVariant(
+      data,
+      data.pagination,
+      pages,
+      page,
+      pageNumber,
+    );
     if (aliasPath) setPageData(variant, aliasPath, page);
     yield variant;
   }

@@ -2,12 +2,23 @@ import { isPlainObject } from "#engine/data/merge.js";
 import { createReadProxy } from "#engine/util/read-proxy.js";
 
 /**
+ * Dependency-tracking read proxy for computed fields.
+ * Liquid wraps errors thrown during property lookup, preserving the original.
+ * A field can return a branch without reading its children (even inside a new
+ * object or array); inspect data properties only, never collection getters.
+ * Array methods snapshot length before visiting indices, so wait only for
+ * missing indices that can extend it, not edits within bounds.
+ * Only proxy branches with unfinished children so reading page.fileSlug does
+ * not wait for page.url when computing a permalink.
+ *
  * @typedef {import("#engine/data/computed-data.js").PathNode} PathNode
  * @typedef {import("#engine/data/computed-data.js").PendingFields} PendingFields
  * @typedef {import("#engine/data/computed-data.js").DependencyKey | Set<string[]> | undefined} PendingDependency
  */
 
-// Liquid wraps errors thrown during property lookup, preserving the original.
+/** @type {() => WeakMap<object, Set<string[]> | undefined>} */
+const createViewMap = () => new WeakMap();
+
 export class PendingRead extends Error {
   /** @param {PendingDependency} dependency */
   constructor(dependency) {
@@ -16,9 +27,6 @@ export class PendingRead extends Error {
   }
 }
 
-// A field can return a branch without reading its children, even inside a
-// new object or array. A later write replaces that branch, so don't publish
-// the old reference. Inspect data properties only, never collection getters.
 /**
  * @param {unknown} value
  * @param {WeakMap<object, Set<string[]> | undefined>} views
@@ -61,8 +69,6 @@ function isExtendingArrayIndex(part, length) {
  */
 function checkArrayLength(target, node, checkPresence) {
   if (!Array.isArray(target) || !node.children) return;
-  // Array methods snapshot length before visiting indices. Wait only
-  // for missing indices that can extend it, not edits within bounds.
   for (const part of node.children.keys()) {
     if (isExtendingArrayIndex(part, target.length)) checkPresence(part);
   }
@@ -108,13 +114,20 @@ function lookupChildNode(node, root, key, collectionsReady, unfinished) {
  * @returns {unknown}
  */
 function readObservedValue(target, key, child, observeChild) {
-  const value = /** @type {Record<PropertyKey, unknown>} */ (target)[key];
+  const value = Reflect.get(target, key);
   if (!child) return value;
   if (value == null || typeof value !== "object") {
     throw new PendingRead(child.descendants);
   }
   return observeChild(value, child);
 }
+
+/**
+ * @param {(data: Record<string, unknown>) => unknown} field
+ * @param {object} proxy
+ */
+const invokeField = (field, proxy) =>
+  /** @type {(data: object) => unknown} */ (field)(proxy);
 
 /**
  * @param {(data: Record<string, unknown>) => unknown} field
@@ -134,8 +147,7 @@ export async function evaluateField(
 ) {
   /** @param {string[]} key */
   const unfinished = (key) => key !== current && pending.has(key);
-  /** @type {WeakMap<object, Set<string[]> | undefined> | undefined} */
-  let views;
+  const views = createViewMap();
 
   /**
    * @param {object} value
@@ -143,13 +155,10 @@ export async function evaluateField(
    */
   function observeChild(value, child) {
     const view = observe(value, child);
-    if (!views) views = new WeakMap();
     views.set(view, child.descendants);
     return view;
   }
 
-  // Only proxy branches with unfinished children. Reading page.fileSlug
-  // must not wait for page.url when computing a permalink.
   /**
    * @param {object} target
    * @param {PathNode} node
@@ -158,7 +167,6 @@ export async function evaluateField(
     /** @param {PropertyKey} key */
     const lookup = (key) =>
       lookupChildNode(node, root, key, collectionsReady, unfinished);
-    // Liquid checks scope membership before reading a value.
     /** @param {PropertyKey} key */
     const checkPresence = (key) => {
       const child = lookup(key);
@@ -179,10 +187,8 @@ export async function evaluateField(
       },
     });
   }
-  const result = await field(
-    /** @type {Record<string, unknown>} */ (observe(data, root)),
-  );
-  if (views && result && typeof result === "object") {
+  const result = await invokeField(field, observe(data, root));
+  if (result && typeof result === "object") {
     checkResult(result, views, new WeakSet());
   }
   return result;

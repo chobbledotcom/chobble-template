@@ -31,37 +31,32 @@ async function writeStylesheet({ inputPath, outputPath, compile }, outputDir) {
   );
 }
 
+/** @type {() => Map<string, TemplateEntry>} */
+const emptyEntryMap = () => new Map();
+/** @type {() => Record<string, unknown>} */
+const emptyData = () => ({});
+/** @type {() => import("#engine/template.js").TemplatePage[]} */
+const emptyEntryPages = () => [];
+
 /**
  * @param {RuntimeConfig} config
  * @param {Files} files
  * @param {string[]} paths
- * @param {string[]} changes
- * @param {boolean} incremental
  */
-async function render(config, files, paths, changes, incremental) {
-  const { stylesheet } = config;
-  if (
-    stylesheet &&
-    changes.length &&
-    changes.every((file) => stylesheet.cssOnly?.(file))
-  ) {
-    return {
-      graph: config.usesGraph,
-      skipCount: paths.length,
-      writeCount: await writeStylesheet(stylesheet, config.directories.output),
-    };
-  }
-
+async function loadEntries(config, files, paths) {
   const templateData = new TemplateData(config, files);
   const renderers = { config, layouts: new Map() };
-  /** @type {Map<string, TemplateEntry>} */
-  const entries = new Map();
+  const entries = emptyEntryMap();
   await Promise.all(
     paths.map(async (inputPath) => {
       const template = new Template(inputPath, renderers);
       // Keep discovery order even when sidecars finish in a different order.
-      /** @type {TemplateEntry} */
-      const entry = { inputPath, template, data: {}, pages: [] };
+      const entry = {
+        inputPath,
+        template,
+        data: emptyData(),
+        pages: emptyEntryPages(),
+      };
       entries.set(inputPath, entry);
       entry.data = await withBuildErrorAsync(
         `Having trouble reading data for "${inputPath}"`,
@@ -69,23 +64,15 @@ async function render(config, files, paths, changes, incremental) {
       );
     }),
   );
-  const graph = new TemplateDepGraph(entries.values(), config.collections);
-  // Deletions, sidecars and other untracked inputs need a full render.
-  const selected =
-    changes.length && changes.every((file) => entries.has(file))
-      ? graph.select(changes, config.usesGraph)
-      : null;
-  await preparePages(config, entries, graph, selected, incremental);
+  return entries;
+}
 
-  const styles =
-    stylesheet && !selected
-      ? await writeStylesheet(stylesheet, config.directories.output)
-      : 0;
-  const outputs = selected
-    ? entries.values().filter(({ inputPath }) => selected.has(inputPath))
-    : entries.values();
-  const counts = await Promise.all(
-    outputs.map(({ template, pages, inputPath }) =>
+/**
+ * @param {Iterable<TemplateEntry>} outputs
+ */
+const writeEntryOutputs = (outputs) =>
+  Promise.all(
+    Array.from(outputs, ({ template, pages, inputPath }) =>
       withBuildErrorAsync(
         () => {
           const destinations = pages
@@ -97,6 +84,53 @@ async function render(config, files, paths, changes, incremental) {
       ),
     ),
   );
+
+/**
+ * @param {RuntimeConfig} config
+ * @param {string[]} paths
+ * @param {string[]} changes
+ */
+const isStylesheetOnly = (config, paths, changes) =>
+  config.stylesheet &&
+  changes.length &&
+  changes.every((file) => config.stylesheet?.cssOnly?.(file))
+    ? paths.length
+    : undefined;
+
+/**
+ * @param {RuntimeConfig} config
+ * @param {Files} files
+ * @param {string[]} paths
+ * @param {string[]} changes
+ * @param {boolean} incremental
+ */
+async function renderTemplates(config, files, paths, changes, incremental) {
+  const skipCount = isStylesheetOnly(config, paths, changes);
+  if (skipCount !== undefined && config.stylesheet) {
+    return {
+      graph: config.usesGraph,
+      skipCount,
+      writeCount: await writeStylesheet(
+        config.stylesheet,
+        config.directories.output,
+      ),
+    };
+  }
+  const entries = await loadEntries(config, files, paths);
+  const graph = new TemplateDepGraph(entries.values(), config.collections);
+  const selected =
+    changes.length && changes.every((file) => entries.has(file))
+      ? graph.select(changes, config.usesGraph)
+      : null;
+  await preparePages(config, entries, graph, selected, incremental);
+  const styles =
+    config.stylesheet && !selected
+      ? await writeStylesheet(config.stylesheet, config.directories.output)
+      : 0;
+  const outputs = selected
+    ? entries.values().filter(({ inputPath }) => selected.has(inputPath))
+    : entries.values();
+  const counts = await writeEntryOutputs(outputs);
   return {
     graph,
     skipCount: entries.size - counts.length,
@@ -126,7 +160,7 @@ export async function writeSite(
   const paths = await files.getFiles();
   const [copies, { graph, writeCount, skipCount }] = await Promise.all([
     files.passthrough.copyAll(inputs),
-    render(config, files, paths, inputs, incremental),
+    renderTemplates(config, files, paths, inputs, incremental),
   ]);
   if (incremental) config.usesGraph = graph;
   return { copies, writeCount, skipCount };

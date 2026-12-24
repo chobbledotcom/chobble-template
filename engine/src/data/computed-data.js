@@ -7,11 +7,26 @@ import { causes } from "#engine/errors.js";
 import { getOrCreate } from "#engine/util/helpers.js";
 
 /**
+ * Computed field dependency resolver.
+ * Match the writer's literal keys and path segments: a proxy sees "0" for both
+ * cards[0] and cards.0, and "a.b" as one property for labels['a.b'].
+ * Each page owns its field map and consumes it in place so a deferred pass
+ * keeps only the fields still waiting on a collection or computed value.
+ * Both JS and Liquid read the real page; only interrupted fields retry.
+ *
  * @typedef {string[] | "collections"} DependencyKey
  * @typedef {{ field?: string[], descendants?: Set<string[]>, children?: Map<PropertyKey, PathNode> }} PathNode
  * @typedef {Map<string[], unknown>} PendingFields
  * @typedef {Map<string[], DependencyKey | Set<string[]> | undefined>} BlockedFields
  */
+
+/** @type {() => PathNode} */
+const createRootNode = () => ({ children: new Map() });
+/** @type {() => BlockedFields} */
+const createBlockedMap = () => new Map();
+/** @param {unknown} field */
+const asComputedFn = (field) =>
+  /** @type {(data: Record<string, unknown>) => unknown} */ (field);
 
 /**
  * @param {PathNode} root
@@ -42,16 +57,13 @@ function insertPath(root, parts, key) {
   node.field = key;
 }
 
-// Match the writer's literal keys and path segments. A proxy sees "0" for
-// both cards[0] and cards.0, and "a.b" as one property for labels['a.b'].
 /**
  * @param {Record<string, unknown>} data
  * @param {Iterable<string[]>} keys
  * @returns {PathNode}
  */
 function indexFields(data, keys) {
-  /** @type {PathNode} */
-  const root = { children: new Map() };
+  const root = createRootNode();
   for (const key of keys) {
     insertPath(root, dataPath(data, key), key);
   }
@@ -61,6 +73,9 @@ function indexFields(data, keys) {
 /** @param {unknown} key */
 const formatKey = (key) => (Array.isArray(key) ? key.join(".") : String(key));
 
+/** @param {PendingFields} pending @returns {string[] | undefined} */
+const firstPendingKey = (pending) => pending.keys().next().value;
+
 /**
  * @param {PendingFields} pending
  * @param {BlockedFields} blocked
@@ -68,8 +83,7 @@ const formatKey = (key) => (Array.isArray(key) ? key.join(".") : String(key));
  */
 function throwCycleError(pending, blocked) {
   const chain = new Set();
-  /** @type {string[] | undefined} */
-  let key = pending.keys().next().value;
+  let key = firstPendingKey(pending);
   while (key && !chain.has(key)) {
     chain.add(key);
     const dependency = blocked.get(key);
@@ -116,7 +130,7 @@ async function evaluateEntry(
   try {
     if (typeof field === "function") {
       const result = await evaluateField(
-        /** @type {(data: Record<string, unknown>) => unknown} */ (field),
+        asComputedFn(field),
         data,
         pending,
         paths,
@@ -165,9 +179,9 @@ function hasPendingCollections(blocked) {
  */
 async function runComputed(data, pending, paths, blocked, collectionsReady) {
   while (pending.size) {
-    const before = pending.size;
+    const beforeCount = Number(pending.size);
     await runPass(data, pending, paths, blocked, collectionsReady);
-    if (before !== pending.size) continue;
+    if (beforeCount !== pending.size) continue;
     if (!collectionsReady && hasPendingCollections(blocked)) {
       return () => runComputed(data, pending, paths, blocked, true);
     }
@@ -175,17 +189,16 @@ async function runComputed(data, pending, paths, blocked, collectionsReady) {
   }
 }
 
-// Each page owns its field map. Consume it in place so a deferred pass keeps
-// only the fields that still need a collection or another computed value.
 /**
  * @param {Record<string, unknown>} data
  * @param {PendingFields} pending
  */
 export function resolveComputed(data, pending) {
-  const paths = indexFields(data, pending.keys());
-  /** @type {BlockedFields} */
-  const blocked = new Map();
-  // Both JS and Liquid read the real page. Only retry interrupted fields,
-  // including reads through filters, dynamic keys and nested includes.
-  return runComputed(data, pending, paths, blocked, false);
+  return runComputed(
+    data,
+    pending,
+    indexFields(data, pending.keys()),
+    createBlockedMap(),
+    false,
+  );
 }

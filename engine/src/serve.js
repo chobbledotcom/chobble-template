@@ -37,16 +37,18 @@ export function reloadEvent(
   const sass = isCssOnly(files, directories, stylesheet);
   if (sass === null) return { type: "eleventy.reload" };
 
-  const stylesheets =
+  const initial =
     sass && stylesheet && typeof stylesheet.url === "string"
       ? [path.join(prefix, stylesheet.url)]
       : [];
-  for (const [destination, source] of copies) {
-    if (files.includes(source)) {
-      stylesheets.push(
-        path.join(prefix, path.relative(directories.output, destination)),
-      );
-    }
-  }
-  return { type: "eleventy.reload", subtype: "css", build: { stylesheets } };
+  const copied = [...copies].flatMap(([destination, source]) =>
+    files.includes(source)
+      ? [path.join(prefix, path.relative(directories.output, destination))]
+      : [],
+  );
+  return {
+    type: "eleventy.reload",
+    subtype: "css",
+    build: { stylesheets: [...initial, ...copied] },
+  };
 }

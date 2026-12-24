@@ -1,17 +1,26 @@
+/** @param {RegExpExecArray} match */
+const matchSegment = (match) => {
+  const unquoted = match[1] === undefined ? match[4] : match[1];
+  if (unquoted !== undefined) return unquoted;
+  const quoted = match[2] === undefined ? match[3] : match[2];
+  return quoted.replace(/\\(.)/g, "$1");
+};
+
+/** @type {() => string[]} */
+const emptyParts = () => [];
+
 // File names arrive as literal segments. Authored paths also allow dotted
 // names, numeric indices and quoted keys such as collections['news.uk'].
 /** @param {string} key */
 export function pathParts(key) {
   if (!key.includes("[")) return key.split(".");
-  const parts = [];
+  let parts = emptyParts();
   const segment =
     /(?:^|\.)([^.[\]]+)|\[(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^[\]'"]+))\]/y;
   while (segment.lastIndex < key.length) {
     const match = segment.exec(key);
     if (!match) throw new Error(`Invalid data path: ${key}`);
-    parts.push(
-      match[1] ?? match[4] ?? (match[2] ?? match[3]).replace(/\\(.)/g, "$1"),
-    );
+    parts = [...parts, matchSegment(match)];
   }
   return parts;
 }
@@ -75,12 +84,14 @@ function ensureChildBranch(target, part, nextPart, isolate) {
   return child;
 }
 
+/** @param {object} data @returns {object} */
+const asDataObject = (data) => data;
+
 /** @param {Record<string, unknown>} data @param {string | string[]} key @param {unknown} value */
 export function setData(data, key, value, isolate = false) {
   const parts = dataPath(data, key);
   for (const part of parts) checkKey(part);
-  /** @type {object} */
-  let current = data;
+  let current = asDataObject(data);
   for (let i = 0; i < parts.length - 1; i++) {
     const part = parts[i];
     const shouldIsolate = isolate && (i !== 0 || part !== "page");

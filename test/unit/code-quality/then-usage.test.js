@@ -4,7 +4,11 @@ import {
   combineFileLists,
   createCodeChecker,
 } from "#test/code-scanner.js";
-import { SCRIPT_JS_FILES, SRC_JS_FILES, TEST_FILES } from "#test/test-utils.js";
+import {
+  RUNTIME_JS_FILES,
+  SCRIPT_JS_FILES,
+  TEST_FILES,
+} from "#test/test-utils.js";
 
 const THIS_FILE = "test/unit/code-quality/then-usage.test.js";
 
@@ -13,7 +17,11 @@ describe("then-usage", () => {
   const { find: findThenCalls, analyze: analyzeThenUsage } = createCodeChecker({
     patterns: /\.then\s*\(/,
     skipPatterns: [/^\/\//, /^\*/],
-    files: combineFileLists([SRC_JS_FILES(), SCRIPT_JS_FILES(), TEST_FILES()]),
+    files: combineFileLists([
+      RUNTIME_JS_FILES(),
+      SCRIPT_JS_FILES(),
+      TEST_FILES(),
+    ]),
     excludeFiles: [THIS_FILE],
   });
 

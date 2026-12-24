@@ -147,6 +147,11 @@ const memoizedFiles = memoizedFileGetter(rootDir);
 
 // Production JS files: src/ only (test/ helpers are test code)
 const SRC_JS_FILES = memoizedFiles(/^src\/.*\.js$/);
+const ENGINE_JS_FILES = memoizedFiles(/^engine\/(?!.*node_modules\/).*\.js$/);
+const IMAGE_JS_FILES = memoizedFiles(/^image\/(?!.*node_modules\/).*\.js$/);
+const RUNTIME_JS_FILES = memoizedFiles(
+  /^(src\/|engine\/|image\/)(?!.*node_modules\/).*\.js$/,
+);
 const SRC_HTML_FILES = memoizedFiles(/^src\/(_includes|_layouts)\/.*\.html$/);
 const SRC_SCSS_FILES = memoizedFiles(/^src\/css\/.*\.scss$/);
 const TEST_FILES = memoizedFiles(/^test\/.*\.js$/);
@@ -278,6 +283,7 @@ export {
   createTempSnippetsDir,
   // Data transforms
   data,
+  ENGINE_JS_FILES,
   everyEntry,
   // Assertions
   expectAsyncThrows,
@@ -291,6 +297,7 @@ export {
   fs,
   // File discovery
   getFiles,
+  IMAGE_JS_FILES,
   // Image popup fixtures
   imagePopupDialogHtml,
   // Fixture factories
@@ -300,6 +307,7 @@ export {
   noop,
   path,
   popupSlideAlts,
+  RUNTIME_JS_FILES,
   rootDir,
   SCRIPT_JS_FILES,
   SRC_HTML_FILES,

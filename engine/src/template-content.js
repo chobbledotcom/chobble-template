@@ -67,10 +67,10 @@ class TemplateContent {
   async #renderLiquid(source, data) {
     if (!this.#compiled) this.#compiled = new Map();
     const compiled = this.#compiled;
-    if (!this.renderers.liquid) {
-      this.renderers.liquid = createLiquid(this.config);
-    }
-    const liquid = this.renderers.liquid;
+    const liquid = this.renderers.liquid
+      ? this.renderers.liquid
+      : createLiquid(this.config);
+    this.renderers.liquid = liquid;
     const parsed = getOrCreate(compiled, source, () =>
       withBuildError(
         `Having trouble compiling template ${this.inputPath}`,
@@ -104,6 +104,11 @@ class TemplateContent {
     return hasLiquid(source) ? this.#renderLiquid(source, data) : source;
   }
 
+  /** @param {Promise<string>} result */
+  async #renderMarkdownBody(result) {
+    return renderMarkdown(await result);
+  }
+
   /**
    * @param {Record<string, unknown>} data
    * @returns {string | Promise<string>}
@@ -113,15 +118,16 @@ class TemplateContent {
     if (!this.#source) {
       throw new Error(`Front matter not loaded for ${this.inputPath}`);
     }
-    const { content } = this.#source;
     const markdown = this.extension === "md";
-    if (!hasLiquid(content)) {
+    if (!hasLiquid(this.#source.content)) {
       this.#staticBody =
-        markdown && content ? renderMarkdown(content) : content;
+        markdown && this.#source.content
+          ? renderMarkdown(this.#source.content)
+          : this.#source.content;
       return this.#staticBody;
     }
-    const result = this.#renderLiquid(content, data);
-    return markdown ? result.then(renderMarkdown) : result;
+    const result = this.#renderLiquid(this.#source.content, data);
+    return markdown ? this.#renderMarkdownBody(result) : result;
   }
 }
 

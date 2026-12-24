@@ -7,6 +7,16 @@ const debug = debuglog("chobble:errors");
  * @typedef {{ enabled: boolean, (msg: string, ...args: unknown[]): void }} DebugLog
  */
 
+/** @param {unknown} value @returns {ErrorLike} */
+const asErrorLike = (value) =>
+  value && typeof value === "object" ? value : {};
+/** @type {(error: unknown) => unknown} */
+const firstValue = (error) => error;
+/** @type {() => string[]} */
+const emptyLines = () => [];
+/** @type {() => string | undefined} */
+const noPrevious = () => undefined;
+
 export class BuildError extends Error {
   /**
    * @param {string} message
@@ -37,14 +47,13 @@ export class TemplateContentPrematureUseError extends BuildError {
  */
 export function* causes(error) {
   const seen = new Set();
-  /** @type {unknown} */
-  let current = error;
+  let current = firstValue(error);
   while (current != null && !seen.has(current)) {
     seen.add(current);
     yield current;
     if (typeof current !== "object") return;
-    const record = /** @type {ErrorLike} */ (current);
-    current = record.cause ?? record.originalError;
+    const record = asErrorLike(current);
+    current = record.cause === undefined ? record.originalError : record.cause;
   }
 }
 
@@ -106,9 +115,10 @@ export function pendingContentPage(error) {
  * @param {string | undefined} previous
  */
 function formatCauseLine(cause, previous) {
-  const record =
-    cause && typeof cause === "object" ? /** @type {ErrorLike} */ (cause) : {};
-  const message = String(record.message ?? cause).trim();
+  const record = asErrorLike(cause);
+  const message = String(
+    record.message === undefined ? cause : record.message,
+  ).trim();
   // Liquid includes the underlying message before its file and line number.
   if (
     !message ||
@@ -146,7 +156,7 @@ function rootStackFrames(root, log) {
 function logDebugCause(cause, message, log) {
   if (!log.enabled) return;
   const stack = readErrorField(cause, "stack");
-  log("%s", stack ?? message);
+  log("%s", stack === undefined ? message : stack);
 }
 
 /**
@@ -154,15 +164,12 @@ function logDebugCause(cause, message, log) {
  * @param {DebugLog} log
  */
 function collectCauseLines(error, log) {
-  /** @type {string[]} */
-  const lines = [];
-  /** @type {string | undefined} */
-  let previous;
-  /** @type {unknown} */
-  let root;
+  let lines = emptyLines();
+  let previous = noPrevious();
+  let root = firstValue(undefined);
   for (const cause of causes(error)) {
     const { message, line } = formatCauseLine(cause, previous);
-    if (line) lines.push(line);
+    if (line) lines = [...lines, line];
     logDebugCause(cause, message, log);
     previous = message;
     root = cause;
@@ -177,6 +184,6 @@ function collectCauseLines(error, log) {
 export function formatError(error, log = debug) {
   const { lines, root } = collectCauseLines(error, log);
   const frames = rootStackFrames(root, log);
-  if (frames) lines.push(frames);
-  return lines.length ? lines.join("\n") : String(error);
+  const output = frames ? [...lines, frames] : lines;
+  return output.length ? output.join("\n") : String(error);
 }

@@ -25,7 +25,8 @@ import {
 
 /** @param {string} file */
 function contentType(file) {
-  const type = mime.getType(file) ?? "application/octet-stream";
+  const found = mime.getType(file);
+  const type = found === null ? "application/octet-stream" : found;
   return type.startsWith("text/") ||
     type === "application/json" ||
     type === "application/javascript"
@@ -38,7 +39,7 @@ function contentType(file) {
  * @param {string} file
  * @returns {Promise<ResolvedFile | undefined>}
  */
-async function lookup(root, file) {
+async function lookupStaticFile(root, file) {
   if (!dirContains(root, file)) return;
   try {
     // Resolve links too: only files inside the published site may be served.
@@ -62,9 +63,10 @@ async function lookup(root, file) {
 async function resolveFallbackPage(root, base, slash) {
   const index = path.join(base, "index.html");
   const html = `${base}.html`;
-  const page = await lookup(root, slash ? index : html);
+  const page = await lookupStaticFile(root, slash ? index : html);
   if (page) return page;
-  if (await lookup(root, slash ? html : index)) return { redirect: true };
+  if (await lookupStaticFile(root, slash ? html : index))
+    return { redirect: true };
 }
 
 /**
@@ -74,11 +76,12 @@ async function resolveFallbackPage(root, base, slash) {
  */
 async function resolvePage(root, pathname) {
   const base = path.resolve(root, pathname);
-  if (base === root) return lookup(root, path.join(root, "index.html"));
+  if (base === root)
+    return lookupStaticFile(root, path.join(root, "index.html"));
   if (!dirContains(root, base)) return;
   const slash = pathname.endsWith("/");
   if (!slash) {
-    const exact = await lookup(root, base);
+    const exact = await lookupStaticFile(root, base);
     if (exact) return exact;
   }
   return resolveFallbackPage(root, base, slash);
@@ -113,17 +116,15 @@ function sendHtml(res, body, inject) {
  * @returns {import("range-parser").Range | false | null}
  */
 function resolveRange(req, res, size) {
-  const header = req.headers.range;
-  // No etags or last-modified validators, so If-Range always gets the full file.
   if (
     res.statusCode !== 200 ||
-    !header ||
-    !/^ *bytes=/.test(header) ||
+    !req.headers.range ||
+    !/^ *bytes=/.test(req.headers.range) ||
     req.headers["if-range"]
   ) {
     return null;
   }
-  const ranges = parseRange(size, header, { combine: true });
+  const ranges = parseRange(size, req.headers.range, { combine: true });
   if (ranges === -1) {
     res.writeHead(416, { "Content-Range": `bytes */${size}` });
     res.end();
@@ -153,7 +154,10 @@ async function sendFile(req, res, { file, size }, inject) {
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("Content-Length", range ? range.end - range.start + 1 : size);
   if (req.method === "HEAD") return res.end();
-  await pipeline(createReadStream(file, range ?? undefined), res);
+  await pipeline(
+    createReadStream(file, range === null ? undefined : range),
+    res,
+  );
 }
 
 const debug = debuglog("chobble:server");
@@ -164,7 +168,7 @@ export default class DevServer {
    * @param {string} [url]
    */
   #report = (error, url) => {
-    const detail = error.stack ?? error.message;
+    const detail = error.stack === undefined ? error.message : error.stack;
     this.logger.error(url ? `HTTP ${url}: ${detail}` : detail);
   };
 
@@ -272,7 +276,7 @@ export default class DevServer {
 
   /** @param {IncomingMessage} req */
   #requestUrl(req) {
-    return new URL(this.#url.origin + (req.url ?? "/"));
+    return new URL(this.#url.origin + (req.url === undefined ? "/" : req.url));
   }
 
   /**
@@ -293,7 +297,10 @@ export default class DevServer {
       return;
     }
     res.statusCode = 404;
-    const missing = await lookup(this.#root, path.join(this.#root, "404.html"));
+    const missing = await lookupStaticFile(
+      this.#root,
+      path.join(this.#root, "404.html"),
+    );
     if (missing) return sendFile(req, res, missing, inject);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     sendHtml(
@@ -368,9 +375,10 @@ export default class DevServer {
       for (const socket of this.#sockets.clients) socket.terminate();
       this.#sockets.close();
     }
-    this.#closing = once(this.#http, "close").then(() =>
-      this.logger.info("Server closed."),
-    );
+    this.#closing = (async () => {
+      await once(this.#http, "close");
+      this.logger.info("Server closed.");
+    })();
     this.#http.close();
     this.#http.closeAllConnections();
     return this.#closing;

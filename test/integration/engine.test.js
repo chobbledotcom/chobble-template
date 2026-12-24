@@ -9,7 +9,7 @@ import {
   defaultPermalink,
   outputLocations,
 } from "#engine/template-permalink.js";
-import { fromISOtoDateUTC } from "#engine/util/date-parse.js";
+import { parseIsoDate } from "#engine/util/date-parse.js";
 import { useSharedSite } from "#test/test-site-factory.js";
 import { runEngine } from "#test/test-utils/run-engine.js";
 import { createTempFile, fs, path, withTempDir } from "#test/test-utils.js";
@@ -1165,7 +1165,7 @@ describe("page dates", () => {
     ["2024-12-31T23:45:00,123456-00:30", "2025-01-01T00:15:00.123Z"],
     ["0099-01-02", "0099-01-02T00:00:00.000Z"],
   ])("maps %s to UTC", (value, expected) => {
-    expect(fromISOtoDateUTC(value, "post.md").toISOString()).toBe(expected);
+    expect(parseIsoDate(value, "post.md").toISOString()).toBe(expected);
   });
 
   test.each([
@@ -1173,7 +1173,7 @@ describe("page dates", () => {
     "2024-04-31T23:30-02",
     "2024-03-01T25:00",
   ])("rejects %s rather than rolling it forward", (value) => {
-    expect(() => fromISOtoDateUTC(value, "post.md")).toThrow(/post\.md/);
+    expect(() => parseIsoDate(value, "post.md")).toThrow(/post\.md/);
   });
 });
 

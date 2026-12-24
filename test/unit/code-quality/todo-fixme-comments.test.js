@@ -5,7 +5,11 @@ import {
   combineFileLists,
   withAllowlist,
 } from "#test/code-scanner.js";
-import { SCRIPT_JS_FILES, SRC_JS_FILES, TEST_FILES } from "#test/test-utils.js";
+import {
+  RUNTIME_JS_FILES,
+  SCRIPT_JS_FILES,
+  TEST_FILES,
+} from "#test/test-utils.js";
 
 const findTodoFixme = (source) => {
   const { comments, errors } = parseSync("source.js", source);
@@ -35,7 +39,7 @@ const findTodoFixme = (source) => {
 const analyzeTodoFixme = withAllowlist({
   find: findTodoFixme,
   files: () =>
-    combineFileLists([SRC_JS_FILES(), SCRIPT_JS_FILES(), TEST_FILES()]),
+    combineFileLists([RUNTIME_JS_FILES(), SCRIPT_JS_FILES(), TEST_FILES()]),
 });
 
 describe("todo-fixme-comments", () => {

@@ -11,16 +11,18 @@ import { assertOutputPath } from "#engine/template-permalink.js";
 import { getOrCreate } from "#engine/util/helpers.js";
 import { fileKey } from "#engine/util/path-normalizer.js";
 
-const debug = debuglog("chobble:collections");
-
-// These template URL filenames are allowed to exclude file extensions
-const EXTENSIONLESS_URL_ALLOWLIST = [
-  "/_redirects", // Netlify specific
-  "/.htaccess", // Apache
-  "/_headers", // Cloudflare
-];
-
 /**
+ * Collection indexing, deferred computed evaluation, output collision checks,
+ * and body rendering.
+ * Collection-dependent fields finish after initial indexing, but failures in
+ * either phase belong to the same page for watch-mode recovery.
+ * An excluded page may still have its body read by a changed consumer.
+ * An all-pages paginator must not see itself during pagination, yet its pages
+ * can still belong to the final collection used by bodies.
+ * Body dependencies are discovered during rendering, so readers wait in a map
+ * until their dependency finishes (including later pages of the same input).
+ * Overwrite checks inspect all inputs, including pages not yet visited.
+ *
  * @typedef {import("#engine/template.js").default} Template
  * @typedef {import("#engine/template.js").TemplatePage} TemplatePage
  * @typedef {import("#engine/template.js").DeferredTask} DeferredTask
@@ -30,8 +32,25 @@ const EXTENSIONLESS_URL_ALLOWLIST = [
  * @typedef {{ graph: TemplateDepGraph, index: TemplateCollection, published: Record<string, unknown>, deferred: DeferredTask[], selected: Set<string> | null, incremental: boolean }} PrepareContext
  */
 
-// Collection-dependent fields finish later, but failures in either phase
-// belong to the same page and can be corrected while the watcher is running.
+const debug = debuglog("chobble:collections");
+
+const EXTENSIONLESS_URL_ALLOWLIST = [
+  "/_redirects", // Netlify
+  "/.htaccess", // Apache
+  "/_headers", // Cloudflare
+];
+
+/** @type {() => Record<string, unknown>} */
+const emptyPublished = () => ({});
+/** @type {() => DeferredTask[]} */
+const emptyDeferred = () => [];
+/** @type {() => TemplatePage[]} */
+const emptyTemplatePages = () => [];
+/** @type {() => Map<object, TemplatePage[]>} */
+const emptyWaitingMap = () => new Map();
+/** @type {() => Map<string, string>} */
+const emptyOwnerMap = () => new Map();
+
 /**
  * @template T
  * @param {string} inputPath
@@ -65,14 +84,10 @@ function shouldAddToCollection(member, page, entry, data) {
  * @param {boolean} member
  */
 function collectEntryPages(entry, index, member) {
-  const { data } = entry;
-  /** @type {TemplatePage[]} */
-  const pages = [];
   for (const page of entry.pages) {
-    if (shouldAddToCollection(member, page, entry, data)) index.add(page);
-    pages.push(page);
+    if (shouldAddToCollection(member, page, entry, entry.data)) index.add(page);
   }
-  return pages;
+  return entry.pages;
 }
 
 /**
@@ -80,27 +95,21 @@ function collectEntryPages(entry, index, member) {
  * @param {PrepareContext} context
  */
 async function prepareEntry(entry, context) {
-  const { graph, index, published, deferred, selected, incremental } = context;
-  const { data, template, inputPath } = entry;
-  data.collections = incremental
-    ? graph.observeCollections(entry, published)
-    : published;
+  entry.data.collections = context.incremental
+    ? context.graph.observeCollections(entry, context.published)
+    : context.published;
   entry.pages = await generate(
-    inputPath,
-    template.getTemplates(data, deferred),
+    entry.inputPath,
+    entry.template.getTemplates(entry.data, context.deferred),
   );
-  for (const page of entry.pages) index.addPublished(page);
-  const member = data.eleventyExcludeFromCollections !== true;
-  // A changed consumer may read any member's body, even if the
-  // member's own layout and output don't need rebuilding.
-  if (!member && selected && !selected.has(inputPath)) {
-    return { pages: [], refreshAll: false };
+  for (const page of entry.pages) context.index.addPublished(page);
+  const member = entry.data.eleventyExcludeFromCollections !== true;
+  if (!member && context.selected && !context.selected.has(entry.inputPath)) {
+    return { pages: emptyTemplatePages(), refreshAll: false };
   }
-  // An all-pages paginator must not see itself, but its pages
-  // can still belong to the final collection used by bodies.
   return {
-    pages: collectEntryPages(entry, index, member),
-    refreshAll: member && Object.hasOwn(published, "all"),
+    pages: collectEntryPages(entry, context.index, member),
+    refreshAll: member && Object.hasOwn(context.published, "all"),
   };
 }
 
@@ -119,17 +128,14 @@ export async function preparePages(
   incremental,
 ) {
   const index = new TemplateCollection();
-  /** @type {Record<string, unknown>} */
-  const published = {};
-  /** @type {DeferredTask[]} */
-  const deferred = [];
-  /** @type {TemplatePage[]} */
-  const ordered = [];
+  const published = emptyPublished();
+  const deferred = emptyDeferred();
+  let ordered = emptyTemplatePages();
   const context = { graph, index, published, deferred, selected, incremental };
   let refreshAll = false;
 
   /** @param {string} name */
-  async function publish(name) {
+  async function publishCollection(name) {
     published[name] = await withBuildErrorAsync(
       `Error building collection "${name}".`,
       async () =>
@@ -147,14 +153,14 @@ export async function preparePages(
 
   for (const entry of graph.order(entries)) {
     if (typeof entry === "string") {
-      await publish(entry);
+      await publishCollection(entry);
       continue;
     }
     const result = await prepareEntry(entry, context);
     if (result.refreshAll) refreshAll = true;
-    ordered.push(...result.pages);
+    ordered = [...ordered, ...result.pages];
   }
-  if (refreshAll) await publish("all");
+  if (refreshAll) await publishCollection("all");
   await Promise.all(
     deferred.map(({ inputPath, finish }) => generate(inputPath, finish())),
   );
@@ -174,7 +180,8 @@ async function renderPageBody(page, waiting) {
   } catch (error) {
     const dependency = pendingContentPage(error);
     if (!dependency) throw error;
-    getOrCreate(waiting, dependency, () => []).push(page);
+    const readers = getOrCreate(waiting, dependency, emptyTemplatePages);
+    waiting.set(dependency, [...readers, page]);
     return false;
   }
 }
@@ -182,24 +189,23 @@ async function renderPageBody(page, waiting) {
 /**
  * @param {Map<object, TemplatePage[]>} waiting
  * @param {TemplatePage} page
- * @param {TemplatePage[]} ready
+ * @returns {TemplatePage[]}
  */
-function wakeReaders(waiting, page, ready) {
+function takeReaders(waiting, page) {
   const readers = waiting.get(page);
-  if (!readers) return;
+  if (!readers) return [];
   waiting.delete(page);
-  for (const reader of readers) ready.push(reader);
+  return readers;
 }
 
-/** @param {TemplatePage[]} ready */
-async function renderBodies(ready) {
-  // Body dependencies are discovered during rendering. Wake only the
-  // readers of a completed page, including later pages of the same input.
-  /** @type {Map<object, TemplatePage[]>} */
-  const waiting = new Map();
-  for (const page of ready) {
-    if (await renderPageBody(page, waiting)) {
-      wakeReaders(waiting, page, ready);
+/** @param {TemplatePage[]} initial */
+async function renderBodies(initial) {
+  const waiting = emptyWaitingMap();
+  let ready = initial;
+  for (let i = 0; i < ready.length; i++) {
+    if (await renderPageBody(ready[i], waiting)) {
+      const woken = takeReaders(waiting, ready[i]);
+      if (woken.length) ready = [...ready, ...woken];
     }
   }
 
@@ -233,7 +239,6 @@ function isAllowedExtensionless(url, data) {
  */
 function assertNoOverwrite(entries, inputPath, outputPath, target) {
   const key = fileKey(relative(".", target));
-  // Check all inputs, including pages that haven't been visited yet.
   if (!entries.has(outputPath) && !entries.has(key)) return;
   const existing = entries.has(outputPath) ? outputPath : key;
   const location =
@@ -251,19 +256,21 @@ function assertNoOverwrite(entries, inputPath, outputPath, target) {
  * @param {string} outputDir
  */
 function validatePageOutput(page, inputPath, entries, owners, outputDir) {
-  const { outputPath, url, data } = page;
-  if (outputPath === false) return;
-  const target = assertOutputPath(outputPath, outputDir, inputPath);
-  assertNoOverwrite(entries, inputPath, outputPath, target);
+  if (page.outputPath === false) return;
+  const target = assertOutputPath(page.outputPath, outputDir, inputPath);
+  assertNoOverwrite(entries, inputPath, page.outputPath, target);
   if (owners.has(target)) {
     throw new BuildError(
-      `Output conflict: "${owners.get(target)}" and "${inputPath}" both write to "${outputPath}". Use distinct permalink values.`,
+      `Output conflict: "${owners.get(target)}" and "${inputPath}" both write to "${page.outputPath}". Use distinct permalink values.`,
     );
   }
   owners.set(target, inputPath);
-  if (extname(target).length < 2 && !isAllowedExtensionless(url, data)) {
+  if (
+    extname(target).length < 2 &&
+    !isAllowedExtensionless(page.url, page.data)
+  ) {
     throw new BuildError(
-      `The output "${outputPath}" for "${inputPath}" has no file extension. ` +
+      `The output "${page.outputPath}" for "${inputPath}" has no file extension. ` +
         "Add an extension or a trailing slash to the permalink, or set eleventyAllowMissingExtension: true.",
     );
   }
@@ -275,8 +282,7 @@ function validatePageOutput(page, inputPath, entries, owners, outputDir) {
  * @param {string} outputDir
  */
 function validateOutputs(entries, stylesheet, outputDir) {
-  /** @type {Map<string, string>} */
-  const owners = new Map();
+  const owners = emptyOwnerMap();
   if (stylesheet?.inputPath && typeof stylesheet.outputPath === "string") {
     const target = assertOutputPath(
       stylesheet.outputPath,

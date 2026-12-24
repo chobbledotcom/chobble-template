@@ -4,6 +4,9 @@ import chokidar from "chokidar";
 import { compileGlobs } from "#engine/util/glob-matcher.js";
 import { fileKey } from "#engine/util/path-normalizer.js";
 
+/** @type {WatchEvent[]} */
+const WATCH_EVENTS = ["add", "change", "unlink"];
+
 /**
  * @typedef {"add" | "change" | "unlink"} WatchEvent
  * @typedef {(event: WatchEvent, path: string) => void} WatchHandler
@@ -33,14 +36,11 @@ export class Watch {
   }
 
   #partitionRoots() {
-    /** @type {string[]} */
-    const existing = [];
-    /** @type {string[]} */
-    const missing = [];
-    for (const root of this.#files) {
-      (existsSync(root) ? existing : missing).push(root);
-    }
-    return { existing, missing };
+    const roots = [...this.#files];
+    return {
+      existing: roots.filter((root) => existsSync(root)),
+      missing: roots.filter((root) => !existsSync(root)),
+    };
   }
 
   /**
@@ -66,9 +66,7 @@ export class Watch {
     this.#chokidar = chokidar.watch(existing, options);
     if (existing.length) await once(this.#chokidar, "ready");
     if (missing.length) this.#chokidar.add(missing);
-    /** @type {WatchEvent[]} */
-    const events = ["add", "change", "unlink"];
-    for (const event of events) {
+    for (const event of WATCH_EVENTS) {
       this.#chokidar.on(event, (path) =>
         this.#handleEvent(event, path, onChange),
       );

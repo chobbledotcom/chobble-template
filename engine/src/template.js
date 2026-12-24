@@ -16,20 +16,29 @@ import {
   outputLocations,
   writeOutputFile,
 } from "#engine/template-permalink.js";
-import { fromISOtoDateUTC } from "#engine/util/date-parse.js";
+import { parseIsoDate } from "#engine/util/date-parse.js";
 import { mapLiquidValue } from "#engine/util/liquid-value.js";
 import {
   checkReservedData,
   checkReservedPath,
 } from "#engine/util/reserved-data.js";
 
-const debug = debuglog("chobble:template");
-
 /**
+ * Template model combining front matter, data cascade, computed fields,
+ * pagination, layouts, and output writing.
+ * Nested strings resolve into fresh values because pagination variants share
+ * computed definitions (including arrays and their object elements).
+ * Function-valued permalinks run once for both url and outputPath; only a
+ * completed lookup is cached so pending-field reads retry cleanly.
+ * Site HTML transforms need local paths for images, so prefixHtml runs last.
+ * Collection-only pages already have their rendered body.
+ * Filesystems without birth time report the Unix epoch.
+ *
  * @typedef {import("#engine/template-content.js").Renderers} Renderers
  * @typedef {import("#engine/data/template-data.js").default} TemplateData
  * @typedef {{ inputPath: string, finish: () => Promise<unknown> }} DeferredTask
  * @typedef {{ url: string | false, outputPath: string | false, inputPath: string, fileSlug: string, filePathStem: string, date: Date }} PageObject
+ * @typedef {{ url: string | false, outputPath: string | false }} Locations
  * @typedef {{
  *   template: Template,
  *   pageNumber: number | undefined,
@@ -46,6 +55,19 @@ const debug = debuglog("chobble:template");
  *   _templateContent?: string,
  * }} TemplatePage
  */
+
+const debug = debuglog("chobble:template");
+
+/** @type {() => Map<string[], unknown>} */
+const emptyComputedMap = () => new Map();
+/** @type {() => TemplatePage[]} */
+const emptyPages = () => [];
+/** @type {() => Locations | undefined} */
+const noLocations = () => undefined;
+/** @param {unknown} value @returns {object} */
+const asObject = (value) => /** @type {object} */ (value);
+/** @param {unknown} value @returns {PageObject} */
+const asPageObject = (value) => /** @type {PageObject} */ (value);
 
 class Template extends TemplateContent {
   /**
@@ -101,8 +123,7 @@ class Template extends TemplateContent {
       this.inputPath,
     );
     const globalData = await templateData.getGlobalData();
-    const frontMatterData = this.frontMatter;
-    const layout = layoutKey(frontMatterData, localData, globalData);
+    const layout = layoutKey(this.frontMatter, localData, globalData);
     const layoutData =
       typeof layout === "string" && layout
         ? this.getLayout(layout).data
@@ -110,9 +131,9 @@ class Template extends TemplateContent {
     const mergedData = mergeData(
       {},
       globalData,
-      layoutData ?? {},
+      layoutData === undefined ? {} : layoutData,
       localData,
-      frontMatterData,
+      this.frontMatter,
     );
     checkReservedData(mergedData, this.inputPath);
     return mergeData(mergedData, {
@@ -120,8 +141,6 @@ class Template extends TemplateContent {
     });
   }
 
-  // Resolve nested strings into fresh values: pagination variants share the
-  // original computed definitions, including arrays and their object elements.
   /**
    * @param {unknown} value
    * @param {Record<string, unknown>} data
@@ -189,37 +208,79 @@ class Template extends TemplateContent {
    * @param {DeferredTask[]} deferred
    */
   async #compute(data, deferred) {
-    const fields = data.eleventyComputed;
-    if (!isPlainObject(fields)) {
-      Object.assign(
-        /** @type {object} */ (data.page),
-        await this.#outputLocations(data),
-      );
+    if (!isPlainObject(data.eleventyComputed)) {
+      Object.assign(asObject(data.page), await this.#outputLocations(data));
       return;
     }
 
-    /** @type {Map<string[], unknown>} */
-    const computed = new Map();
-    // A function-valued permalink must run only once for both fields.
-    /** @type {{ url: string | false, outputPath: string | false } | undefined} */
-    let locations;
-    // Cache only a completed lookup: a read of a pending field interrupts it.
+    const computed = emptyComputedMap();
+    let locations = noLocations();
     /** @param {Record<string, unknown>} input */
-    const resolve = async (input) =>
-      (locations ??= await this.#outputLocations(input));
+    const resolveLocations = async (input) => {
+      if (locations === undefined) {
+        locations = await this.#outputLocations(input);
+      }
+      return locations;
+    };
     computed.set(
       ["page", "url"],
       /** @param {Record<string, unknown>} input */ async (input) =>
-        (await resolve(input)).url,
+        (await resolveLocations(input)).url,
     );
     computed.set(
       ["page", "outputPath"],
       /** @param {Record<string, unknown>} input */ async (input) =>
-        (await resolve(input)).outputPath,
+        (await resolveLocations(input)).outputPath,
     );
-    this.#addFields(data, computed, new Map(), fields);
+    this.#addFields(data, computed, new Map(), data.eleventyComputed);
     const finish = await resolveComputed(data, computed);
-    if (finish) deferred.push({ inputPath: this.inputPath, finish });
+    if (finish) {
+      deferred.splice(deferred.length, 0, {
+        inputPath: this.inputPath,
+        finish,
+      });
+    }
+  }
+
+  /**
+   * @param {Record<string, unknown>} variant
+   * @returns {TemplatePage}
+   */
+  #createPageObject(variant) {
+    const page = asPageObject(variant.page);
+    return {
+      template: this,
+      pageNumber: paginationOf(variant)?.pageNumber,
+      data: variant,
+      page,
+      ...this.#pageIdentity(page.date),
+      get outputPath() {
+        return page.outputPath;
+      },
+      get url() {
+        return page.url;
+      },
+      get templateContent() {
+        if (Object.hasOwn(this, "_templateContent")) {
+          return this._templateContent === undefined
+            ? ""
+            : this._templateContent;
+        }
+        const path =
+          this.inputPath +
+          (this.pageNumber ? ` (page ${this.pageNumber})` : "");
+        throw new TemplateContentPrematureUseError(
+          `Tried to use templateContent too early on ${path}`,
+          this,
+        );
+      },
+      set templateContent(content) {
+        this._templateContent = content;
+      },
+      get content() {
+        return this.templateContent;
+      },
+    };
   }
 
   /**
@@ -230,42 +291,10 @@ class Template extends TemplateContent {
   async getTemplates(data, deferred) {
     const variants =
       "pagination" in data ? paginate(data, this.inputPath) : [data];
-    /** @type {TemplatePage[]} */
-    const pages = [];
+    let pages = emptyPages();
     for (const variant of variants) {
       await this.#compute(variant, deferred);
-      const page = /** @type {PageObject} */ (variant.page);
-      pages.push({
-        template: this,
-        pageNumber: paginationOf(variant)?.pageNumber,
-        data: variant,
-        page,
-        ...this.#pageIdentity(page.date),
-        get outputPath() {
-          return page.outputPath;
-        },
-        get url() {
-          return page.url;
-        },
-        get templateContent() {
-          if (Object.hasOwn(this, "_templateContent")) {
-            return this._templateContent ?? "";
-          }
-          const path =
-            this.inputPath +
-            (this.pageNumber ? ` (page ${this.pageNumber})` : "");
-          throw new TemplateContentPrematureUseError(
-            `Tried to use templateContent too early on ${path}`,
-            this,
-          );
-        },
-        set templateContent(content) {
-          this._templateContent = content;
-        },
-        get content() {
-          return this.templateContent;
-        },
-      });
+      pages = [...pages, this.#createPageObject(variant)];
     }
     return pages;
   }
@@ -350,7 +379,7 @@ class Template extends TemplateContent {
     const mode = value.toLowerCase();
     if (mode === "created") return this.#fileDate("birthtimeMs");
     if (mode === "last modified") return this.#fileDate("ctimeMs");
-    return fromISOtoDateUTC(value, this.inputPath);
+    return parseIsoDate(value, this.inputPath);
   }
 
   /** @param {unknown} value */
@@ -358,7 +387,7 @@ class Template extends TemplateContent {
     if (!value) {
       const date = this.inputPath.match(/\d{4}-\d{2}-\d{2}/)?.[0];
       return date
-        ? fromISOtoDateUTC(date, this.inputPath)
+        ? parseIsoDate(date, this.inputPath)
         : this.#fileDate("birthtimeMs");
     }
     if (value instanceof Date && !Number.isNaN(value.getTime())) return value;

@@ -56,7 +56,7 @@ export const canReuseRemoteOutputs = (assetCache) => {
 
 /** @param {ImageJob} image */
 export const cacheImage = (image) => {
-  const key = image.getInMemoryCacheKey();
+  const key = image.getMemoryCacheKey();
   const existing = state.jobs.get(key);
   if (existing) {
     state.memoryHits++;

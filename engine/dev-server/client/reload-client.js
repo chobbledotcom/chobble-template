@@ -1,5 +1,5 @@
 /** @param {string} message */
-const log = (message) => console.log(`[chobble] ${message}`);
+const logReload = (message) => console.log(`[chobble] ${message}`);
 
 /** @param {string[]} stylesheets */
 function refreshStyles(stylesheets) {
@@ -15,7 +15,7 @@ function refreshStyles(stylesheets) {
     matched = true;
   }
   if (!matched) return location.reload();
-  log("CSS updated without page reload.");
+  logReload("CSS updated without page reload.");
 }
 
 /**
@@ -26,7 +26,7 @@ function handleMessage(data, retry) {
   const { type, message, build, subtype } = JSON.parse(data);
   if (type === "eleventy.status") {
     if (retry) return location.reload();
-    return log("Connected");
+    return logReload("Connected");
   }
   if (type === "eleventy.error") {
     return console.error(`[chobble] Build error: ${message}`);

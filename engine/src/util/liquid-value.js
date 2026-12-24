@@ -34,14 +34,10 @@ export async function mapLiquidValue(value, renderString) {
  * @returns {T[]}
  */
 export function readPositionalArgs(tokenizer, readToken) {
-  /** @type {T[]} */
-  const args = [];
-  while (!tokenizer.end()) {
-    const token = readToken();
-    if (!token) break;
-    args.push(token);
-    tokenizer.skipBlank();
-    if (tokenizer.peek() === ",") tokenizer.advance();
-  }
-  return args;
+  if (tokenizer.end()) return [];
+  const token = readToken();
+  if (!token) return [];
+  tokenizer.skipBlank();
+  if (tokenizer.peek() === ",") tokenizer.advance();
+  return [token, ...readPositionalArgs(tokenizer, readToken)];
 }

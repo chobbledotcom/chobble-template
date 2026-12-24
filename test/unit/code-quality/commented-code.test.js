@@ -5,7 +5,11 @@ import {
   toLines,
   withAllowlist,
 } from "#test/code-scanner.js";
-import { ALL_JS_FILES } from "#test/test-utils.js";
+import {
+  ALL_JS_FILES,
+  ENGINE_JS_FILES,
+  IMAGE_JS_FILES,
+} from "#test/test-utils.js";
 import { filterMap, pipe } from "#utils/fp/array.js";
 
 /**
@@ -98,7 +102,11 @@ const THIS_FILE = "test/unit/code-quality/commented-code.test.js";
 // Complete analyzer - find + files in one definition (no allowlist needed)
 const commentedCodeAnalysis = withAllowlist({
   find: findCommentedCode,
-  files: () => combineFileLists([ALL_JS_FILES()], [THIS_FILE]),
+  files: () =>
+    combineFileLists(
+      [ALL_JS_FILES(), ENGINE_JS_FILES(), IMAGE_JS_FILES()],
+      [THIS_FILE],
+    ),
 });
 
 describe("commented-code", () => {

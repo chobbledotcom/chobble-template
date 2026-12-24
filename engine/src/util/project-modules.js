@@ -89,7 +89,8 @@ export class WatchedModules {
 
   /** @param {string} file */
   #detachFile(file) {
-    this.#versions.set(file, (this.#versions.get(file) ?? 0) + 1);
+    const version = this.#versions.get(file);
+    this.#versions.set(file, version === undefined ? 1 : version + 1);
     const node = this.#graph.get(file);
     if (node) {
       for (const input of node.inputs) {
@@ -99,29 +100,22 @@ export class WatchedModules {
     this.#graph.delete(file);
   }
 
-  /**
-   * @param {string} file
-   * @param {Set<string>} affected
-   */
-  #markFile(file, affected) {
-    if (this.#graph.has(file)) {
-      affected.add(file);
-      return;
-    }
+  /** @param {string} file */
+  #markFile(file) {
+    if (this.#graph.has(file)) return true;
     const version = this.#versions.get(file);
     if (version !== undefined) this.#versions.set(file, version + 1);
+    return false;
   }
 
-  // ESM caches by URL. Re-import every ancestor of a changed file so that
-  // the next build observes its new exports, without re-running unrelated code.
-  /** @param {string[]} files */
+  /**
+   * ESM caches by URL. Re-import every ancestor of a changed file so that
+   * the next build observes its new exports, without re-running unrelated code.
+   * @param {string[]} files
+   */
   invalidate(files) {
-    /** @type {Set<string>} */
-    const affected = new Set();
-    for (const file of files) this.#markFile(file, affected);
+    const affected = new Set(files.filter((file) => this.#markFile(file)));
     for (const file of affected) this.#graph.addConsumers(file, affected);
-    // All importers are being removed too. Only their links to surviving
-    // dependencies need detaching before the next resolve records new ones.
     for (const file of affected) this.#detachFile(file);
     return affected;
   }

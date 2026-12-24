@@ -98,7 +98,7 @@ export function collectDiscoveryRules({
 
 /** @param {string} projectRoot @param {string} input @param {string | undefined} value @param {boolean} resolved @param {string} fallback */
 const resolveDir = (projectRoot, input, value, resolved, fallback) => {
-  const target = value ?? fallback;
+  const target = value === undefined ? fallback : value;
   if (nodePath.isAbsolute(target)) {
     return toDir(nodePath.relative(projectRoot, target) || ".");
   }
@@ -115,36 +115,22 @@ function resolveDiscoveryDirs(
   directories,
   resolvedDirs,
 ) {
-  const output = directories.output
-    ? resolveDir(projectRoot, input, directories.output, true, "_site")
-    : "./_site/";
-  const data = resolveDir(
-    projectRoot,
-    input,
-    directories.data,
-    resolvedDirs,
-    "_data",
-  );
-  const includes = resolveDir(
-    projectRoot,
-    input,
-    directories.includes,
-    resolvedDirs,
-    "_includes",
-  );
-  const hasDefaultLayouts = existsSync(nodePath.join(inputDir, "_layouts"));
+  /** @param {string | undefined} value @param {string} fallback @param {boolean} [resolved] */
+  const resolveEntry = (value, fallback, resolved = resolvedDirs) =>
+    resolveDir(projectRoot, input, value, resolved, fallback);
   const layouts = directories.layouts
-    ? resolveDir(
-        projectRoot,
-        input,
-        directories.layouts,
-        resolvedDirs,
-        "_layouts",
-      )
-    : hasDefaultLayouts
+    ? resolveEntry(directories.layouts, "_layouts")
+    : existsSync(nodePath.join(inputDir, "_layouts"))
       ? resolveChildDir(input, "_layouts")
       : undefined;
-  return { output, data, includes, layouts };
+  return {
+    output: directories.output
+      ? resolveEntry(directories.output, "_site", true)
+      : "./_site/",
+    data: resolveEntry(directories.data, "_data"),
+    includes: resolveEntry(directories.includes, "_includes"),
+    layouts,
+  };
 }
 
 /** @param {string[]} patterns */

@@ -10,7 +10,10 @@ const escapeAttribute = (value) =>
  */
 const tag = (name, attributes) => {
   const attrs = Object.entries(attributes)
-    .map(([key, value]) => ` ${key}="${escapeAttribute(String(value ?? ""))}"`)
+    .map(
+      ([key, value]) =>
+        ` ${key}="${escapeAttribute(String(value == null ? "" : value))}"`,
+    )
     .join("");
   return `<${name}${attrs}>`;
 };
@@ -66,12 +69,21 @@ function formatPictureTag(formats, fallback, sizeAttr, image, options) {
         ...candidates(entries, sizeAttr || "auto"),
       }),
     );
-  const picture = tag("picture", options.pictureAttributes ?? {});
+  const picture = tag(
+    "picture",
+    options.pictureAttributes === undefined ? {} : options.pictureAttributes,
+  );
   const children = [...sources, image];
   return options.whitespaceMode === "block"
     ? `${picture}\n  ${children.join("\n  ")}\n</picture>`
     : `${picture}${children.join("")}</picture>`;
 }
+
+/** @param {Record<string, unknown>} attributes */
+const omitSizes = (attributes) =>
+  Object.fromEntries(
+    Object.entries(attributes).filter(([key]) => key !== "sizes"),
+  );
 
 /**
  * @param {import("../types/index.d.ts").ImageMetadata} metadata
@@ -79,7 +91,7 @@ function formatPictureTag(formats, fallback, sizeAttr, image, options) {
  * @param {{ pictureAttributes?: Record<string, string>, whitespaceMode?: "inline" | "block" }} [options]
  */
 export function generateHTML(metadata, attributes = {}, options = {}) {
-  const { sizes, ...img } = attributes;
+  const img = omitSizes(attributes);
   if (img.alt === undefined) {
     throw new Error(`Missing \`alt\` attribute on image: ${img.src}`);
   }
@@ -94,12 +106,13 @@ export function generateHTML(metadata, attributes = {}, options = {}) {
     );
   }
   const responsive = formats.some((entries) => entries.length > 1);
-  if (responsive && !sizes && img.loading !== "lazy") {
+  if (responsive && !attributes.sizes && img.loading !== "lazy") {
     throw new Error(
       `Missing \`sizes\` attribute on image optimization from: ${img.src}`,
     );
   }
-  const sizeAttr = typeof sizes === "string" ? sizes : undefined;
+  const sizeAttr =
+    typeof attributes.sizes === "string" ? attributes.sizes : undefined;
   const image = buildImgTag(fallback, sizeAttr, responsive, img);
   return formatPictureTag(formats, fallback, sizeAttr, image, options);
 }

@@ -6,7 +6,7 @@ import {
   isCommentLine,
   scanLines,
 } from "#test/code-scanner.js";
-import { SCRIPT_JS_FILES, SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES, SCRIPT_JS_FILES } from "#test/test-utils.js";
 
 /**
  * Detect suboptimal short-circuit ordering in && expressions.
@@ -119,7 +119,7 @@ describe("short-circuit-order", () => {
   test("No suboptimal short-circuit ordering in source files", () => {
     const { violations } = analyzeWithAllowlist({
       findFn: findSuboptimalOrder,
-      files: () => combineFileLists([SRC_JS_FILES(), SCRIPT_JS_FILES()]),
+      files: () => combineFileLists([RUNTIME_JS_FILES(), SCRIPT_JS_FILES()]),
     });
     assertNoViolations(violations, {
       message: "suboptimal short-circuit ordering",

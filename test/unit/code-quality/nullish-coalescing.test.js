@@ -6,7 +6,7 @@ import {
   createCodeChecker,
   expectNoStaleExceptions,
 } from "#test/code-scanner.js";
-import { SCRIPT_JS_FILES, SRC_JS_FILES } from "#test/test-utils.js";
+import { RUNTIME_JS_FILES, SCRIPT_JS_FILES } from "#test/test-utils.js";
 
 const THIS_FILE = "test/unit/code-quality/nullish-coalescing.test.js";
 
@@ -19,7 +19,7 @@ describe("nullish-coalescing", () => {
     createCodeChecker({
       patterns: /\?\?/,
       files: () =>
-        combineFileLists([SRC_JS_FILES(), SCRIPT_JS_FILES()]).filter(
+        combineFileLists([RUNTIME_JS_FILES(), SCRIPT_JS_FILES()]).filter(
           (file) => !ALLOWED_DIRS.some((dir) => file.startsWith(dir)),
         ),
       // The mutation operator tables *describe* the ?? token as quoted
