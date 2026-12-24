@@ -248,21 +248,28 @@ export default class Core {
     }
   }
 
-  #watchNewModules() {
-    if (!this.#closing && this.#watcher && this.#modules) {
-      this.#watcher.addModules(this.#modules.takeNewFiles());
+  /** @param {boolean} [force] */
+  async #syncWatch(force = false) {
+    if (this.#closing || !this.#watcher || !this.#modules) return;
+    const files = this.#modules.takeNewFiles();
+    if (force || (files.size > 0 && !this.#watcher.hasAll(files))) {
+      await this.#startWatch();
     }
   }
 
   /**
    * @param {string[]} changes
    * @param {boolean} reset
+   * @param {boolean} rewatch
    */
-  async #buildAndWatch(changes, reset) {
+  async #buildAndWatch(changes, reset, rewatch) {
     try {
-      return await this.#build(changes, reset);
-    } finally {
-      this.#watchNewModules();
+      const copies = await this.#build(changes, reset);
+      await this.#syncWatch(rewatch);
+      return copies;
+    } catch (error) {
+      await this.#syncWatch();
+      throw error;
     }
   }
 
@@ -281,9 +288,9 @@ export default class Core {
     const copies = await this.#buildAndWatch(
       ignoresChanged ? [] : changes,
       reset,
+      reset || ignoresChanged,
     );
     if (this.#closing) return;
-    if (reset || ignoresChanged) await this.#startWatch();
     await this.#syncServer(changes, copies);
   }
 

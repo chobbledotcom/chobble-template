@@ -74,12 +74,8 @@ export class Watch {
   }
 
   /** @param {Iterable<string>} files */
-  addModules(files) {
-    for (const file of files) {
-      if (this.#files.has(file)) continue;
-      this.#files.add(file);
-      this.#chokidar?.add(file);
-    }
+  hasAll(files) {
+    return [...files].every((file) => this.#files.has(file));
   }
 
   close() {

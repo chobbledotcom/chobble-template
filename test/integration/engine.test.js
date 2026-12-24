@@ -754,29 +754,37 @@ test.each([
     `writeFileSync(".eleventy.js", 'export default config => { config.globalData = { layout: "missing", title: "Reloaded" }; };');`,
     "Reloaded",
   ],
-])("fixing only the invalid page also publishes %s", (_, edit, expected) => {
-  withTempDir("watch-recovery", (dir) => {
-    createTempFile(dir, ".eleventy.js", "export default () => {};");
-    createTempFile(dir, "index.liquid", "Original");
-    createTempFile(dir, "other.liquid", "---\nlayout: false\n---\n{{ title }}");
+])(
+  "fixing only the invalid page also publishes %s",
+  (_, edit, expected) => {
+    withTempDir("watch-recovery", (dir) => {
+      createTempFile(dir, ".eleventy.js", "export default () => {};");
+      createTempFile(dir, "index.liquid", "Original");
+      createTempFile(
+        dir,
+        "other.liquid",
+        "---\nlayout: false\n---\n{{ title }}",
+      );
 
-    const result = withReloadSocket(
-      dir,
-      `const failure = once(socket, "message");
+      const result = withReloadSocket(
+        dir,
+        `const failure = once(socket, "message");
        ${edit}
        const [event] = await failure;
        console.log(JSON.parse(event.data).type);
        const fixed = once(socket, "message");
        writeFileSync("index.liquid", "---\\nlayout: false\\n---\\nFixed");
        await fixed;`,
-    );
-    expect(result).toContain("eleventy.error");
-    expect(readIndex(dir)).toBe("Fixed");
-    expect(
-      fs.readFileSync(path.join(dir, "_site/other/index.html"), "utf8"),
-    ).toBe(expected);
-  });
-});
+      );
+      expect(result).toContain("eleventy.error");
+      expect(readIndex(dir)).toBe("Fixed");
+      expect(
+        fs.readFileSync(path.join(dir, "_site/other/index.html"), "utf8"),
+      ).toBe(expected);
+    });
+  },
+  5000,
+);
 
 const withIsolatedSite = (name, fn) =>
   withTempDir(name, (dir) => {
